@@ -5,7 +5,14 @@ import { logger } from "../lib/logger.js";
 const proxy = new Hono();
 
 // CORS preflight for all proxy routes
-proxy.use("*", cors({ origin: "*", allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"], allowHeaders: ["*"] }));
+proxy.use(
+  "*",
+  cors({
+    origin: "*",
+    allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS", "HEAD"],
+    allowHeaders: ["*"],
+  }),
+);
 
 proxy.all("*", async (c) => {
   const host = c.req.query("__host");
@@ -28,7 +35,15 @@ proxy.all("*", async (c) => {
   c.req.raw.headers.forEach((value, key) => {
     const lower = key.toLowerCase();
     // Strip hop-by-hop and browser-specific headers
-    if (lower === "host" || lower === "origin" || lower === "referer" || lower === "connection" || lower === "sec-fetch-site" || lower === "sec-fetch-mode" || lower === "sec-fetch-dest") {
+    if (
+      lower === "host" ||
+      lower === "origin" ||
+      lower === "referer" ||
+      lower === "connection" ||
+      lower === "sec-fetch-site" ||
+      lower === "sec-fetch-mode" ||
+      lower === "sec-fetch-dest"
+    ) {
       return;
     }
     upstreamHeaders.set(key, value);
@@ -46,7 +61,10 @@ proxy.all("*", async (c) => {
   // Forward body for non-GET/HEAD requests
   if (c.req.method !== "GET" && c.req.method !== "HEAD") {
     const contentType = c.req.header("Content-Type") || "";
-    if (contentType.startsWith("application/json") || contentType.startsWith("application/x-www-form-urlencoded")) {
+    if (
+      contentType.startsWith("application/json") ||
+      contentType.startsWith("application/x-www-form-urlencoded")
+    ) {
       fetchInit.body = await c.req.text();
     } else {
       fetchInit.body = await c.req.arrayBuffer();

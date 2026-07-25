@@ -16,7 +16,9 @@ function handleSearch() {
 </script>
 
 <template>
-  <header class="fixed top-0 left-0 right-0 z-50 h-16 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+  <header
+    class="fixed top-0 left-0 right-0 z-50 h-16 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60"
+  >
     <div class="flex h-full items-center gap-4 px-6">
       <!-- Logo -->
       <RouterLink to="/" class="flex items-center gap-2 font-bold text-xl shrink-0">
@@ -26,11 +28,7 @@ function handleSearch() {
 
       <!-- Search -->
       <form class="flex-1 max-w-2xl mx-auto flex gap-0" @submit.prevent="handleSearch">
-        <Input
-          v-model="query"
-          placeholder="Search"
-          class="rounded-r-none border-r-0"
-        />
+        <Input v-model="query" placeholder="Search" class="rounded-r-none border-r-0" />
         <Button type="submit" variant="secondary" class="rounded-l-none" size="icon">
           <Search :size="18" />
         </Button>

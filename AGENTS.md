@@ -36,6 +36,11 @@ All commands run from the repo root.
 | Type-check both | `pnpm typecheck` |
 | Type-check backend | `pnpm typecheck:backend` |
 | Type-check frontend | `pnpm typecheck:frontend` |
+| Lint both | `pnpm lint` |
+| Lint backend | `pnpm lint:backend` |
+| Lint frontend | `pnpm lint:frontend` |
+| Format both | `pnpm format` |
+| Check formatting | `pnpm format:check` |
 | Build both | `pnpm build` |
 | DB migration push | `pnpm db:push` |
 | DB studio (UI) | `pnpm db:studio` |

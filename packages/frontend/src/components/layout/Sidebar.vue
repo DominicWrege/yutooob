@@ -21,8 +21,6 @@ import { Button } from "@/components/ui/button";
 
     <hr class="my-3" />
 
-    <p class="px-3 text-xs text-muted-foreground">
-      © 2026 Yutooob
-    </p>
+    <p class="px-3 text-xs text-muted-foreground">© 2026 Yutooob</p>
   </aside>
 </template>

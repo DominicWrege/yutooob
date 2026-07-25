@@ -7,10 +7,15 @@
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "typecheck": "vue-tsc -b",
+    "lint": "oxlint src",
+    "format": "oxfmt --write src",
+    "format:check": "oxfmt --check src",
     "preview": "vite preview"
   },
   "devDependencies": {
     "@types/node": "^22.20.1",
+    "oxfmt": "^0.60.0",
+    "oxlint": "^1.75.0",
     "typescript": "~6.0.2",
     "vite": "^8.1.1",
     "vue-tsc": "^3.3.8"

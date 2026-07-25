@@ -1,5 +1,3 @@
-import type { YTNodes } from "youtubei.js";
-
 export interface NormalizedThumbnail {
   url: string;
   width: number;
@@ -50,11 +48,12 @@ function normalizeChannelSnippet(node: any): NormalizedChannelSnippet {
 }
 
 export function normalizeVideo(node: any): NormalizedVideo {
-  const durationSec = typeof node.duration?.seconds === "number"
-    ? node.duration.seconds
-    : typeof node.duration === "number"
-      ? node.duration
-      : 0;
+  const durationSec =
+    typeof node.duration?.seconds === "number"
+      ? node.duration.seconds
+      : typeof node.duration === "number"
+        ? node.duration
+        : 0;
 
   return {
     id: String(node.id || ""),
@@ -64,7 +63,11 @@ export function normalizeVideo(node: any): NormalizedVideo {
     channel: normalizeChannelSnippet(node),
     duration: durationSec,
     viewCount: node.view_count ? Number(node.view_count) : node.views ? Number(node.views) : null,
-    publishedAt: node.published?.text ? null : node.published ? new Date(node.published).toISOString() : null,
+    publishedAt: node.published?.text
+      ? null
+      : node.published
+        ? new Date(node.published).toISOString()
+        : null,
     isLive: Boolean(node.is_live),
   };
 }

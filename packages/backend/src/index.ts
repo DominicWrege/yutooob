@@ -10,7 +10,14 @@ import { logger } from "./lib/logger.js";
 const app = new Hono();
 
 // Global CORS for API routes
-app.use("/api/*", cors({ origin: config.corsOrigin, allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"], allowHeaders: ["Content-Type", "Authorization"] }));
+app.use(
+  "/api/*",
+  cors({
+    origin: config.corsOrigin,
+    allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowHeaders: ["Content-Type", "Authorization"],
+  }),
+);
 
 // Mount proxy routes
 app.route("/api/proxy", proxy);

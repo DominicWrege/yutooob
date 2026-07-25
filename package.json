@@ -10,6 +10,11 @@
     "typecheck": "pnpm run --recursive typecheck",
     "typecheck:backend": "pnpm run -C packages/backend typecheck",
     "typecheck:frontend": "pnpm run -C packages/frontend typecheck",
+    "lint": "pnpm run --recursive lint",
+    "lint:backend": "pnpm run -C packages/backend lint",
+    "lint:frontend": "pnpm run -C packages/frontend lint",
+    "format": "pnpm run --recursive format",
+    "format:check": "pnpm run --recursive format:check",
     "db:push": "pnpm run -C packages/backend db:push",
     "db:studio": "pnpm run -C packages/backend db:studio"
   }

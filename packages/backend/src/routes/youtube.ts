@@ -8,30 +8,26 @@ import { logger } from "../lib/logger.js";
 const youtube = new Hono();
 
 // GET /api/youtube/search?q=...
-youtube.get(
-  "/search",
-  zValidator("query", z.object({ q: z.string().min(1) })),
-  async (c) => {
-    const { q } = c.req.valid("query");
-    const yt = await getInnertube();
+youtube.get("/search", zValidator("query", z.object({ q: z.string().min(1) })), async (c) => {
+  const { q } = c.req.valid("query");
+  const yt = await getInnertube();
 
-    try {
-      const results = await yt.search(q);
+  try {
+    const results = await yt.search(q);
 
-      const videos = (results.results ?? [])
-        .filter((item: any) => item.type === "Video")
-        .map((item: any) => normalizeVideo(item));
+    const videos = (results.results ?? [])
+      .filter((item: any) => item.type === "Video")
+      .map((item: any) => normalizeVideo(item));
 
-      return c.json({
-        items: videos,
-        estimatedResults: results.estimated_results ?? null,
-      });
-    } catch (err) {
-      logger.error({ err, query: q }, "search failed");
-      return c.json({ error: "Search failed" }, 502);
-    }
-  },
-);
+    return c.json({
+      items: videos,
+      estimatedResults: results.estimated_results ?? null,
+    });
+  } catch (err) {
+    logger.error({ err, query: q }, "search failed");
+    return c.json({ error: "Search failed" }, 502);
+  }
+});
 
 // GET /api/youtube/video/:id
 youtube.get("/video/:id", async (c) => {
