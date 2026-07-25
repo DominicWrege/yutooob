@@ -955,14 +955,14 @@ yutooob.example.com {
 - [x] Frontend: Navbar + Sidebar layout
 - [x] Frontend: HomePage with VideoGrid + VideoCard (search-driven)
 
-### Phase 2: Video Playback (Week 1-2)
-- [ ] Frontend: ShakaPlayerAdapter class (implementing `SabrPlayerAdapter` interface)
-- [ ] Frontend: SABR/UMP response handling (SabrUmpProcessor integration for `application/vnd.yt-ump`)
-- [ ] Frontend: SabrStreamingAdapter wiring (attach, config, interceptors)
-- [ ] Backend: SABR streaming config endpoint (`/api/youtube/streaming/:id`)
-- [ ] Frontend: Placeholder manifest generation for Shaka initialisation
-- [ ] Frontend: WatchPage with VideoPlayer + SABR playback
-- [ ] Frontend: SearchPage with results
+### Phase 2: Video Playback (Week 1-2) ✅
+- [x] Frontend: ShakaPlayerAdapter class (implementing `SabrPlayerAdapter` interface)
+- [x] Frontend: SABR/UMP response handling (SabrUmpProcessor integration for `application/vnd.yt-ump`)
+- [x] Frontend: SabrStreamingAdapter wiring (attach, config, interceptors)
+- [x] Backend: SABR streaming config endpoint (`/api/youtube/streaming/:id`)
+- [x] Frontend: Placeholder manifest generation for Shaka initialisation
+- [x] Frontend: WatchPage with VideoPlayer + SABR playback
+- [x] Frontend: SearchPage with results
 
 ### Phase 3: User System (Week 2)
 - [ ] Backend: Database schema + migrations

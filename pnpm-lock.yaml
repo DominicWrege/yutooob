@@ -71,6 +71,9 @@ importers:
       clsx:
         specifier: ^2.1.1
         version: 2.1.1
+      googlevideo:
+        specifier: ^4.1.1
+        version: 4.1.1
       lucide-vue-next:
         specifier: ^1.0.0
         version: 1.0.0(vue@3.5.40(typescript@6.0.3))
@@ -83,6 +86,9 @@ importers:
       shadcn-vue:
         specifier: ^2.8.0
         version: 2.8.0(eslint@10.7.0(jiti@2.7.0))(vue@3.5.40(typescript@6.0.3))
+      shaka-player:
+        specifier: ^5.2.2
+        version: 5.2.2
       tailwind-merge:
         specifier: ^3.6.0
         version: 3.6.0
@@ -1712,6 +1718,9 @@ packages:
     engines: {node: '>=0.6.0'}
     hasBin: true
 
+  googlevideo@4.1.1:
+    resolution: {integrity: sha512-14o64O+CXXlQ1stYZK/+ypCEwZb25lzEuzhbFYYEzf26R+HhBDOR+Dkdk7MKkZ3qXeIjvZfeC0AJlVKjwQCFjw==}
+
   gopd@1.2.0:
     resolution: {integrity: sha512-ZUKRh6/kUFoAiTAtTYPZJ3hw9wNxx+BIBOijnlG9PnrJsCcSjs1wyyD6vJpaYtgnzDrKYRSqf3OO6Rfa93xsRg==}
     engines: {node: '>= 0.4'}
@@ -2495,6 +2504,10 @@ packages:
   shadcn-vue@2.8.0:
     resolution: {integrity: sha512-iCRrUYGJ52rJkivBpk+O2ZW+2u30UOvA4sMTu8kw24r2UPkpO57NwLBMegPeC/ifPESSiOOrtMjvYTV5lpCf9w==}
     hasBin: true
+
+  shaka-player@5.2.2:
+    resolution: {integrity: sha512-1Z5Sxqz7nEAtvp4zlZKAHQSEq6cUlw5CKAdUxqmuMNeZgu23090VXMcEDdiSLU5qtMn1skFOzq+KKCVX71bHqw==}
+    engines: {node: '>=18'}
 
   shebang-command@2.0.0:
     resolution: {integrity: sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==}
@@ -4287,6 +4300,10 @@ snapshots:
     dependencies:
       minimist: 1.2.8
 
+  googlevideo@4.1.1:
+    dependencies:
+      '@bufbuild/protobuf': 2.13.0
+
   gopd@1.2.0: {}
 
   graceful-fs@4.2.11: {}
@@ -5058,6 +5075,8 @@ snapshots:
       - magicast
       - supports-color
       - vue
+
+  shaka-player@5.2.2: {}
 
   shebang-command@2.0.0:
     dependencies:

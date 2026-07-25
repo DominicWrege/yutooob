@@ -9,6 +9,11 @@ const router = createRouter({
       component: () => import("@/pages/HomePage.vue"),
     },
     {
+      path: "/search",
+      name: "search",
+      component: () => import("@/pages/SearchPage.vue"),
+    },
+    {
       path: "/watch",
       name: "watch",
       component: () => import("@/pages/WatchPage.vue"),

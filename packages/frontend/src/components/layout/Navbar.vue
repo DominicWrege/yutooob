@@ -10,7 +10,7 @@ const query = ref("");
 
 function handleSearch() {
   if (query.value.trim()) {
-    router.push({ name: "home", query: { q: query.value.trim() } });
+    router.push({ name: "search", query: { q: query.value.trim() } });
   }
 }
 </script>

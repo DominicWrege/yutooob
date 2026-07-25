@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref, watch, useTemplateRef } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
+import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import type { NormalizedVideoDetails } from "@/types";
 import { formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
-import { AspectRatio } from "@/components/ui/aspect-ratio";
 
 const route = useRoute();
 const { getVideo } = useYouTube();
@@ -14,13 +14,22 @@ const video = ref<NormalizedVideoDetails | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
 
+const playerContainer = useTemplateRef<HTMLElement>("playerContainer");
+const {
+  error: playerError,
+  state: playerState,
+  loadVideo: loadPlayer,
+} = useYoutubePlayer(playerContainer);
+
 async function loadVideo() {
   const id = route.query.v as string;
   if (!id) return;
   loading.value = true;
   error.value = null;
   try {
-    video.value = await getVideo(id);
+    const data = await getVideo(id);
+    video.value = data;
+    loadPlayer(id);
   } catch (e: any) {
     error.value = e.message;
   } finally {
@@ -29,10 +38,6 @@ async function loadVideo() {
 }
 
 watch(() => route.query.v, loadVideo, { immediate: true });
-
-function bestThumbnail(thumbnails: { url: string }[]) {
-  return thumbnails[thumbnails.length - 1]?.url ?? "";
-}
 </script>
 
 <template>
@@ -45,17 +50,22 @@ function bestThumbnail(thumbnails: { url: string }[]) {
   <div v-else-if="error" class="p-4 text-destructive">{{ error }}</div>
 
   <div v-else-if="video" class="p-4 max-w-5xl">
-    <!-- Player placeholder -->
-    <AspectRatio :ratio="16 / 9" class="rounded-lg overflow-hidden bg-black">
-      <img
-        :src="bestThumbnail(video.thumbnails)"
-        :alt="video.title"
-        class="w-full h-full object-contain"
-      />
-      <div class="absolute inset-0 flex items-center justify-center">
-        <div class="text-white/60 text-6xl">▶</div>
+    <!-- Player -->
+    <div class="relative aspect-video rounded-lg overflow-hidden bg-black">
+      <div ref="playerContainer" class="w-full h-full" />
+      <div
+        v-if="playerState === 'loading'"
+        class="absolute inset-0 flex items-center justify-center bg-black/60"
+      >
+        <div class="animate-spin w-8 h-8 border-2 border-white border-t-transparent rounded-full" />
       </div>
-    </AspectRatio>
+      <div
+        v-if="playerError"
+        class="absolute inset-0 flex items-center justify-center bg-black/80 text-destructive text-sm p-4 text-center"
+      >
+        {{ playerError }}
+      </div>
+    </div>
 
     <!-- Metadata -->
     <h1 class="text-xl font-bold mt-4">{{ video.title }}</h1>
