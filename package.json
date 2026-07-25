@@ -1,0 +1,16 @@
+{
+  "private": true,
+  "scripts": {
+    "dev": "pnpm run --recursive dev",
+    "dev:backend": "pnpm run -C packages/backend dev",
+    "dev:frontend": "pnpm run -C packages/frontend dev",
+    "build": "pnpm run --recursive build",
+    "build:backend": "pnpm run -C packages/backend build",
+    "build:frontend": "pnpm run -C packages/frontend build",
+    "typecheck": "pnpm run --recursive typecheck",
+    "typecheck:backend": "pnpm run -C packages/backend typecheck",
+    "typecheck:frontend": "pnpm run -C packages/frontend typecheck",
+    "db:push": "pnpm run -C packages/backend db:push",
+    "db:studio": "pnpm run -C packages/backend db:studio"
+  }
+}

@@ -1,0 +1,752 @@
+openapi: "3.1.0"
+info:
+  title: Yutooob API
+  version: "0.1.0"
+  description: |
+    Backend API for the Yutooob alternative YouTube frontend.
+    All endpoints are prefixed with `/api`.
+
+servers:
+  - url: http://localhost:3001/api
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT access token from `/auth/login` or `/auth/register`.
+
+  schemas:
+    # ── Auth ──────────────────────────────────────────────
+
+    RegisterRequest:
+      type: object
+      required: [email, username, password]
+      properties:
+        email:
+          type: string
+          format: email
+          example: user@example.com
+        username:
+          type: string
+          minLength: 3
+          maxLength: 32
+          pattern: '^[a-zA-Z0-9_-]+$'
+          example: yutooob_fan
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+          format: password
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          format: password
+
+    RefreshRequest:
+      type: object
+      required: [refreshToken]
+      properties:
+        refreshToken:
+          type: string
+
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        accessToken:
+          type: string
+          description: JWT, expires in 15 minutes.
+        refreshToken:
+          type: string
+          description: Opaque token, expires in 7 days.
+
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        email:
+          type: string
+          format: email
+        username:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+
+    # ── Subscriptions ────────────────────────────────────
+
+    Subscription:
+      type: object
+      properties:
+        id:
+          type: integer
+        channelId:
+          type: string
+          description: YouTube channel ID (e.g. UCXuqSBlHAE6Xw-yeJA0Tunw)
+          example: "UCXuqSBlHAE6Xw-yeJA0Tunw"
+        channelName:
+          type: string
+          example: "Linus Tech Tips"
+        channelThumbnail:
+          type: string
+          format: uri
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    SubscribeRequest:
+      type: object
+      required: [channelId, channelName]
+      properties:
+        channelId:
+          type: string
+        channelName:
+          type: string
+        channelThumbnail:
+          type: string
+          format: uri
+
+    # ── YouTube data ─────────────────────────────────────
+
+    Video:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "dQw4w9WgXcQ"
+        title:
+          type: string
+        description:
+          type: string
+          nullable: true
+        thumbnails:
+          type: array
+          items:
+            $ref: "#/components/schemas/Thumbnail"
+        channel:
+          $ref: "#/components/schemas/ChannelSnippet"
+        duration:
+          type: integer
+          description: Duration in seconds.
+          example: 212
+        viewCount:
+          type: integer
+          nullable: true
+          example: 1567890123
+        publishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        isLive:
+          type: boolean
+
+    Thumbnail:
+      type: object
+      properties:
+        url:
+          type: string
+          format: uri
+        width:
+          type: integer
+        height:
+          type: integer
+
+    ChannelSnippet:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        handle:
+          type: string
+          nullable: true
+        thumbnails:
+          type: array
+          items:
+            $ref: "#/components/schemas/Thumbnail"
+
+    Channel:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        handle:
+          type: string
+          nullable: true
+        description:
+          type: string
+          nullable: true
+        thumbnails:
+          type: array
+          items:
+            $ref: "#/components/schemas/Thumbnail"
+        banner:
+          type: array
+          items:
+            $ref: "#/components/schemas/Thumbnail"
+        subscriberCount:
+          type: integer
+          nullable: true
+        videoCount:
+          type: integer
+          nullable: true
+
+    VideoDetails:
+      allOf:
+        - $ref: "#/components/schemas/Video"
+        - type: object
+          properties:
+            keywords:
+              type: array
+              items:
+                type: string
+            category:
+              type: string
+              nullable: true
+            allowRatings:
+              type: boolean
+
+    Comment:
+      type: object
+      properties:
+        id:
+          type: string
+        author:
+          type: object
+          properties:
+            name:
+              type: string
+            thumbnail:
+              type: string
+              format: uri
+        content:
+          type: string
+        likes:
+          type: integer
+        publishedAt:
+          type: string
+          format: date-time
+        replyCount:
+          type: integer
+
+    # ── SABR Streaming ───────────────────────────────────
+
+    SabrStreamingConfig:
+      type: object
+      properties:
+        serverAbrUrl:
+          type: string
+          format: uri
+          description: SABR streaming endpoint on googlevideo.
+        ustreamerConfig:
+          type: string
+          description: Base64-encoded ustreamer configuration.
+        formats:
+          type: array
+          items:
+            type: object
+            properties:
+              itag:
+                type: integer
+              mimeType:
+                type: string
+              bitrate:
+                type: integer
+              width:
+                type: integer
+                nullable: true
+              height:
+                type: integer
+                nullable: true
+              audioChannels:
+                type: integer
+                nullable: true
+              audioSampleRate:
+                type: integer
+                nullable: true
+        poToken:
+          type: string
+          nullable: true
+          description: Proof-of-origin token (may be required).
+        clientInfo:
+          type: object
+          properties:
+            clientName:
+              type: string
+            clientVersion:
+              type: string
+
+    # ── Pagination ───────────────────────────────────────
+
+    PaginatedResponse:
+      type: object
+      properties:
+        items:
+          type: array
+        continuation:
+          type: string
+          nullable: true
+          description: Cursor for the next page.
+        estimatedResults:
+          type: integer
+          nullable: true
+
+  parameters:
+    continuationParam:
+      name: continuation
+      in: query
+      schema:
+        type: string
+      description: Pagination cursor from a previous response.
+
+    queryParam:
+      name: q
+      in: query
+      required: true
+      schema:
+        type: string
+        minLength: 1
+      description: Search query.
+
+# ═══════════════════════════════════════════════════════════
+# Paths
+# ═══════════════════════════════════════════════════════════
+
+paths:
+  # ── Auth ───────────────────────────────────────────────
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Register a new user
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: User created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "409":
+          description: Email or username already taken.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: Log in
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Login successful.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid credentials.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /auth/refresh:
+    post:
+      tags: [Auth]
+      summary: Refresh access token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: New token pair.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+        "401":
+          description: Invalid or expired refresh token.
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: Get current user profile
+      responses:
+        "200":
+          description: Authenticated user.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user:
+                    $ref: "#/components/schemas/User"
+        "401":
+          description: Missing or invalid access token.
+
+  # ── Subscriptions ──────────────────────────────────────
+
+  /subscriptions:
+    get:
+      tags: [Subscriptions]
+      summary: List subscribed channels
+      responses:
+        "200":
+          description: Subscribed channels.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  channels:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Subscription"
+    post:
+      tags: [Subscriptions]
+      summary: Subscribe to a channel
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubscribeRequest"
+      responses:
+        "201":
+          description: Subscribed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Subscription"
+        "409":
+          description: Already subscribed.
+
+  /subscriptions/{channelId}:
+    delete:
+      tags: [Subscriptions]
+      summary: Unsubscribe from a channel
+      parameters:
+        - name: channelId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Unsubscribed.
+        "404":
+          description: Subscription not found.
+
+  /subscriptions/feed:
+    get:
+      tags: [Subscriptions]
+      summary: Recent videos from subscribed channels
+      parameters:
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Subscription feed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Video"
+
+  # ── YouTube data ───────────────────────────────────────
+
+  /youtube/search:
+    get:
+      tags: [YouTube]
+      summary: Search YouTube
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/queryParam"
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Search results.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Video"
+
+  /youtube/video/{id}:
+    get:
+      tags: [YouTube]
+      summary: Get video metadata
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: YouTube video ID.
+      responses:
+        "200":
+          description: Video details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VideoDetails"
+        "404":
+          description: Video not found or unavailable.
+
+  /youtube/channel/{id}:
+    get:
+      tags: [YouTube]
+      summary: Get channel metadata
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: YouTube channel ID.
+      responses:
+        "200":
+          description: Channel details.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+
+  /youtube/channel/{id}/videos:
+    get:
+      tags: [YouTube]
+      summary: List channel videos
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Channel videos.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Video"
+
+  /youtube/trending:
+    get:
+      tags: [YouTube]
+      summary: Get trending videos
+      security: []
+      responses:
+        "200":
+          description: Trending feed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Video"
+
+  /youtube/home:
+    get:
+      tags: [YouTube]
+      summary: Get home feed (recommendations)
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Home feed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Video"
+
+  /youtube/comments/{videoId}:
+    get:
+      tags: [YouTube]
+      summary: Get video comments
+      security: []
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Video comments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Comment"
+
+  /youtube/streaming/{videoId}:
+    get:
+      tags: [YouTube]
+      summary: Get SABR streaming configuration
+      security: []
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: SABR streaming parameters for googlevideo client.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SabrStreamingConfig"
+        "404":
+          description: Video not found or no streaming data available.
+
+  # ── Proxy ──────────────────────────────────────────────
+
+  /proxy/{+path}:
+    parameters:
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+        description: >
+          Target path on the upstream YouTube host (e.g. `/youtubei/v1/player`).
+        example: "youtubei/v1/player"
+      - name: __host
+        in: query
+        required: true
+        schema:
+          type: string
+          enum:
+            - www.youtube.com
+            - youtubei.googleapis.com
+            - googlevideo.com
+            - manifest.googlevideo.com
+            - i.ytimg.com
+        description: Upstream host to proxy to.
+    get:
+      tags: [Proxy]
+      summary: CORS proxy (GET)
+      security: []
+      responses:
+        "200":
+          description: Proxied response (pass-through).
+    post:
+      tags: [Proxy]
+      summary: CORS proxy (POST)
+      security: []
+      requestBody:
+        description: Passed through verbatim to upstream.
+      responses:
+        "200":
+          description: Proxied response (pass-through).
+    put:
+      tags: [Proxy]
+      summary: CORS proxy (PUT)
+      security: []
+      responses:
+        "200":
+          description: Proxied response (pass-through).
+    delete:
+      tags: [Proxy]
+      summary: CORS proxy (DELETE)
+      security: []
+      responses:
+        "200":
+          description: Proxied response (pass-through).
+    options:
+      tags: [Proxy]
+      summary: CORS preflight
+      security: []
+      responses:
+        "204":
+          description: CORS headers only.

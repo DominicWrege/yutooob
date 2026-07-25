@@ -1,0 +1,42 @@
+# AGENTS.md — Yutooob
+
+## Package Manager
+
+- **Use `pnpm` exclusively.** Never use `npm` or `yarn`.
+- All `npx <tool>` invocations **must** be `pnpx <tool>` instead.
+  `pnpx` resolves against the workspace's lockfile and dependency graph;
+  `npx` may pull a different version from the global cache, causing
+  duplicate installs and version mismatches.
+- Install dependencies with: `pnpm add -C packages/<name> <pkg>`
+- Install dev dependencies with: `pnpm add -C packages/<name> -D <pkg>`
+
+## Repository Structure
+
+```
+yutooob/
+├── packages/
+│   ├── backend/       ← Hono + YouTube.js API server
+│   └── frontend/      ← Vue 3 + Vite + shadcn-vue SPA
+├── pnpm-workspace.yaml
+├── tsconfig.base.json
+├── DESIGN.md
+└── AGENTS.md
+```
+
+## Common Commands
+
+All commands run from the repo root.
+
+| Task | Command |
+|---|---|
+| Install everything | `pnpm install` |
+| Dev (backend + frontend) | `pnpm dev` |
+| Dev backend only | `pnpm dev:backend` |
+| Dev frontend only | `pnpm dev:frontend` |
+| Type-check both | `pnpm typecheck` |
+| Type-check backend | `pnpm typecheck:backend` |
+| Type-check frontend | `pnpm typecheck:frontend` |
+| Build both | `pnpm build` |
+| DB migration push | `pnpm db:push` |
+| DB studio (UI) | `pnpm db:studio` |
+| Add shadcn component | `pnpx shadcn-vue@latest add <name> -y` (from `packages/frontend`) |
