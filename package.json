@@ -16,6 +16,12 @@
     "format": "pnpm run --recursive format",
     "format:check": "pnpm run --recursive format:check",
     "db:push": "pnpm run -C packages/backend db:push",
-    "db:studio": "pnpm run -C packages/backend db:studio"
+    "db:studio": "pnpm run -C packages/backend db:studio",
+    "test": "playwright test",
+    "test:ui": "playwright test --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.61.1",
+    "playwright": "^1.61.1"
   }
 }
