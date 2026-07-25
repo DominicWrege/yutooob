@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, useTemplateRef } from "vue";
+import { ref, watch, useTemplateRef, nextTick } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
@@ -29,10 +29,11 @@ async function loadVideo() {
   try {
     const data = await getVideo(id);
     video.value = data;
+    loading.value = false;
+    await nextTick();
     loadPlayer(id);
   } catch (e: any) {
     error.value = e.message;
-  } finally {
     loading.value = false;
   }
 }
@@ -52,7 +53,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
   <div v-else-if="video" class="p-4 max-w-5xl">
     <!-- Player -->
     <div class="relative aspect-video rounded-lg overflow-hidden bg-black">
-      <div ref="playerContainer" class="w-full h-full" />
+      <div id="player-container" ref="playerContainer" class="w-full h-full" />
       <div
         v-if="playerState === 'loading'"
         class="absolute inset-0 flex items-center justify-center bg-black/60"
