@@ -40,3 +40,18 @@ All commands run from the repo root.
 | DB migration push | `pnpm db:push` |
 | DB studio (UI) | `pnpm db:studio` |
 | Add shadcn component | `pnpx shadcn-vue@latest add <name> -y` (from `packages/frontend`) |
+
+## Commits
+
+- Messages use **scoped style**, not Conventional Commits.
+  Format: `<scope>: <description>`. Examples:
+  - `backend: Add rate limiting to proxy`
+  - `frontend: Fix VideoCard thumbnail overflow`
+  - `Pin TypeScript to 5.7`
+  - `ci: Fix it`
+  - `agents: Update AGENTS.md`
+- Lowercase after the colon, imperative mood, no period at the end.
+- When committing, add Deepseek V4 Pro as a co-author:
+  ```
+  Co-authored-by: Deepseek V4 Pro (via Reasonix) <deepseek@deepseek.com>
+  ```
