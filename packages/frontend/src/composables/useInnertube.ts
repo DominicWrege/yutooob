@@ -64,7 +64,11 @@ function createProxyFetch(): typeof fetch {
     const proxyUrl = `${proxyBase}${url.pathname}${url.search}`;
 
     console.log("[ProxyFetch]", originalMethod, proxyUrl.substring(0, 120));
-    const res = await fetch(proxyUrl, { method: originalMethod, body: originalBody ?? undefined });
+    const res = await fetch(proxyUrl, {
+      method: originalMethod,
+      body: originalBody ?? undefined,
+      ...(originalBody ? { duplex: "half" } : {}),
+    } as RequestInit);
     console.log("[ProxyFetch] response:", res.status, res.statusText);
     return res;
   };

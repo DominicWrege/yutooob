@@ -82,8 +82,9 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       headers,
       method: request.method,
       signal: this.abortController.signal,
-      credentials: request.allowCrossSiteCredentials ? 'include' : undefined
-    };
+      credentials: request.allowCrossSiteCredentials ? "include" : undefined,
+      ...(request.body ? { duplex: "half" } : {}),
+    } as RequestInit;
 
     const abortStatus = { canceled: false, timedOut: false };
 
