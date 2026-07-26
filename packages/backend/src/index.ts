@@ -2,7 +2,6 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
 import { config } from "./config.js";
-import { proxy } from "./routes/proxy.js";
 import { youtube } from "./routes/youtube.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
@@ -15,12 +14,9 @@ app.use(
   cors({
     origin: config.corsOrigin,
     allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization"],
+    allowHeaders: ["*"],
   }),
 );
-
-// Mount proxy routes
-app.route("/api/proxy", proxy);
 
 // Mount YouTube data routes
 app.route("/api/youtube", youtube);

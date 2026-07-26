@@ -4,6 +4,7 @@
     "dev": "pnpm run --recursive dev",
     "dev:backend": "pnpm run -C packages/backend dev",
     "dev:frontend": "pnpm run -C packages/frontend dev",
+    "dev:proxy": "pnpm run -C packages/proxy dev",
     "build": "pnpm run --recursive build",
     "build:backend": "pnpm run -C packages/backend build",
     "build:frontend": "pnpm run -C packages/frontend build",

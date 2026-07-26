@@ -1,16 +1,16 @@
 import { test, expect } from "@playwright/test";
 
-const API_BASE = "http://localhost:3001/api";
+const PROXY_BASE = "http://localhost:8080";
 
 test.describe("Proxy", () => {
   test("returns 400 when __host is missing", async ({ request }) => {
-    const res = await request.get(`${API_BASE}/proxy/videoplayback`);
+    const res = await request.get(`${PROXY_BASE}/videoplayback`);
     expect(res.status()).toBe(400);
-    expect(await res.json()).toEqual({ error: "Missing __host query parameter" });
+    expect(await res.text()).toContain("__host");
   });
 
   test("proxies request with __host parameter", async ({ request }) => {
-    const res = await request.get(`${API_BASE}/proxy/?__host=www.youtube.com`);
+    const res = await request.get(`${PROXY_BASE}/?__host=www.youtube.com`);
     expect(res.status()).toBe(200);
   });
 });
