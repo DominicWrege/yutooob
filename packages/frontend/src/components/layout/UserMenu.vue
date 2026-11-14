@@ -1,0 +1,29 @@
+<script setup lang="ts">
+import { LogIn, LogOut } from "@lucide/vue";
+import { Button } from "@/components/ui/button";
+import { useAuthStore } from "@/stores/auth";
+
+const auth = useAuthStore();
+</script>
+
+<template>
+  <div class="w-40 shrink-0 flex items-center justify-end gap-2">
+    <template v-if="auth.user">
+      <span
+        class="text-sm text-muted-foreground truncate max-w-24"
+        :title="auth.user.email ?? auth.user.username"
+      >
+        {{ auth.user.name || auth.user.username }}
+      </span>
+      <Button variant="ghost" size="sm" class="gap-2" @click="auth.logout()">
+        <LogOut :size="16" />
+        Sign out
+      </Button>
+    </template>
+
+    <Button v-else variant="secondary" size="sm" class="gap-2" @click="auth.login()">
+      <LogIn :size="16" />
+      Sign in
+    </Button>
+  </div>
+</template>
