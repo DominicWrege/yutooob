@@ -43,6 +43,8 @@ All commands run from the repo root.
 | Format both | `pnpm format` |
 | Check formatting | `pnpm format:check` |
 | Build both | `pnpm build` |
+| Run the whole gate in Nix (types, lint, format, build, e2e) | `nix flake check` |
+| Dev shell with Node, pnpm and Chromium | `nix develop` |
 | DB migration push | `pnpm db:push` |
 | DB studio (UI) | `pnpm db:studio` |
 | Add shadcn component | `pnpx shadcn-vue@latest add <name> -y` (from `packages/frontend`) |

@@ -973,12 +973,21 @@ dependency.
 `packages.default` (backend runtime plus the built SPA), `devShells.default`
 (Node 24, pnpm, Playwright's browsers) and `nixosModules.default`.
 
-The package is built in two derivations. A fixed-output derivation runs
-`pnpm install`, the two package builds and `pnpm deploy --prod`, then emits a
-self-contained backend tree (its `node_modules` symlinks stay inside the tree)
-and the SPA; a second derivation wraps `node dist/index.js` with
-`makeWrapper`. Splitting it this way keeps the runtime free of pnpm and lets the
-network-dependent install be addressed by its own hash.
+The dependency tree is one `fetchPnpmDeps` derivation, addressed by the single
+`pnpmDepsHash` in `flake.nix`, and every consumer installs from it offline
+through `pnpmConfigHook`: the package, the type check, the linter, the formatter,
+the production build and the browser suite all share it, so `nix flake check`
+fetches nothing twice. The package derivation builds both packages, then drops
+the dev dependency tree with a filtered `--prod --frozen-lockfile --offline
+install` (`pnpm deploy` resolves against the registry, which a sandboxed build
+cannot reach) before wrapping `node dist/index.js` with `makeWrapper`.
+
+`checks` is the offline gate — package, `tsc`, `oxlint`, `oxfmt`, `nixfmt` — and
+is what `nix flake check` runs. The browser suite cannot be one: it exercises the
+real app against YouTube, and sandboxed builds have no network. CI therefore
+builds `packages.e2e-tree` (the checkout with node_modules installed offline) and
+runs `pnpm test` from a dev shell, so dependencies and Chromium still come from
+the store rather than from `pnpm install` on an alpine runner.
 
 `nixosModules.default` runs the backend as a `yutooob` system user with
 `StateDirectory = yutooob`, applies migrations on start, and reads the OIDC

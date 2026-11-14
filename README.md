@@ -238,7 +238,7 @@ With `services.yutooob.web.enable = false` the module only runs the backend:
 point your own web server at `${package}/share/yutooob/web` and proxy `/api` to
 `127.0.0.1:${port}`, and set `openFirewall` if the port is public.
 
-A development shell with Node 24, pnpm and Playwright's browsers:
+A development shell with Node 24, pnpm and Chromium:
 
 ```bash
 nix develop
@@ -248,9 +248,26 @@ pnpm test
 
 Either way, register `<publicUrl>/api/auth/callback` on the Authelia client.
 
-The dependency tree is a fixed-output derivation, so changing the lockfile makes
-Nix report a hash mismatch. To refresh it, set `outputHash = lib.fakeHash;` in
-`nix/package.nix`, run `nix build .#`, and copy the `got:` value back.
+### Checks
+
+Every check is a Nix derivation, so one command covers the offline gate and needs
+nothing installed beyond Nix itself:
+
+```bash
+nix flake check
+```
+
+That builds the package, type-checks, lints, and checks formatting (the
+prettier-style `oxfmt` plus `nixfmt`). The Playwright suite is not in there: it
+drives the real app against YouTube, and a sandboxed build has no network. CI
+runs it as a second job, with the dependency tree and Chromium still supplied by
+the flake (`nix build .#e2e-tree`, then `nix develop -c pnpm test`) — see
+[`.gitlab-ci.yml`](.gitlab-ci.yml).
+
+The dependency tree is fetched by `fetchPnpmDeps`, so changing `pnpm-lock.yaml` or
+any `package.json` makes Nix report a hash mismatch. To refresh it, set
+`pnpmDepsHash = lib.fakeHash;` in `flake.nix`, run `nix build .#yutooob`, and copy
+the `got:` value back.
 
 `nix flake update` moves nixpkgs; the input is the nixos.org channel tarball, so
 the lock records an immutable release rather than a branch.
