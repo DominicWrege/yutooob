@@ -22,12 +22,6 @@ export default defineConfig({
       timeout: 15_000,
       reuseExistingServer: !process.env.CI,
     },
-    {
-      command: "pnpm dev:proxy",
-      port: 8080,
-      timeout: 10_000,
-      reuseExistingServer: !process.env.CI,
-    },
   ],
 
   use: {

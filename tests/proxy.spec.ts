@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
-const PROXY_BASE = "http://localhost:8080";
+// Served by the backend itself, same-origin with the SPA via the Vite /api proxy.
+const PROXY_BASE = "http://localhost:3001/api/proxy";
 
 test.describe("Proxy", () => {
   test("returns 400 when __host is missing", async ({ request }) => {
