@@ -14,6 +14,15 @@ export function formatDuration(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** "16900000" → "16.9M", used for subscriber and video counts. */
+export function formatCompactNumber(value: number | null): string {
+  if (value === null || value === undefined) return "";
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  return String(value);
+}
+
 export function formatViewCount(count: number | null): string {
   if (count === null || count === undefined) return "";
   if (count >= 1_000_000_000) return `${(count / 1_000_000_000).toFixed(1)}B views`;

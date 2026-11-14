@@ -31,7 +31,27 @@ export interface NormalizedVideoDetails extends NormalizedVideo {
 
 export interface PaginatedResponse<T> {
   items: T[];
+  continuation?: string | null;
   estimatedResults: number | null;
+}
+
+export interface NormalizedChannel {
+  id: string;
+  name: string;
+  handle: string | null;
+  description: string | null;
+  thumbnails: NormalizedThumbnail[];
+  banner: NormalizedThumbnail[];
+  subscriberCount: number | null;
+  videoCount: number | null;
+}
+
+export interface Subscription {
+  id: number;
+  channelId: string;
+  channelName: string;
+  channelThumbnail: string | null;
+  createdAt: string;
 }
 
 export interface AuthUser {

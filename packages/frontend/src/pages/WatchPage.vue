@@ -6,6 +6,7 @@ import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import type { NormalizedVideoDetails } from "@/types";
 import { formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import SubscribeButton from "@/components/channel/SubscribeButton.vue";
 
 const route = useRoute();
 const { getVideo } = useYouTube();
@@ -70,9 +71,21 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 
     <!-- Metadata -->
     <h1 class="text-xl font-bold mt-4">{{ video.title }}</h1>
-    <div class="flex items-center gap-2 mt-2 text-sm text-muted-foreground">
-      <span>{{ video.channel.name }}</span>
+    <div class="flex flex-wrap items-center gap-3 mt-3">
+      <RouterLink
+        :to="`/channel/${video.channel.id}`"
+        class="flex items-center gap-2 text-sm font-medium hover:text-primary min-w-0"
+      >
+        <img
+          v-if="video.channel.thumbnails.length"
+          :src="video.channel.thumbnails[0]?.url"
+          alt=""
+          class="size-8 rounded-full object-cover bg-muted"
+        />
+        <span class="truncate">{{ video.channel.name }}</span>
+      </RouterLink>
       <Badge variant="secondary" v-if="video.isLive">LIVE</Badge>
+      <SubscribeButton v-if="video.channel.id" :channel="video.channel" size="sm" />
     </div>
     <p class="text-sm text-muted-foreground mt-1">
       {{ formatViewCount(video.viewCount) }}

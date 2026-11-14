@@ -1,5 +1,10 @@
 import { api } from "@/lib/api";
-import type { NormalizedVideo, NormalizedVideoDetails, PaginatedResponse } from "@/types";
+import type {
+  NormalizedChannel,
+  NormalizedVideo,
+  NormalizedVideoDetails,
+  PaginatedResponse,
+} from "@/types";
 
 export function useYouTube() {
   async function search(query: string): Promise<PaginatedResponse<NormalizedVideo>> {
@@ -10,5 +15,13 @@ export function useYouTube() {
     return api.get(`/youtube/video/${id}`);
   }
 
-  return { search, getVideo };
+  async function getChannel(id: string): Promise<NormalizedChannel> {
+    return api.get(`/youtube/channel/${encodeURIComponent(id)}`);
+  }
+
+  async function getChannelVideos(id: string): Promise<PaginatedResponse<NormalizedVideo>> {
+    return api.get(`/youtube/channel/${encodeURIComponent(id)}/videos`);
+  }
+
+  return { search, getVideo, getChannel, getChannelVideos };
 }

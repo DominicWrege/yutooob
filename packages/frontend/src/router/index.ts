@@ -18,6 +18,16 @@ const router = createRouter({
       name: "watch",
       component: () => import("@/pages/WatchPage.vue"),
     },
+    {
+      path: "/channel/:id",
+      name: "channel",
+      component: () => import("@/pages/ChannelPage.vue"),
+    },
+    {
+      path: "/subscriptions",
+      name: "subscriptions",
+      component: () => import("@/pages/SubscriptionsPage.vue"),
+    },
   ],
 });
 

@@ -2,8 +2,15 @@
 import { LogIn, LogOut } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth";
+import { useSubscriptionsStore } from "@/stores/subscriptions";
 
 const auth = useAuthStore();
+const subscriptions = useSubscriptionsStore();
+
+async function signOut(): Promise<void> {
+  await auth.logout();
+  subscriptions.reset();
+}
 </script>
 
 <template>
@@ -15,7 +22,7 @@ const auth = useAuthStore();
       >
         {{ auth.user.name || auth.user.username }}
       </span>
-      <Button variant="ghost" size="sm" class="gap-2" @click="auth.logout()">
+      <Button variant="ghost" size="sm" class="gap-2" @click="signOut">
         <LogOut :size="16" />
         Sign out
       </Button>

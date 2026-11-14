@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Home, TrendingUp } from "@lucide/vue";
+import { Home, TrendingUp, Users } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 </script>
 
@@ -16,6 +16,13 @@ import { Button } from "@/components/ui/button";
       <Button variant="ghost" class="w-full justify-start gap-3">
         <TrendingUp :size="20" />
         Trending
+      </Button>
+    </RouterLink>
+
+    <RouterLink to="/subscriptions">
+      <Button variant="ghost" class="w-full justify-start gap-3">
+        <Users :size="20" />
+        Subscriptions
       </Button>
     </RouterLink>
 
