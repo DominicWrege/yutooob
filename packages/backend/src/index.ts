@@ -6,6 +6,7 @@ import { auth } from "./routes/auth.js";
 import { youtube } from "./routes/youtube.js";
 import { proxy } from "./routes/proxy.js";
 import { subscriptions } from "./routes/subscriptions.js";
+import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
 import { HttpError } from "./lib/errors.js";
@@ -57,18 +58,31 @@ app.route("/api/proxy", proxy);
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 
 // Start server
-logger.info({ port: config.port, oidcIssuer: config.oidc.issuer }, "starting backend");
+async function start(): Promise<void> {
+  logger.info({ port: config.port, oidcIssuer: config.oidc.issuer }, "starting backend");
 
-if (!config.oidc.clientSecret) {
-  logger.warn("OIDC_CLIENT_SECRET is not set; sign-in will fail until the client is configured");
+  if (!config.oidc.clientSecret) {
+    logger.warn("OIDC_CLIENT_SECRET is not set; sign-in will fail until the client is configured");
+  }
+
+  if (config.runMigrations) {
+    await migrateToLatest();
+    logger.info("database migrations applied");
+  }
+
+  // Pre-warm the YouTube.js session
+  getInnertube().then(
+    () => logger.info("YouTube.js session ready"),
+    (err) => logger.error({ err }, "YouTube.js session init failed"),
+  );
+
+  serve({ fetch: app.fetch, port: config.port }, (info) => {
+    logger.info({ port: info.port }, "listening");
+  });
 }
 
-// Pre-warm the YouTube.js session
-getInnertube().then(
-  () => logger.info("YouTube.js session ready"),
-  (err) => logger.error({ err }, "YouTube.js session init failed"),
-);
-
-serve({ fetch: app.fetch, port: config.port }, (info) => {
-  logger.info({ port: info.port }, "listening");
+void start().catch((err) => {
+  logger.error({ err }, "startup failed");
+  console.error("[startup] failed:", err);
+  process.exit(1);
 });

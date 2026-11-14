@@ -903,48 +903,56 @@ pnpm dev:idp                     # starts on :9091
 
 ## 9. Production Deployment
 
-### Single-Server Setup
+### Two containers, one Dockerfile
 
-The frontend is built to static files and served by the backend:
+`Dockerfile` builds the workspace once (`deps` → `build`) and then produces two
+runtime targets:
 
-```
-                   ┌──────────────────────┐
-  Internet ───────▶│  Backend (Hono)      │
-                   │  Port 3001           │
-                   │                      │
-                   │  /api/*     → API    │
-                   │  /*         → Static │
-                   │               files  │
-                   └──────────────────────┘
-```
+| Target | Contents | Port |
+|---|---|---|
+| `backend` | Node + `dist/`, `node_modules/`, `drizzle/` | 3001 |
+| `web` | nginx + the built SPA + `deploy/nginx.conf` | 80 |
 
-In production, the backend:
-1. Serves the built frontend from `packages/frontend/dist/` at all non-API routes
-2. Handles API routes normally
-3. Proxies YouTube traffic
+The SPA is static and calls the API on its own origin, so nginx proxies `/api/`
+to the backend and falls back to `index.html` for client-side routes. Video
+segments arrive through `/api/proxy`, where buffering is disabled and the read
+timeout raised so a long stream is not cut short.
 
-```typescript
-// In production, serve frontend static files
-import { serveStatic } from '@hono/node-server/serve-static'
+### Schema on a fresh volume
 
-app.use('/*', serveStatic({
-  root: '../frontend/dist',
-  index: 'index.html',
-  // Fall through to SPA routing
-  onFound: (_path, c) => c.render = undefined,
-}))
-app.get('/*', serveStatic({ root: '../frontend/dist', path: 'index.html' }))
+Development uses `drizzle-kit push`, which diffs the schema against the live
+database. A container starts against an empty volume, so it applies the committed
+SQL migrations instead: `drizzle/0000_init.sql` runs through drizzle's libSQL
+migrator before the server starts listening. Migration is opt-in with
+`RUN_MIGRATIONS=true` (compose sets it) because the test suite creates its schema
+with `push` and would otherwise see a clashing migration journal.
+
+### Compose
+
+```bash
+cp docker.env.example .env
+docker compose up --build -d
 ```
 
-### Reverse Proxy (optional)
+`docker-compose.yml` interpolates the OIDC client values and `SESSION_SECRET`
+with `:?`, so it refuses to start rather than booting half-configured. SQLite
+lives on the `yutooob-data` volume: recreating the containers keeps users and
+subscriptions.
 
-For HTTPS and additional routing, put nginx or Caddy in front:
+### Behind TLS
 
-```caddyfile
-yutooob.example.com {
-  reverse_proxy localhost:3001
-}
-```
+Terminate HTTPS in front of the `web` container and keep `TRUST_PROXY=true` (as
+compose does) so rate limits key on the forwarded client address. Register
+`https://<host>/api/auth/callback` on the Authelia client, and set
+`OIDC_REDIRECT_URI` to the same value.
+
+### Rate limits
+
+Each API group has its own fixed window per client — `RATE_LIMIT_MAX` requests
+per `RATE_LIMIT_WINDOW_MS` (default 120 per minute), with auth at a quarter of
+that. Buckets are per process: several backend replicas each allow their own
+budget, which is fine for a single-server deployment and avoids a Redis
+dependency.
 
 ---
 

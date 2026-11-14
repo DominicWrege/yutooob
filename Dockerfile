@@ -1,0 +1,45 @@
+# syntax=docker/dockerfile:1
+
+# ── Base ────────────────────────────────────────────────────────────────
+FROM node:24-alpine AS base
+ENV PNPM_HOME=/pnpm
+ENV PATH=$PNPM_HOME:$PATH
+# Pin pnpm rather than relying on corepack picking a version.
+RUN npm install --global pnpm@12.9.0
+WORKDIR /app
+
+# ── Dependencies ────────────────────────────────────────────────────────
+# Copy only the manifests first so a source change does not reinstall.
+FROM base AS deps
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY packages/backend/package.json packages/backend/package.json
+COPY packages/frontend/package.json packages/frontend/package.json
+COPY packages/dev-idp/package.json packages/dev-idp/package.json
+RUN pnpm install --frozen-lockfile
+
+# ── Build ───────────────────────────────────────────────────────────────
+FROM deps AS build
+COPY . .
+RUN pnpm --filter @yutooob/backend build \
+  && pnpm --filter @yutooob/frontend build
+
+# ── Backend runtime ─────────────────────────────────────────────────────
+FROM base AS backend
+ENV NODE_ENV=production \
+    RUN_MIGRATIONS=true
+COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/pnpm-workspace.yaml ./pnpm-workspace.yaml
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/packages/backend/package.json ./packages/backend/package.json
+COPY --from=build /app/packages/backend/node_modules ./packages/backend/node_modules
+COPY --from=build /app/packages/backend/dist ./packages/backend/dist
+COPY --from=build /app/packages/backend/drizzle ./packages/backend/drizzle
+WORKDIR /app/packages/backend
+EXPOSE 3001
+CMD ["node", "dist/index.js"]
+
+# ── Web (static SPA + reverse proxy) ────────────────────────────────────
+FROM nginx:1.29-alpine AS web
+COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /app/packages/frontend/dist /usr/share/nginx/html
+EXPOSE 80

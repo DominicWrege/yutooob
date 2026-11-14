@@ -16,6 +16,9 @@ export const config = {
     scope: process.env.OIDC_SCOPE || "openid profile email groups",
   },
 
+  /** Apply committed SQL migrations on start (containers use an empty volume). */
+  runMigrations: process.env.RUN_MIGRATIONS === "true",
+
   /** Trust X-Forwarded-For; only enable behind a proxy that sets it. */
   trustProxy: process.env.TRUST_PROXY === "true",
 

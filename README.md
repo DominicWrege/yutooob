@@ -69,25 +69,35 @@ yutooob/
 ├── packages/
 │   ├── backend/          Hono + YouTube.js API server
 │   │   ├── src/
-│   │   │   ├── routes/       auth.ts (OIDC), proxy.ts, youtube.ts
-│   │   │   ├── services/     youtube.ts (Innertube), users.ts (OIDC mirror)
-│   │   │   ├── middleware/   auth.ts (session cookie)
+│   │   │   ├── routes/       auth.ts, proxy.ts, youtube.ts, subscriptions.ts
+│   │   │   ├── services/     youtube.ts (Innertube + channel cache), users.ts,
+│   │   │   │                 subscriptions.ts, cursors.ts (pagination)
+│   │   │   ├── middleware/   auth.ts (session cookie), rateLimit.ts
 │   │   │   ├── db/           schema.ts, index.ts (Drizzle + libSQL)
 │   │   │   └── lib/          oidc.ts, session.ts, normalize.ts
+│   │   ├── drizzle/          generated SQL migrations
 │   │   └── openapi.yaml      OpenAPI 3.1 specification
+│   │
+│   ├── dev-idp/          Fixture OIDC provider for development and tests
 │   │
 │   └── frontend/         Vue 3 + Vite + shadcn-vue SPA
 │       └── src/
-│           ├── components/   layout/ (incl. UserMenu), video/, ui/ (shadcn)
-│           ├── pages/        HomePage, SearchPage, WatchPage
-│           ├── composables/  useYouTube, useInnertube, useYoutubePlayer
-│           ├── stores/       auth.ts (session mirror)
+│           ├── components/   layout/ (Navbar, Sidebar, UserMenu), video/,
+│           │                 channel/, ui/ (shadcn)
+│           ├── pages/        HomePage, SearchPage, WatchPage, ChannelPage,
+│           │                 SubscriptionsPage
+│           ├── composables/  useYouTube, useInnertube, useYoutubePlayer,
+│           │                 useInfiniteScroll, useTheme, useToast
+│           ├── stores/       auth.ts, subscriptions.ts, ui.ts (sidebar)
 │           ├── streaming/    ShakaPlayerAdapter.ts (SABR ⇄ Shaka bridge)
 │           └── lib/          api.ts, utils.ts
 │
+├── deploy/nginx.conf     Static SPA + /api reverse proxy
+├── tests/                Playwright end-to-end suite
 ├── DESIGN.md             Architecture & design decisions
 ├── AGENTS.md             Tool rules for contributors
-└── pnpm-workspace.yaml
+├── Dockerfile            `backend` and `web` build targets
+└── docker-compose.yml    Single-server deployment
 ```
 
 ## Commands
@@ -116,8 +126,8 @@ Browser ──→ Frontend (Vue 3, :5173)
                 ▼
            Backend (Hono, :3001)
                 │
-                ├── /api/auth/*         Authelia OIDC (session cookie)
-                ├── /api/subscriptions/* (future: channel subs)
+                ├── /api/auth/*          Authelia OIDC (session cookie)
+                ├── /api/subscriptions/* per-user channel subs + merged feed
                 ├── /api/youtube/*       YouTube.js → InnerTube API
                 └── /api/proxy/*         CORS bypass → googlevideo, ytimg
 ```
@@ -150,17 +160,45 @@ Current endpoints:
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/youtube/search?q=` | Search YouTube |
+| `GET` | `/api/youtube/search?q=&continuation=` | Search YouTube (paged) |
 | `GET` | `/api/youtube/video/:id` | Video metadata |
+| `GET` | `/api/youtube/channel/:id` | Channel metadata |
+| `GET` | `/api/youtube/channel/:id/videos` | Channel uploads |
 | `GET` | `/api/youtube/streaming/:id` | SABR streaming config |
 | `GET` | `/api/auth/login` | Start Authelia sign-in (302) |
 | `GET` | `/api/auth/callback` | OIDC redirect URI |
 | `GET` | `/api/auth/me` | Current user |
 | `POST` | `/api/auth/logout` | Clear the session cookie |
+| `GET` | `/api/subscriptions` | Subscribed channels (401 when signed out) |
+| `POST` | `/api/subscriptions` | Subscribe (`409` if already subscribed) |
+| `DELETE` | `/api/subscriptions/:channelId` | Unsubscribe |
+| `GET` | `/api/subscriptions/feed` | Recent uploads from those channels |
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/health` | Health check |
+
+Pagination cursors are opaque and single-use; an expired one answers `410`.
+API routes are rate limited per client (see `RATE_LIMIT_MAX`), and `429`
+responses carry `Retry-After`.
+
+## Deployment
+
+`docker-compose.yml` builds two images from the same Dockerfile:
+
+- **backend** — the Hono server, with the SQLite file on the `yutooob-data`
+  volume. It applies the committed migrations on start (`RUN_MIGRATIONS=true`).
+- **web** — nginx serving the built SPA and proxying `/api` to the backend.
+
+```bash
+cp docker.env.example .env    # then fill in the OIDC client and SESSION_SECRET
+docker compose up --build -d
+```
+
+The app then listens on `http://localhost:8080`. Point your reverse proxy at it
+for TLS, and register `<origin>/api/auth/callback` as a redirect URI on the
+Authelia client.
 
 ## Requirements
 
 - **Node.js** ≥ 22
-- **pnpm** ≥ 9 (install: `corepack enable && corepack prepare pnpm@latest --activate`)
+- **pnpm** ≥ 12 (install: `corepack enable && corepack prepare pnpm@latest --activate`)
+- **Docker** (optional, for the compose deployment)
