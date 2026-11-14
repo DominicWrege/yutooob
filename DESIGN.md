@@ -97,16 +97,12 @@ yutooob/
 │       │   │   ├── channel/
 │       │   │   │   ├── ChannelHeader.vue
 │       │   │   │   └── SubscribeButton.vue
-│       │   │   └── auth/
-│       │   │       ├── LoginForm.vue
-│       │   │       └── RegisterForm.vue
 │       │   ├── pages/
 │       │   │   ├── HomePage.vue
 │       │   │   ├── SearchPage.vue
 │       │   │   ├── WatchPage.vue
 │       │   │   ├── ChannelPage.vue
 │       │   │   ├── SubscriptionsPage.vue
-│       │   │   ├── LoginPage.vue
 │       │   │   └── SettingsPage.vue
 │       │   ├── lib/
 │       │   │   ├── api.ts          ← typed fetch wrapper
@@ -116,6 +112,10 @@ yutooob/
 │       └── public/
 │           └── favicon.svg
 ```
+
+The tree above is the target layout. `packages/` currently holds `backend`,
+`frontend` and `dev-idp`; the subscription store, channel page, settings page
+and infinite-scroll composable are still to be written.
 
 ---
 
@@ -404,6 +404,13 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 | **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/channel/{id}`, `/channel/{id}/videos`, `/trending`, `/home`, `/comments/{videoId}`, `/streaming/{videoId}` |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
+The document is the contract for the finished app, so it also specifies
+endpoints that are still to be built: the subscriptions group,
+`/youtube/channel/{id}`, `/trending`, `/home` and `/comments`. Implemented
+today are the auth group, `/youtube/search`, `/youtube/video/{id}`,
+`/youtube/streaming/{videoId}` and the proxy. New endpoints should be built to
+the existing specification rather than invented alongside it.
+
 All paginated endpoints return a `PaginatedResponse` envelope with a `continuation` cursor. Authenticated endpoints use the `yutooob_session` HttpOnly cookie.
 
 ---
@@ -417,11 +424,12 @@ All paginated endpoints return a `PaginatedResponse` envelope with a `continuati
 | `/` | `HomePage` | optional | Trending feed (or subscription feed if logged in) |
 | `/search` | `SearchPage` | no | Search results (`?q=...`) |
 | `/watch` | `WatchPage` | no | Video player (`?v=videoId`) |
-| `/channel/:id` | `ChannelPage` | no | Channel page with video list |
-| `/subscriptions` | `SubscriptionsPage` | required | Manage subscriptions + subscription feed |
-| `/login` | `LoginPage` | no | Login form |
-| `/register` | `RegisterPage` | no | Registration form |
-| `/settings` | `SettingsPage` | required | User preferences |
+| `/channel/:id` | `ChannelPage` | no | Channel page with video list *(planned)* |
+| `/subscriptions` | `SubscriptionsPage` | required | Manage subscriptions + subscription feed *(planned)* |
+| `/settings` | `SettingsPage` | required | User preferences *(planned)* |
+
+There is no sign-in page: the UserMenu links straight to `GET /api/auth/login`,
+which 302s to Authelia. Rows marked *(planned)* do not exist in the router yet.
 
 ### 5.2 Component Tree
 
@@ -475,11 +483,8 @@ App.vue
     │   ├── Feed tab → VideoGrid.vue
     │   └── Manage tab → channel list with unsubscribe buttons
     │
-    ├── LoginPage.vue
-    │   └── LoginForm.vue (shadcn Form + Input + Button)
-    │
-    └── RegisterPage.vue
-        └── RegisterForm.vue (shadcn Form + Input + Button)
+    └── (no auth pages — sign-in is a redirect to Authelia, triggered from
+        Navbar → UserMenu.vue)
 ```
 
 ### 5.3 State Management (Pinia)
@@ -487,13 +492,13 @@ App.vue
 #### `authStore`
 ```typescript
 interface AuthState {
-  user: User | null
-  accessToken: string | null
-  refreshToken: string | null
+  user: PublicUser | null
+  loading: boolean
   isAuthenticated: ComputedRef<boolean>
 }
-// Actions: login(), register(), logout(), refreshToken(), fetchMe()
-// Persisted to localStorage via pinia-plugin-persistedstate
+// Actions: fetchMe(), signIn(), signOut()
+// No tokens and no localStorage: the session lives in an HttpOnly cookie, so
+// signIn() only navigates to GET /api/auth/login.
 ```
 
 #### `subscriptionsStore`
@@ -946,13 +951,14 @@ yutooob.example.com {
 - [x] Frontend: WatchPage with VideoPlayer + SABR playback
 - [x] Frontend: SearchPage with results
 
-### Phase 3: User System (Week 2)
-- [ ] Backend: Database schema + migrations
-- [ ] Backend: Auth endpoints (register, login, refresh, me)
-- [ ] Backend: JWT middleware
-- [ ] Frontend: Pinia authStore
-- [ ] Frontend: LoginPage, RegisterPage
-- [ ] Frontend: UserMenu in Navbar (login state)
+### Phase 3: User System (Week 2) ✅
+- [x] Backend: Drizzle schema for the local user mirror (`users`)
+- [x] Backend: Authelia OIDC relying party — `/login`, `/callback`, `/me`, `/logout`
+- [x] Backend: `requireAuth` / `optionalAuth` middleware over the session cookie
+- [x] Backend: User upsert keyed on `(issuer, subject)`, claims merged from userinfo
+- [x] Frontend: Pinia authStore — cookie session, no tokens in the SPA
+- [x] Frontend: UserMenu in Navbar with sign-in and sign-out
+- [x] Test: fixture OIDC provider (`packages/dev-idp`) plus an end-to-end sign-in test
 
 ### Phase 4: Subscriptions (Week 2-3)
 - [ ] Backend: Subscription CRUD endpoints
@@ -986,7 +992,7 @@ The following decisions have clear defaults chosen above, but are worth calling 
 | **Video streaming** | SABR via googlevideo + Shaka | Plain DASH via Shaka only | SABR is more efficient (single request per segment, server-driven ABR) but requires custom ShakaPlayerAdapter |
 | **YouTube.js location** | Server-side only | Both server (metadata) + browser (via proxy) | Server-only is simpler but puts more load on backend |
 | **Sub feed strategy** | Per-channel fetch | YouTube subscription RSS / OAuth | Per-channel is simpler but slower for many subscriptions |
-| **Auth** | JWT + refresh tokens | Session cookies | JWT is stateless and easier with SPA; cookies are more traditional |
+| **Auth** | OIDC (Authelia) + server session cookie | Local password accounts / forward-auth headers | Delegates SSO, MFA and lockout to the IdP already running in the lab; a JWT in localStorage would expose the token to XSS |
 
 ---
 
