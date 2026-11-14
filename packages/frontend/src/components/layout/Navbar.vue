@@ -3,12 +3,14 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, Search } from "@lucide/vue";
+import { Menu, Moon, Search, Sun } from "@lucide/vue";
 import UserMenu from "@/components/layout/UserMenu.vue";
 import { useUiStore } from "@/stores/ui";
+import { useTheme } from "@/composables/useTheme";
 
 const router = useRouter();
 const ui = useUiStore();
+const { isDark, toggleDark } = useTheme();
 const query = ref("");
 
 function handleSearch() {
@@ -46,6 +48,17 @@ function handleSearch() {
           <Search :size="18" />
         </Button>
       </form>
+
+      <Button
+        variant="ghost"
+        size="icon"
+        class="shrink-0"
+        :aria-label="isDark ? 'Switch to light theme' : 'Switch to dark theme'"
+        @click="toggleDark()"
+      >
+        <Sun v-if="isDark" :size="18" />
+        <Moon v-else :size="18" />
+      </Button>
 
       <UserMenu />
     </div>

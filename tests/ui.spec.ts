@@ -49,6 +49,19 @@ test.describe("Frontend UI", () => {
     await expect(subscriptions).not.toBeInViewport();
   });
 
+  test("theme toggle flips and survives a reload", async ({ page }) => {
+    const isDark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
+
+    await page.goto("/");
+    const before = await isDark();
+
+    await page.getByRole("button", { name: /Switch to (dark|light) theme/ }).click();
+    expect(await isDark()).toBe(!before);
+
+    await page.reload();
+    expect(await isDark()).toBe(!before);
+  });
+
   test("navbar logo navigates home", async ({ page }) => {
     await page.goto("/search?q=test");
     await page.click("text=Yutooob");
