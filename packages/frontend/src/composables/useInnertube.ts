@@ -15,40 +15,62 @@ Platform.shim.eval = async (
   return new Function(code)();
 };
 
+/** Same-origin proxy exposed by the backend; Vite forwards /api in dev. */
+const PROXY_PATH = "/api/proxy";
+
+/**
+ * Buffer any request body before handing it to the proxy.
+ *
+ * Chromium only supports streamed request uploads over HTTP/2, and the proxy
+ * speaks HTTP/1.1, so forwarding a ReadableStream fails with
+ * `net::ERR_ALPN_NEGOTIATION_FAILED`. The bodies here are small JSON payloads.
+ */
+async function bufferBody(body: BodyInit | null | undefined): Promise<BodyInit | undefined> {
+  if (body === null || body === undefined) return undefined;
+  if (
+    typeof body === "string" ||
+    body instanceof Blob ||
+    body instanceof FormData ||
+    body instanceof URLSearchParams ||
+    body instanceof ArrayBuffer
+  ) {
+    return body;
+  }
+  if (ArrayBuffer.isView(body)) return body as BodyInit;
+  return await new Response(body as ReadableStream).arrayBuffer();
+}
+
 /**
  * Creates a fetch function that routes YouTube/Google requests through the
- * backend CORS proxy. Headers are serialized into the __headers query param
- * so the browser doesn't block them (same approach as kira).
+ * backend's same-origin CORS proxy. Headers are serialized into the __headers
+ * query param so the browser doesn't drop them (same approach as kira).
  */
 function createProxyFetch(): typeof fetch {
-  // Standalone proxy runs on its own port — no /api/proxy path prefix.
-  // In dev, call it directly. In prod, set VITE_PROXY_BASE to the proxy origin.
-  const proxyBase = import.meta.env.DEV
-    ? "http://localhost:8080"
-    : (import.meta.env.VITE_PROXY_BASE || "");
-
   return async (input, init) => {
     let originalUrl: string;
     let originalMethod: string;
-    let originalBody: BodyInit | null | undefined;
+    let rawBody: BodyInit | null | undefined;
 
     if (input instanceof Request) {
       originalUrl = input.url;
-      originalMethod = input.method;
-      originalBody = input.body;
+      originalMethod = init?.method ?? input.method;
+      // YouTube.js's HTTPClient injects the client context and auth headers
+      // into the payload, then passes the final values through `init` while
+      // `input` still holds the pre-adjustment body/headers. Prefer `init`.
+      rawBody = init?.body ?? input.body;
     } else {
       originalUrl = typeof input === "string" ? input : input.href;
       originalMethod = init?.method ?? "GET";
-      originalBody = init?.body;
+      rawBody = init?.body;
     }
 
     const url = new URL(originalUrl);
     const host = url.host;
 
     // Collect headers that YouTube.js set on the request and encode them
-    // into the URL so they bypass CORS restrictions (same approach as kira).
+    // into the URL so they survive the browser's forbidden-header rules.
     const headers = new Headers(
-      input instanceof Request ? input.headers : init?.headers,
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
     );
     const headerPairs: [string, string][] = [];
     headers.forEach((value, key) => {
@@ -59,16 +81,15 @@ function createProxyFetch(): typeof fetch {
     // and the target host as __host.
     url.searchParams.set("__headers", JSON.stringify(headerPairs));
     url.searchParams.set("__host", host);
-    url.search = url.search; // force re-serialization
 
-    const proxyUrl = `${proxyBase}${url.pathname}${url.search}`;
+    const proxyUrl = `${PROXY_PATH}${url.pathname}${url.search}`;
+    const body = await bufferBody(rawBody);
 
     console.log("[ProxyFetch]", originalMethod, proxyUrl.substring(0, 120));
     const res = await fetch(proxyUrl, {
       method: originalMethod,
-      body: originalBody ?? undefined,
-      ...(originalBody ? { duplex: "half" } : {}),
-    } as RequestInit);
+      body,
+    });
     console.log("[ProxyFetch] response:", res.status, res.statusText);
     return res;
   };
@@ -82,14 +103,16 @@ export async function getInnertube(): Promise<Innertube> {
       fetch: createProxyFetch(),
       generate_session_locally: true,
       enable_session_cache: true,
-    }).then((it) => {
-      console.log("[Innertube] Session created successfully");
-      return it;
-    }).catch((err) => {
-      console.error("[Innertube] Session creation failed:", err);
-      innertubePromise = null; // allow retry
-      throw err;
-    });
+    })
+      .then((it) => {
+        console.log("[Innertube] Session created successfully");
+        return it;
+      })
+      .catch((err) => {
+        console.error("[Innertube] Session creation failed:", err);
+        innertubePromise = null; // allow retry
+        throw err;
+      });
   }
   return innertubePromise;
 }

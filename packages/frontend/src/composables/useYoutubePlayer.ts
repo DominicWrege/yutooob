@@ -9,20 +9,8 @@ import { Constants } from "youtubei.js/web";
 
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "error";
 
-// Standalone proxy URL for rewriting googlevideo.com segment requests.
-const PROXY_ORIGIN = import.meta.env.DEV
-  ? "http://localhost:8080"
-  : (import.meta.env.VITE_PROXY_BASE || "");
-
-/** Encode a string to base64 safely (handles Unicode). */
-function toBase64(str: string): string {
-  const bytes = new TextEncoder().encode(str);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
+/** Same-origin proxy exposed by the backend; Vite forwards /api in dev. */
+const PROXY_PATH = "/api/proxy";
 
 /** Extract a human-readable message from a Shaka error. */
 function shakaErrorMessage(e: any): string {
@@ -41,6 +29,7 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
   let playerAdapter: ShakaPlayerAdapter | null = null;
   let errorListenerAdded = false;
   let proxyFilterAdded = false;
+  let manifestUrl: string | null = null;
 
   async function loadVideo(videoId: string) {
     state.value = "loading";
@@ -54,7 +43,10 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       const innertube = await getInnertube();
       console.log("[Player] Innertube ready, fetching video info for", videoId);
       const info = await innertube.getInfo(videoId);
-      console.log("[Player] Video info fetched, has SABR:", !!info.streaming_data?.server_abr_streaming_url);
+      console.log(
+        "[Player] Video info fetched, has SABR:",
+        !!info.streaming_data?.server_abr_streaming_url,
+      );
       const sd = info.streaming_data;
 
       if (!sd?.server_abr_streaming_url) {
@@ -69,6 +61,10 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         // Shaka v4 attach() requires an HTMLMediaElement, not a bare div.
         const videoEl = document.createElement("video");
         videoEl.autoplay = true;
+        // Browsers block unmuted autoplay without a user gesture, so give the
+        // user controls rather than silently sitting on a paused frame.
+        videoEl.controls = true;
+        videoEl.playsInline = true;
         videoEl.style.width = "100%";
         videoEl.style.height = "100%";
         container.appendChild(videoEl);
@@ -82,6 +78,7 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
             rebufferingGoal: 15,
             bufferBehind: 30,
             failureCallback: (err: any) => {
+              console.error("[Player] streaming failureCallback:", err?.stack || err);
               error.value = shakaErrorMessage(err);
               state.value = "error";
             },
@@ -95,7 +92,11 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         osName: sessionCtx.osName ?? "Windows",
         osVersion: sessionCtx.osVersion ?? "10.0",
         clientName:
-          parseInt(Constants.CLIENT_NAME_IDS[sessionCtx.clientName as keyof typeof Constants.CLIENT_NAME_IDS] as any) || 1,
+          parseInt(
+            Constants.CLIENT_NAME_IDS[
+              sessionCtx.clientName as keyof typeof Constants.CLIENT_NAME_IDS
+            ] as any,
+          ) || 1,
         clientVersion: sessionCtx.clientVersion ?? "2.0",
       };
 
@@ -109,13 +110,14 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         enableCaching: true,
       } as any);
 
-      // 5. Decipher the streaming URL (YouTube obfuscates it)
+      // 5. Decipher the streaming URL (YouTube obfuscates the `n` param).
+      // decipher() is a Player method that reads `this.data`: it must be
+      // invoked on the player instance, never detached.
       const rawUrl = sd.server_abr_streaming_url;
-      const decipher =
-        typeof (innertube.session as any).player?.decipher === "function"
-          ? (innertube.session as any).player.decipher
-          : null;
-      sabrAdapter.setStreamingURL(decipher ? await decipher(rawUrl) : rawUrl);
+      const playerClient = (innertube.session as any).player;
+      const streamingUrl =
+        typeof playerClient?.decipher === "function" ? await playerClient.decipher(rawUrl) : rawUrl;
+      sabrAdapter.setStreamingURL(streamingUrl);
 
       // 6. Ustreamer config (needed for SABR request building)
       const ustreamerConfig =
@@ -130,24 +132,22 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       // 8. Attach SABR adapter to Shaka (registers interceptors)
       await sabrAdapter.attach(player.value);
 
-      // Wire googlevideo.com segment requests through the standalone proxy.
-      if (!proxyFilterAdded && PROXY_ORIGIN) {
-        const proxyUrl = new URL(PROXY_ORIGIN);
+      // Route googlevideo.com segment requests through the same-origin proxy.
+      if (!proxyFilterAdded) {
         const netEngine = player.value.getNetworkingEngine();
         if (netEngine) {
           netEngine.registerRequestFilter(async (_type, request) => {
             let url = new URL(request.uris[0]);
 
             if (
-              (url.host.endsWith(".googlevideo.com") ||
-                url.href.includes("drm")) &&
+              (url.host.endsWith(".googlevideo.com") || url.href.includes("drm")) &&
               !checkExtension()
             ) {
               const newUrl = new URL(url.toString());
               newUrl.searchParams.set("__host", url.host);
-              newUrl.host = proxyUrl.host;
-              newUrl.port = proxyUrl.port;
-              newUrl.protocol = proxyUrl.protocol;
+              newUrl.pathname = `${PROXY_PATH}${url.pathname}`;
+              newUrl.protocol = window.location.protocol;
+              newUrl.host = window.location.host;
               url = newUrl;
             }
 
@@ -165,7 +165,9 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
           include_thumbnails: false,
         },
       });
-      const manifestUri = "data:application/dash+xml;base64," + toBase64(dash);
+      // Shaka has no `data:` scheme handler, so serve the manifest from a blob.
+      if (manifestUrl) URL.revokeObjectURL(manifestUrl);
+      manifestUrl = URL.createObjectURL(new Blob([dash], { type: "application/dash+xml" }));
 
       // Listen for Shaka errors that don't reject the load() promise
       if (!errorListenerAdded) {
@@ -181,11 +183,21 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       }
 
       console.log("[Player] Loading DASH manifest...");
-      await player.value.load(manifestUri);
+      await player.value.load(manifestUrl);
       console.log("[Player] Manifest loaded, playback started");
 
       state.value = "playing";
     } catch (e: any) {
+      console.error(
+        "[Player] loadVideo threw:",
+        "code=",
+        e?.code,
+        "category=",
+        e?.category,
+        "data=",
+        JSON.stringify(e?.data),
+        e?.stack || e,
+      );
       error.value = shakaErrorMessage(e);
       state.value = "error";
     }
