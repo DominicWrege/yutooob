@@ -17,7 +17,7 @@ async function signOut(): Promise<void> {
   <div class="w-40 shrink-0 flex items-center justify-end gap-2">
     <template v-if="auth.user">
       <span
-        class="text-sm text-muted-foreground truncate max-w-24"
+        class="hidden sm:inline text-sm text-muted-foreground truncate max-w-24"
         :title="auth.user.email ?? auth.user.username"
       >
         {{ auth.user.name || auth.user.username }}

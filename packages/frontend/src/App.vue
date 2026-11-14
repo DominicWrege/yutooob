@@ -16,7 +16,7 @@ onMounted(() => {
     <Navbar />
     <div class="flex">
       <Sidebar />
-      <main class="flex-1 pt-16 pl-64">
+      <main class="flex-1 pt-16 lg:pl-64">
         <RouterView />
       </main>
     </div>

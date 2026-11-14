@@ -32,6 +32,23 @@ test.describe("Frontend UI", () => {
     expect(containerError).toBeFalsy();
   });
 
+  test("mobile navigation opens from the sidebar toggle", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    const subscriptions = page.getByRole("link", { name: "Subscriptions" });
+    // Closed drawer is translated off-screen rather than unmounted.
+    await expect(subscriptions).not.toBeInViewport();
+
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await expect(subscriptions).toBeInViewport();
+
+    await subscriptions.click();
+    await expect(page).toHaveURL(/\/subscriptions/);
+    // Navigating closes the drawer instead of leaving it over the page.
+    await expect(subscriptions).not.toBeInViewport();
+  });
+
   test("navbar logo navigates home", async ({ page }) => {
     await page.goto("/search?q=test");
     await page.click("text=Yutooob");
