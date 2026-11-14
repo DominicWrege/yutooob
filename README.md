@@ -41,6 +41,27 @@ identity_providers:
 The redirect URI is the **frontend** origin (Vite proxies `/api`), not the
 backend's port.
 
+### Sign-in without Authelia
+
+`packages/dev-idp` is a fixture OIDC provider for local work and for the test
+suite:
+
+```bash
+pnpm dev:idp     # http://localhost:9091
+```
+
+Run the backend against it:
+
+```bash
+OIDC_ISSUER=http://localhost:9091 \
+OIDC_CLIENT_ID=yutooob-dev \
+OIDC_CLIENT_SECRET=dev-secret \
+pnpm dev
+```
+
+Sign in as `alice` or `bob` (any password). The Playwright suite starts this
+provider itself, so `pnpm test` exercises a real browser sign-in offline.
+
 ## Project Structure
 
 ```

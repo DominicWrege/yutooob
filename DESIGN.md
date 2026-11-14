@@ -296,6 +296,12 @@ The SPA never sees an OIDC token. The session cookie is HttpOnly,
 Authelia advertises no `end_session_endpoint`, so logout clears Yutooob's own
 session only; the Authelia SSO session stays alive.
 
+**Local testing.** `packages/dev-idp` is a fixture OIDC provider built on
+`oidc-provider` with two accounts (`alice`, `bob`) and a groups claim. The
+Playwright suite starts it and signs in through a real browser, so the whole
+code exchange is covered without Authelia; only `OIDC_ISSUER` and the client
+credentials differ between the two.
+
 **Schema (`src/db/schema.ts`)**
 
 ```sql
