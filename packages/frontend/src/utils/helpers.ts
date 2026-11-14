@@ -68,10 +68,7 @@ export function makeResponse(
   );
 }
 
-export function createRecoverableError(
-  message: string,
-  info?: Record<string, any>,
-) {
+export function createRecoverableError(message: string, info?: Record<string, any>) {
   return new shaka.util.Error(
     shaka.util.Error.Severity.RECOVERABLE,
     shaka.util.Error.Category.NETWORK,
