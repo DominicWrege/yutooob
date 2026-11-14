@@ -1,31 +1,64 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { ref, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
+import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedVideo } from "@/types";
 import VideoGrid from "@/components/video/VideoGrid.vue";
+import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
 const route = useRoute();
 const { search } = useYouTube();
 
 const videos = ref<NormalizedVideo[]>([]);
+const continuation = ref<string | null>(null);
 const loading = ref(false);
+const loadingMore = ref(false);
 const error = ref<string | null>(null);
 
-async function doSearch() {
-  const q = (route.query.q as string) || "";
-  if (!q) return;
-  loading.value = true;
+function currentQuery(): string {
+  return (route.query.q as string) || "";
+}
+
+async function doSearch(): Promise<void> {
+  const q = currentQuery();
+  videos.value = [];
+  continuation.value = null;
   error.value = null;
+  if (!q) return;
+
+  loading.value = true;
   try {
     const result = await search(q);
+    if (currentQuery() !== q) return; // a newer search superseded this one
     videos.value = result.items;
+    continuation.value = result.continuation ?? null;
   } catch (e: any) {
     error.value = e.message;
   } finally {
     loading.value = false;
   }
 }
+
+async function loadMore(): Promise<void> {
+  const q = currentQuery();
+  if (!q || !continuation.value || loadingMore.value) return;
+
+  loadingMore.value = true;
+  try {
+    const result = await search(q, continuation.value);
+    if (currentQuery() !== q) return;
+    videos.value = [...videos.value, ...result.items];
+    continuation.value = result.continuation ?? null;
+  } catch (e: any) {
+    error.value = e.message;
+  } finally {
+    loadingMore.value = false;
+  }
+}
+
+const sentinel = useTemplateRef<HTMLElement>("sentinel");
+useInfiniteScroll(sentinel, loadMore, loadingMore);
 
 watch(() => route.query.q, doSearch, { immediate: true });
 </script>
@@ -35,5 +68,10 @@ watch(() => route.query.q, doSearch, { immediate: true });
     <h1 class="text-xl font-semibold mb-4">Results for "{{ route.query.q }}"</h1>
     <p v-if="error" class="text-destructive">{{ error }}</p>
     <VideoGrid :videos="videos" :loading="loading" />
+
+    <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
+    <div v-else-if="loadingMore" class="flex justify-center p-4">
+      <Skeleton class="h-8 w-32" />
+    </div>
   </div>
 </template>

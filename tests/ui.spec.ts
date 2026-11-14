@@ -21,6 +21,18 @@ test.describe("Frontend UI", () => {
     await expect(page.locator("h1")).toContainText("Results for");
   });
 
+  test("search loads more results when scrolled", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto("/search?q=lofi");
+
+    const cards = page.locator("a[href^='/watch?v=']");
+    await expect(cards.first()).toBeVisible({ timeout: 20_000 });
+    const initial = await cards.count();
+
+    await page.mouse.wheel(0, 20_000);
+    await expect.poll(() => cards.count(), { timeout: 30_000 }).toBeGreaterThan(initial);
+  });
+
   test("watch page loads video metadata", async ({ page }) => {
     await page.goto("/watch?v=dQw4w9WgXcQ");
     await expect(page.locator("#player-container")).toBeVisible({ timeout: 10_000 });

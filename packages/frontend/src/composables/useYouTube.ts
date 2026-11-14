@@ -7,8 +7,13 @@ import type {
 } from "@/types";
 
 export function useYouTube() {
-  async function search(query: string): Promise<PaginatedResponse<NormalizedVideo>> {
-    return api.get(`/youtube/search?q=${encodeURIComponent(query)}`);
+  async function search(
+    query: string,
+    continuation?: string,
+  ): Promise<PaginatedResponse<NormalizedVideo>> {
+    const params = new URLSearchParams({ q: query });
+    if (continuation) params.set("continuation", continuation);
+    return api.get(`/youtube/search?${params.toString()}`);
   }
 
   async function getVideo(id: string): Promise<NormalizedVideoDetails> {
