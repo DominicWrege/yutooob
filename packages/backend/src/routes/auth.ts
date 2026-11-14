@@ -26,6 +26,8 @@ auth.onError((err, c) => {
     return c.json({ error: err.code, message: err.message }, err.status);
   }
   logger.error({ err }, "auth request failed");
+  // pino's transport is async, so also print synchronously for test output.
+  console.error("[auth] unhandled error:", err);
   return c.json({ error: "Internal Server Error", message: "Something went wrong" }, 500);
 });
 
