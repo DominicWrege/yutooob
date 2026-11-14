@@ -9,13 +9,56 @@ import {
   addSubscription,
   listSubscriptions,
   removeSubscription,
+  type SubscriptionView,
 } from "../services/subscriptions.js";
 import { getChannelFeed } from "../services/youtube.js";
 
 /** How many subscribed channels to refresh in parallel. */
 const FEED_BATCH_SIZE = 5;
-/** Videos returned per feed page; the feed has no cursor yet. */
-const FEED_LIMIT = 60;
+/** Videos per feed page. */
+const FEED_PAGE_SIZE = 24;
+/** Ceiling on the merged feed, so a huge subscription list stays bounded. */
+const FEED_MAX_ITEMS = 300;
+
+/**
+ * The feed is merged and sorted in memory, so its cursor is an offset into that
+ * ordering rather than a YouTube continuation. It is opaque to the client and
+ * unsigned: tampering can only produce a page of the same public feed.
+ */
+function encodeOffset(offset: number): string {
+  return Buffer.from(`offset:${offset}`).toString("base64url");
+}
+
+function decodeOffset(cursor: string | undefined): number {
+  if (!cursor) return 0;
+  const raw = Buffer.from(cursor, "base64url").toString("utf8");
+  const match = /^offset:(\d+)$/.exec(raw);
+  return match ? Number(match[1]) : -1;
+}
+
+/** Fetch every subscribed channel (from cache where warm) and merge newest first. */
+async function collectRecent(subs: SubscriptionView[]): Promise<NormalizedVideo[]> {
+  const items: NormalizedVideo[] = [];
+
+  for (let offset = 0; offset < subs.length; offset += FEED_BATCH_SIZE) {
+    const batch = subs.slice(offset, offset + FEED_BATCH_SIZE);
+    const settled = await Promise.allSettled(batch.map((sub) => getChannelFeed(sub.channelId)));
+
+    for (const [index, result] of settled.entries()) {
+      if (result.status === "fulfilled") {
+        items.push(...result.value.items);
+      } else {
+        logger.warn(
+          { err: result.reason, channelId: batch[index]?.channelId },
+          "subscription feed: channel unavailable",
+        );
+      }
+    }
+  }
+
+  items.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+  return items.slice(0, FEED_MAX_ITEMS);
+}
 
 const subscribeSchema = z.object({
   channelId: z.string().min(1),
@@ -66,34 +109,27 @@ subscriptions.delete("/:channelId", async (c) => {
   return c.body(null, 204);
 });
 
-// GET /api/subscriptions/feed — recent uploads from subscribed channels.
-subscriptions.get("/feed", async (c) => {
-  const subs = await listSubscriptions(c.get("userId"));
-
-  const items: NormalizedVideo[] = [];
-  for (let offset = 0; offset < subs.length; offset += FEED_BATCH_SIZE) {
-    const batch = subs.slice(offset, offset + FEED_BATCH_SIZE);
-    const settled = await Promise.allSettled(batch.map((sub) => getChannelFeed(sub.channelId)));
-
-    for (const [index, result] of settled.entries()) {
-      if (result.status === "fulfilled") {
-        items.push(...result.value.items);
-      } else {
-        logger.warn(
-          { err: result.reason, channelId: batch[index]?.channelId },
-          "subscription feed: channel unavailable",
-        );
-      }
+// GET /api/subscriptions/feed?continuation=...
+subscriptions.get(
+  "/feed",
+  zValidator("query", z.object({ continuation: z.string().min(1).optional() })),
+  async (c) => {
+    const { continuation } = c.req.valid("query");
+    const offset = decodeOffset(continuation);
+    if (offset < 0) {
+      throw new HttpError(400, "InvalidCursor", "Cursor is not valid");
     }
-  }
 
-  items.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    const merged = await collectRecent(await listSubscriptions(c.get("userId")));
+    const items = merged.slice(offset, offset + FEED_PAGE_SIZE);
+    const nextOffset = offset + items.length;
 
-  return c.json({
-    items: items.slice(0, FEED_LIMIT),
-    continuation: null,
-    estimatedResults: null,
-  });
-});
+    return c.json({
+      items,
+      continuation: nextOffset < merged.length ? encodeOffset(nextOffset) : null,
+      estimatedResults: merged.length,
+    });
+  },
+);
 
 export { subscriptions };

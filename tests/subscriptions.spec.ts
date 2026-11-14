@@ -46,8 +46,22 @@ test.describe("Subscriptions", () => {
     const feed = await callApi(page, "/subscriptions/feed");
     expect(feed.status).toBe(200);
     const items: any[] = (feed.body as any).items;
-    expect(items.length).toBeGreaterThan(0);
+    expect(items.length).toBe(24);
     expect(items.every((item) => item.channel.id === CHANNEL.channelId)).toBe(true);
+
+    // A channel has ~30 uploads, so the second page holds the rest.
+    const cursor = encodeURIComponent((feed.body as any).continuation);
+    const second = await callApi(page, `/subscriptions/feed?continuation=${cursor}`);
+    expect(second.status).toBe(200);
+    const nextItems: any[] = (second.body as any).items;
+    expect(nextItems.length).toBeGreaterThan(0);
+
+    const seen = new Set(items.map((item) => item.id));
+    expect(nextItems.every((item) => !seen.has(item.id))).toBe(true);
+    expect((second.body as any).continuation).toBeNull();
+
+    const bogus = await callApi(page, "/subscriptions/feed?continuation=not-a-cursor");
+    expect(bogus.status).toBe(400);
 
     const removed = await callApi(page, `/subscriptions/${CHANNEL.channelId}`, {
       method: "DELETE",

@@ -83,6 +83,31 @@ test.describe("API endpoints", () => {
     expect(res.status()).toBe(400);
   });
 
+  test("channel videos page through a continuation", async ({ request }) => {
+    const first = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/videos`);
+    const page = await first.json();
+    expect(typeof page.continuation).toBe("string");
+
+    const second = await request.get(
+      `${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/videos?continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(second.status()).toBe(200);
+    const next = await second.json();
+    expect(next.items.length).toBeGreaterThan(0);
+
+    const seen = new Set(page.items.map((item: any) => item.id));
+    expect(next.items.every((item: any) => !seen.has(item.id))).toBe(true);
+    // Continuation pages keep the channel context supplied by the cursor.
+    expect(next.items[0].channel.id).toBe("UCXuqSBlHAE6Xw-yeJA0Tunw");
+  });
+
+  test("channel videos reject an unknown cursor", async ({ request }) => {
+    const res = await request.get(
+      `${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/videos?continuation=nope`,
+    );
+    expect(res.status()).toBe(410);
+  });
+
   test("video info returns 404 for invalid id", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/video/zzzzzzzzzzz`);
     expect(res.status()).toBe(404);

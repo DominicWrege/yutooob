@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { getChannelFeed, getInnertube } from "../services/youtube.js";
+import { getChannelFeed, getChannelVideosPage, getInnertube } from "../services/youtube.js";
 import { normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
 import { continueFeed, saveCursor } from "../services/cursors.js";
@@ -22,10 +22,15 @@ youtube.get("/search", zValidator("query", searchSchema), async (c) => {
   const yt = await getInnertube();
 
   try {
-    const results: any = continuation ? await continueFeed(continuation) : await yt.search(q);
-
-    if (!results) {
-      return c.json({ error: "Search cursor expired", message: "Run the search again" }, 410);
+    let results: any;
+    if (continuation) {
+      const resumed = await continueFeed(continuation);
+      if (!resumed) {
+        return c.json({ error: "Search cursor expired", message: "Run the search again" }, 410);
+      }
+      results = resumed.feed;
+    } else {
+      results = await yt.search(q);
     }
 
     const videos = (results.results ?? [])
@@ -72,20 +77,32 @@ youtube.get("/channel/:id", zValidator("param", z.object({ id: channelId })), as
   }
 });
 
-// GET /api/youtube/channel/:id/videos
-youtube.get("/channel/:id/videos", zValidator("param", z.object({ id: channelId })), async (c) => {
-  const channelIdParam = c.req.valid("param").id;
+// GET /api/youtube/channel/:id/videos?continuation=...
+youtube.get(
+  "/channel/:id/videos",
+  zValidator("param", z.object({ id: channelId })),
+  zValidator("query", z.object({ continuation: z.string().min(1).optional() })),
+  async (c) => {
+    const channelIdParam = c.req.valid("param").id;
+    const { continuation } = c.req.valid("query");
 
-  try {
-    const { items } = await getChannelFeed(channelIdParam);
-    // The channel feed exposes no resumable cursor, so this is the first page
-    // only; `continuation` is null rather than a token that would not work.
-    return c.json({ items, continuation: null, estimatedResults: null });
-  } catch (err) {
-    logger.error({ err, channelId: channelIdParam }, "channel videos fetch failed");
-    return c.json({ error: "Channel not found or unavailable" }, 404);
-  }
-});
+    try {
+      const page = await getChannelVideosPage(channelIdParam, continuation);
+      if (!page) {
+        return c.json({ error: "Channel cursor expired", message: "Reload the channel" }, 410);
+      }
+
+      return c.json({
+        items: page.items,
+        continuation: page.continuation,
+        estimatedResults: null,
+      });
+    } catch (err) {
+      logger.error({ err, channelId: channelIdParam }, "channel videos fetch failed");
+      return c.json({ error: "Channel not found or unavailable" }, 404);
+    }
+  },
+);
 
 // GET /api/youtube/streaming/:videoId
 youtube.get("/streaming/:videoId", zValidator("param", z.object({ videoId })), async (c) => {
