@@ -4,6 +4,7 @@ import { useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Search } from "@lucide/vue";
+import UserMenu from "@/components/layout/UserMenu.vue";
 
 const router = useRouter();
 const query = ref("");
@@ -34,8 +35,7 @@ function handleSearch() {
         </Button>
       </form>
 
-      <!-- Right placeholder (auth later) -->
-      <div class="w-24 shrink-0" />
+      <UserMenu />
     </div>
   </header>
 </template>

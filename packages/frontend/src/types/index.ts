@@ -33,3 +33,12 @@ export interface PaginatedResponse<T> {
   items: T[];
   estimatedResults: number | null;
 }
+
+export interface AuthUser {
+  id: number;
+  username: string;
+  email: string | null;
+  name: string | null;
+  groups: string[];
+  createdAt: string;
+}

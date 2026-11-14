@@ -11,80 +11,47 @@ servers:
     description: Local development
 
 security:
-  - bearerAuth: []
+  - sessionCookie: []
 
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
-      description: JWT access token from `/auth/login` or `/auth/register`.
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: yutooob_session
+      description: |
+        HttpOnly session cookie set by `/auth/callback` after the Authelia OIDC
+        sign-in completes. Tokens never reach JavaScript.
 
   schemas:
     # ── Auth ──────────────────────────────────────────────
 
-    RegisterRequest:
-      type: object
-      required: [email, username, password]
-      properties:
-        email:
-          type: string
-          format: email
-          example: user@example.com
-        username:
-          type: string
-          minLength: 3
-          maxLength: 32
-          pattern: '^[a-zA-Z0-9_-]+$'
-          example: yutooob_fan
-        password:
-          type: string
-          minLength: 8
-          maxLength: 128
-          format: password
-
-    LoginRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          format: password
-
-    RefreshRequest:
-      type: object
-      required: [refreshToken]
-      properties:
-        refreshToken:
-          type: string
-
-    AuthResponse:
+    MeResponse:
       type: object
       properties:
         user:
           $ref: "#/components/schemas/User"
-        accessToken:
-          type: string
-          description: JWT, expires in 15 minutes.
-        refreshToken:
-          type: string
-          description: Opaque token, expires in 7 days.
 
     User:
       type: object
+      description: Local mirror of the Authelia identity, keyed by issuer + subject.
       properties:
         id:
           type: integer
           example: 1
+        username:
+          type: string
         email:
           type: string
           format: email
-        username:
+          nullable: true
+        name:
           type: string
+          nullable: true
+        groups:
+          type: array
+          items:
+            type: string
         createdAt:
           type: string
           format: date-time
@@ -341,95 +308,88 @@ components:
 # ═══════════════════════════════════════════════════════════
 
 paths:
-  # ── Auth ───────────────────────────────────────────────
-
-  /auth/register:
-    post:
-      tags: [Auth]
-      summary: Register a new user
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterRequest"
-      responses:
-        "201":
-          description: User created.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthResponse"
-        "409":
-          description: Email or username already taken.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Error"
+  # ── Auth (Authelia OIDC) ───────────────────────────────
 
   /auth/login:
-    post:
+    get:
       tags: [Auth]
-      summary: Log in
+      summary: Start OIDC sign-in
+      description: |
+        Redirects the browser to the Authelia authorization endpoint using the
+        authorization code flow with PKCE (S256). A short-lived, signed cookie
+        carries `state`, `nonce` and the PKCE verifier to the callback.
       security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          description: Same-origin path to return to after sign-in. Defaults to `/`.
+          schema:
+            type: string
+            example: /watch?v=J2aJlb-bmuM
       responses:
-        "200":
-          description: Login successful.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthResponse"
-        "401":
-          description: Invalid credentials.
+        "302":
+          description: Redirect to the identity provider.
+
+  /auth/callback:
+    get:
+      tags: [Auth]
+      summary: OIDC redirect URI
+      description: |
+        Validates `state`, exchanges the authorization code for tokens, verifies
+        the ID token, mirrors the user locally and sets the session cookie.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: true
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Sign-in completed; redirect back to the SPA.
+        "400":
+          description: Missing, expired or mismatched login state.
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
-
-  /auth/refresh:
-    post:
-      tags: [Auth]
-      summary: Refresh access token
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RefreshRequest"
-      responses:
-        "200":
-          description: New token pair.
+        "401":
+          description: The identity provider rejected the sign-in or the code exchange failed.
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AuthResponse"
-        "401":
-          description: Invalid or expired refresh token.
+                $ref: "#/components/schemas/Error"
 
   /auth/me:
     get:
       tags: [Auth]
-      summary: Get current user profile
+      summary: Get the current user
       responses:
         "200":
           description: Authenticated user.
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  user:
-                    $ref: "#/components/schemas/User"
+                $ref: "#/components/schemas/MeResponse"
         "401":
-          description: Missing or invalid access token.
+          description: No valid session cookie.
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out
+      description: |
+        Clears the session cookie. Authelia does not advertise an
+        `end_session_endpoint`, so the identity provider session is unchanged.
+      responses:
+        "204":
+          description: Session cleared.
 
   # ── Subscriptions ──────────────────────────────────────
 

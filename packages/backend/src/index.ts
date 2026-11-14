@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
 import { config } from "./config.js";
+import { auth } from "./routes/auth.js";
 import { youtube } from "./routes/youtube.js";
 import { proxy } from "./routes/proxy.js";
 import { getInnertube } from "./services/youtube.js";
@@ -19,6 +20,9 @@ app.use(
   }),
 );
 
+// Mount auth (Authelia OIDC relying party)
+app.route("/api/auth", auth);
+
 // Mount YouTube data routes
 app.route("/api/youtube", youtube);
 
@@ -29,7 +33,11 @@ app.route("/api/proxy", proxy);
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 
 // Start server
-logger.info({ port: config.port }, "starting backend");
+logger.info({ port: config.port, oidcIssuer: config.oidc.issuer }, "starting backend");
+
+if (!config.oidc.clientSecret) {
+  logger.warn("OIDC_CLIENT_SECRET is not set; sign-in will fail until the client is configured");
+}
 
 // Pre-warm the YouTube.js session
 getInnertube().then(

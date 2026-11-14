@@ -33,6 +33,7 @@ All commands run from the repo root.
 | Dev (backend + frontend) | `pnpm dev` |
 | Dev backend only | `pnpm dev:backend` |
 | Dev frontend only | `pnpm dev:frontend` |
+| Dev identity provider (local OIDC) | `pnpm dev:idp` |
 | Type-check both | `pnpm typecheck` |
 | Type-check backend | `pnpm typecheck:backend` |
 | Type-check frontend | `pnpm typecheck:frontend` |

@@ -1,7 +1,21 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// The suite signs in against the local fixture IdP (packages/dev-idp) instead of
+// Authelia, so the authorization code flow is exercised end to end offline.
+const testDatabasePath = process.env.TEST_DATABASE_PATH || "/tmp/yutooob-test.db";
+
+const idpEnv = {
+  DATABASE_PATH: testDatabasePath,
+  OIDC_ISSUER: "http://localhost:9091",
+  OIDC_CLIENT_ID: "yutooob-dev",
+  OIDC_CLIENT_SECRET: "dev-secret",
+  OIDC_REDIRECT_URI: "http://localhost:5173/api/auth/callback",
+  SESSION_SECRET: "test-session-secret",
+};
+
 export default defineConfig({
   testDir: "./tests",
+  globalSetup: "./tests/global-setup.ts",
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -15,10 +29,17 @@ export default defineConfig({
       port: 3001,
       timeout: 15_000,
       reuseExistingServer: !process.env.CI,
+      env: { ...process.env, ...idpEnv } as Record<string, string>,
     },
     {
       command: "pnpm dev:frontend",
       port: 5173,
+      timeout: 15_000,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: "pnpm dev:idp",
+      url: "http://localhost:9091/.well-known/openid-configuration",
       timeout: 15_000,
       reuseExistingServer: !process.env.CI,
     },
