@@ -35,6 +35,28 @@ test.describe("API endpoints", () => {
     expect(body.title.length).toBeGreaterThan(0);
   });
 
+  test("channel metadata parses counts", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body).toHaveProperty("id", "UCXuqSBlHAE6Xw-yeJA0Tunw");
+    expect(body.name.length).toBeGreaterThan(0);
+    // Counts are scraped from display text, so a layout change shows up here.
+    expect(body.subscriberCount).toBeGreaterThan(0);
+    expect(body.videoCount).toBeGreaterThan(0);
+  });
+
+  test("channel videos return playable entries", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/videos`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.items.length).toBeGreaterThan(0);
+    const [first] = body.items;
+    expect(first.id).toMatch(/^[\w-]{11}$/);
+    expect(first.duration).toBeGreaterThan(0);
+    expect(first.channel).toHaveProperty("id", "UCXuqSBlHAE6Xw-yeJA0Tunw");
+  });
+
   test("video info returns 404 for invalid id", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/video/zzzzzzzzzzz`);
     expect(res.status()).toBe(404);
