@@ -215,6 +215,18 @@ app.all('/api/proxy/*', async (c) => {
 })
 ```
 
+Two things in that sketch did not survive contact with YouTube:
+
+- **Bodies are buffered, not streamed.** Chromium only supports streamed uploads over
+  HTTP/2, and forwarding a `ReadableStream` produced
+  `net::ERR_ALPN_NEGOTIATION_FAILED`.
+- **The upstream request is `https.request`, not `fetch`.** YouTube answers a browser
+  user agent with about 17 KiB of response headers (report-only CSP and a
+  connection-allowlist policy). undici caps response headers at 16 KiB and throws
+  `UND_ERR_HEADERS_OVERFLOW`, which the handler reported as `502`; player creation then
+  failed with "Failed to get player id". `http`/`https` take `maxHeaderSize` per
+  request, so the proxy sets 64 KiB and follows redirects itself.
+
 **What it proxies:**
 - `www.youtube.com` — InnerTube API (`/youtubei/v1/*`)
 - `googlevideo.com` — SABR/UMP streaming endpoints + video/audio segments
