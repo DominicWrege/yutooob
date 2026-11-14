@@ -199,8 +199,65 @@ The app then listens on `http://localhost:8080`. Point your reverse proxy at it
 for TLS, and register `<origin>/api/auth/callback` as a redirect URI on the
 Authelia client.
 
+### NixOS
+
+The flake exposes `packages.default` — the backend plus the built SPA — and
+`nixosModules.default`, which runs the backend as a hardened systemd service and
+can front it with nginx:
+
+```nix
+{
+  inputs.yutooob.url = "git+https://example.com/yutooob";
+
+  # in your configuration:
+  services.yutooob = {
+    enable = true;
+    publicUrl = "https://yutooob.example.com";
+
+    oidc = {
+      issuer = "https://auth.example.com";
+      clientSecretFile = config.age.secrets.yutooob-oidc.path;
+    };
+    session.secretFile = config.age.secrets.yutooob-session.path;
+
+    web = {
+      hostName = "yutooob.example.com";
+      enableACME = true;
+      forceSSL = true;
+      openFirewall = true;
+    };
+  };
+}
+```
+
+Secrets are handed to the service as systemd credentials, so the `yutooob` user
+never needs to read the files they are declared from. The SQLite database lives
+in `/var/lib/yutooob`, and migrations run on every start (they are idempotent).
+
+With `services.yutooob.web.enable = false` the module only runs the backend:
+point your own web server at `${package}/share/yutooob/web` and proxy `/api` to
+`127.0.0.1:${port}`, and set `openFirewall` if the port is public.
+
+A development shell with Node 24, pnpm and Playwright's browsers:
+
+```bash
+nix develop
+pnpm install
+pnpm test
+```
+
+Either way, register `<publicUrl>/api/auth/callback` on the Authelia client.
+
+The dependency tree is a fixed-output derivation, so changing the lockfile makes
+Nix report a hash mismatch. To refresh it, set `outputHash = lib.fakeHash;` in
+`nix/package.nix`, run `nix build .#`, and copy the `got:` value back.
+
+`nix flake update` moves nixpkgs; the input is the nixos.org channel tarball, so
+the lock records an immutable release rather than a branch.
+
 ## Requirements
 
 - **Node.js** ≥ 22
 - **pnpm** ≥ 12 (install: `corepack enable && corepack prepare pnpm@latest --activate`)
 - **Docker** (optional, for the compose deployment)
+- **Nix** ≥ 2.18 with flakes (optional, for the flake and NixOS module)

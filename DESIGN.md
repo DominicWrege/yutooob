@@ -967,6 +967,26 @@ that. Buckets are per process: several backend replicas each allow their own
 budget, which is fine for a single-server deployment and avoids a Redis
 dependency.
 
+### NixOS
+
+`flake.nix` pins nixpkgs to the nixos.org channel tarball and exposes:
+`packages.default` (backend runtime plus the built SPA), `devShells.default`
+(Node 24, pnpm, Playwright's browsers) and `nixosModules.default`.
+
+The package is built in two derivations. A fixed-output derivation runs
+`pnpm install`, the two package builds and `pnpm deploy --prod`, then emits a
+self-contained backend tree (its `node_modules` symlinks stay inside the tree)
+and the SPA; a second derivation wraps `node dist/index.js` with
+`makeWrapper`. Splitting it this way keeps the runtime free of pnpm and lets the
+network-dependent install be addressed by its own hash.
+
+`nixosModules.default` runs the backend as a `yutooob` system user with
+`StateDirectory = yutooob`, applies migrations on start, and reads the OIDC
+client secret and session secret through systemd `LoadCredential`, so the
+service user never needs read access to those files. When `web.enable` is on it
+also writes an nginx virtual host: the SPA from `share/yutooob/web`, `/assets`
+cached immutably and `/api` proxied to the backend with buffering off.
+
 ---
 
 ## 10. Implementation Phases
