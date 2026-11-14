@@ -3,6 +3,7 @@ import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
 import { config } from "./config.js";
 import { youtube } from "./routes/youtube.js";
+import { proxy } from "./routes/proxy.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
 
@@ -20,6 +21,9 @@ app.use(
 
 // Mount YouTube data routes
 app.route("/api/youtube", youtube);
+
+// Same-origin CORS proxy for YouTube CDNs (googlevideo, ytimg, youtubei)
+app.route("/api/proxy", proxy);
 
 // Health check
 app.get("/api/health", (c) => c.json({ status: "ok" }));
