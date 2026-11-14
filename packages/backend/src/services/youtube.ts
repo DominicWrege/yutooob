@@ -12,8 +12,3 @@ export async function getInnertube(): Promise<Innertube> {
   }
   return innertube;
 }
-
-/** Reset the singleton (useful if the session expires). */
-export function resetInnertube(): void {
-  innertube = null;
-}

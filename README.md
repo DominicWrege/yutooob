@@ -76,16 +76,14 @@ yutooob/
 │   │   │   └── lib/          oidc.ts, session.ts, normalize.ts
 │   │   └── openapi.yaml      OpenAPI 3.1 specification
 │   │
-│   ├── frontend/         Vue 3 + Vite + shadcn-vue SPA
-│   │   └── src/
-│   │       ├── components/   layout/ (incl. UserMenu), video/, ui/ (shadcn)
-│   │       ├── pages/        HomePage, SearchPage, WatchPage
-│   │       ├── composables/  useYouTube, useInnertube, useYoutubePlayer
-│   │       ├── stores/       auth.ts (session mirror)
-│   │       ├── streaming/    ShakaPlayerAdapter.ts (SABR ⇄ Shaka bridge)
-│   │       └── lib/          api.ts, utils.ts
-│   │
-│   └── proxy/            Legacy standalone companion proxy (unused by the app)
+│   └── frontend/         Vue 3 + Vite + shadcn-vue SPA
+│       └── src/
+│           ├── components/   layout/ (incl. UserMenu), video/, ui/ (shadcn)
+│           ├── pages/        HomePage, SearchPage, WatchPage
+│           ├── composables/  useYouTube, useInnertube, useYoutubePlayer
+│           ├── stores/       auth.ts (session mirror)
+│           ├── streaming/    ShakaPlayerAdapter.ts (SABR ⇄ Shaka bridge)
+│           └── lib/          api.ts, utils.ts
 │
 ├── DESIGN.md             Architecture & design decisions
 ├── AGENTS.md             Tool rules for contributors
@@ -102,6 +100,7 @@ All commands run from the repo root.
 | Start dev servers | `pnpm dev` |
 | Backend only | `pnpm dev:backend` |
 | Frontend only | `pnpm dev:frontend` |
+| Local identity provider | `pnpm dev:idp` |
 | Type-check everything | `pnpm typecheck` |
 | Lint / format | `pnpm lint` · `pnpm format` |
 | Build for production | `pnpm build` |
