@@ -127,7 +127,7 @@ yutooob/
 |---|---|---|
 | **TypeScript** | 5.x | Language |
 | **Hono** | 4.x | HTTP framework (lightweight, fast, great TypeScript support) |
-| **YouTube.js** | ^17.2 | InnerTube client — search, video info, channels |
+| **YouTube.js** | ^18.3 | InnerTube client — search, video info, channels |
 | **Drizzle ORM** | latest (rc) | Type-safe SQL ORM (via `drizzle-orm/tursodatabase/database`) |
 | **@tursodatabase/database** | latest | Turso native SQLite driver — embedded file DB for dev, cloud-scalable for production |
 | **argon2** | latest | Password hashing (argon2id variant) |
@@ -152,11 +152,18 @@ yutooob/
 | **VueUse** | latest | Composition utilities (useDark, useFetch, useInfiniteScroll, useMediaQuery) |
 | **Vue Router** | ^4 | Client-side routing |
 | **Pinia** | ^2 | State management |
-| **Shaka Player** | ^4 | Media playback engine (audio/video decode + rendering) |
-| **googlevideo** | ^4.1 | SABR/UMP streaming protocol — streaming adapter, UMP parser, protobuf types |
+| **Shaka Player** | ^4.16 (pinned) | Media playback engine (audio/video decode + rendering) |
+| **googlevideo** | ^5.0 | SABR/UMP streaming protocol — streaming adapter, UMP parser, protobuf types |
 | **Lucide Vue** | latest | Icons (comes with shadcn-vue) |
 
 **Why Shaka Player + googlevideo together?** googlevideo handles YouTube's proprietary SABR/UMP streaming protocol (Server-Adaptive Bitrate over Universal Media Protocol). It provides `SabrStreamingAdapter` (the orchestrator) and `SabrUmpProcessor` (the binary UMP parser). Shaka Player provides the media playback engine — decoding, rendering, adaptive bitrate decisions, and UI controls. A custom `ShakaPlayerAdapter` (implementing googlevideo's `SabrPlayerAdapter` interface) bridges the two: it registers custom scheme handlers in Shaka's networking engine, intercepts segment requests, feeds UMP responses through the processor, and returns clean media data to Shaka. This is the exact architecture used by kira.
+
+> **Shaka is pinned to 4.16 on purpose.** Shaka 5 resolves the scheme plugin
+> synchronously, before async request filters run. googlevideo's SABR adapter
+> depends on a request filter rewriting `sabr://` URIs to the real Server ABR URL,
+> so on Shaka 5 that URI reaches the networking engine as an unknown scheme and
+> fails with `UNSUPPORTED_SCHEME` (code 1000). Moving to Shaka 5 requires the
+> adapter to register a first-class `sabr` scheme instead.
 
 ---
 

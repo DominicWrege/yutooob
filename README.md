@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phase 1 complete (proxy + search + video metadata). Playback coming in Phase 2.
+**Status:** Phases 1–2 complete — proxy, search, video metadata, and SABR playback. Auth/subscriptions (Phases 3–4) not started.
 
 ## Quick Start
 
@@ -26,17 +26,20 @@ yutooob/
 ├── packages/
 │   ├── backend/          Hono + YouTube.js API server
 │   │   ├── src/
-│   │   │   ├── routes/       proxy.ts (CORS bypass), youtube.ts (search + video)
+│   │   │   ├── routes/       proxy.ts (same-origin CORS proxy), youtube.ts
 │   │   │   ├── services/     youtube.ts (Innertube singleton)
 │   │   │   └── lib/          normalize.ts (response normalization)
 │   │   └── openapi.yaml      OpenAPI 3.1 specification
 │   │
-│   └── frontend/         Vue 3 + Vite + shadcn-vue SPA
-│       └── src/
-│           ├── components/   layout/, video/, ui/ (shadcn)
-│           ├── pages/        HomePage, WatchPage
-│           ├── composables/  useYouTube
-│           └── lib/          api.ts, utils.ts
+│   ├── frontend/         Vue 3 + Vite + shadcn-vue SPA
+│   │   └── src/
+│   │       ├── components/   layout/, video/, ui/ (shadcn)
+│   │       ├── pages/        HomePage, SearchPage, WatchPage
+│   │       ├── composables/  useYouTube, useInnertube, useYoutubePlayer
+│   │       ├── streaming/    ShakaPlayerAdapter.ts (SABR ⇄ Shaka bridge)
+│   │       └── lib/          api.ts, utils.ts
+│   │
+│   └── proxy/            Legacy standalone companion proxy (unused by the app)
 │
 ├── DESIGN.md             Architecture & design decisions
 ├── AGENTS.md             Tool rules for contributors
@@ -54,7 +57,9 @@ All commands run from the repo root.
 | Backend only | `pnpm dev:backend` |
 | Frontend only | `pnpm dev:frontend` |
 | Type-check everything | `pnpm typecheck` |
+| Lint / format | `pnpm lint` · `pnpm format` |
 | Build for production | `pnpm build` |
+| End-to-end tests (Playwright) | `pnpm test` |
 | DB migration | `pnpm db:push` |
 
 ## Architecture
@@ -73,17 +78,23 @@ Browser ──→ Frontend (Vue 3, :5173)
 ```
 
 - **Metadata** (search, video info): Backend uses YouTube.js to call InnerTube, normalizes responses, returns clean JSON.
-- **Media** (thumbnails, video segments): Frontend requests go through the proxy to bypass CORS.
-- **SABR/UMP streaming** (Phase 2): googlevideo client in the browser communicates with YouTube's SABR endpoints via the proxy.
+- **Media** (thumbnails, video segments): fetched through `/api/proxy`, so the browser only ever sees same-origin URLs.
+- **SABR/UMP streaming**: googlevideo runs in the browser, talks to YouTube's SABR endpoints through `/api/proxy`, and feeds decoded segments to Shaka Player.
 
 ## Tech Stack
 
 | Layer | Tech |
 |---|---|
 | Frontend | Vue 3.5, Vite 8, Tailwind CSS 4, shadcn-vue 2.8, Pinia, Vue Router, VueUse |
-| Backend | Hono 4, YouTube.js 17.2, TypeScript, Zod |
+| Backend | Hono 4, YouTube.js 18.3, TypeScript, Zod |
 | Database | Turso (`@tursodatabase/database`) via Drizzle ORM (Phase 3) |
-| Streaming | googlevideo + Shaka Player — SABR/UMP (Phase 2) |
+| Streaming | googlevideo 5 + Shaka Player 4.16 (see note below) |
+
+> **Why Shaka 4, not 5?** Shaka 5 resolves the scheme plugin *before* async request
+> filters run. googlevideo's SABR adapter relies on a request filter rewriting
+> `sabr://` URIs, which Shaka 5 turns into `UNSUPPORTED_SCHEME` (error 1000).
+> Playback therefore stays on Shaka 4.16 (the version kira uses) until the adapter
+> can register a first-class `sabr` scheme.
 
 ## API
 
@@ -95,7 +106,8 @@ Current endpoints:
 |---|---|---|
 | `GET` | `/api/youtube/search?q=` | Search YouTube |
 | `GET` | `/api/youtube/video/:id` | Video metadata |
-| `ALL` | `/api/proxy/*?__host=` | CORS proxy for YouTube CDNs |
+| `GET` | `/api/youtube/streaming/:id` | SABR streaming config |
+| `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/health` | Health check |
 
 ## Requirements
