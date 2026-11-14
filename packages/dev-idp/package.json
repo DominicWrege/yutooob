@@ -1,0 +1,26 @@
+{
+  "name": "@yutooob/dev-idp",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Local OIDC provider for Yutooob development and tests",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src",
+    "format": "oxfmt --write src",
+    "format:check": "oxfmt --check src"
+  },
+  "dependencies": {
+    "oidc-provider": "9.14.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.5",
+    "@types/oidc-provider": "9.13.1",
+    "oxfmt": "^0.60.0",
+    "oxlint": "^1.75.0",
+    "tsx": "^4.19.2",
+    "typescript": "~5.7.3"
+  }
+}
