@@ -1,6 +1,9 @@
 import { test, expect } from "@playwright/test";
 
 test("player loads and starts playback", async ({ page }) => {
+  // SABR negotiation plus segment delivery can be slow on a cold session.
+  test.setTimeout(60_000);
+
   page.on("console", (msg) => console.log("PAGE:", msg.type(), msg.text()));
 
   await page.goto("/watch?v=J2aJlb-bmuM");
@@ -36,7 +39,7 @@ test("player loads and starts playback", async ({ page }) => {
   await expect
     .poll(
       () => videos.first().evaluate((el: HTMLVideoElement) => el.currentTime),
-      { timeout: 15_000 },
+      { timeout: 25_000 },
     )
     .toBeGreaterThan(0);
 });
