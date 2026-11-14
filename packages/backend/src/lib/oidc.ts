@@ -1,5 +1,6 @@
 import * as oidc from "openid-client";
 import { config } from "../config.js";
+import { logger } from "./logger.js";
 
 let configuration: Promise<oidc.Configuration> | null = null;
 
@@ -10,8 +11,14 @@ let configuration: Promise<oidc.Configuration> | null = null;
 export function oidcConfiguration(): Promise<oidc.Configuration> {
   if (!configuration) {
     const clientSecret = config.oidc.clientSecret || undefined;
+    const issuer = new URL(config.oidc.issuer);
+    // openid-client refuses plain-http issuers unless explicitly allowed. That
+    // is only ever the local fixture IdP; Authelia is always https.
+    const options =
+      issuer.protocol === "http:" ? { execute: [oidc.allowInsecureRequests] } : undefined;
+
     configuration = oidc
-      .discovery(new URL(config.oidc.issuer), config.oidc.clientId, clientSecret)
+      .discovery(issuer, config.oidc.clientId, clientSecret, undefined, options)
       .catch((err) => {
         configuration = null;
         throw err;
@@ -81,14 +88,36 @@ export async function exchangeCallback(
     expectedNonce: expected.nonce,
   });
 
-  const claims = tokens.claims() as unknown as Record<string, unknown> | undefined;
-  if (!claims || typeof claims.iss !== "string" || typeof claims.sub !== "string") {
+  const idTokenClaims = tokens.claims() as unknown as Record<string, unknown> | undefined;
+  if (
+    !idTokenClaims ||
+    typeof idTokenClaims.iss !== "string" ||
+    typeof idTokenClaims.sub !== "string"
+  ) {
     throw new Error("ID token is missing the iss/sub claims");
   }
 
+  // OIDC delivers profile/email/custom claims through userinfo, not the ID
+  // token. Merge them over the ID token claims; a userinfo failure must not
+  // block sign-in if the ID token alone identifies the user.
+  let userinfo: Record<string, unknown> = {};
+  if (tokens.access_token) {
+    try {
+      userinfo = (await oidc.fetchUserInfo(
+        cfg,
+        tokens.access_token,
+        idTokenClaims.sub,
+      )) as unknown as Record<string, unknown>;
+    } catch (err) {
+      logger.warn({ err }, "userinfo request failed; using ID token claims only");
+    }
+  }
+
+  const claims: Record<string, unknown> = { ...idTokenClaims, ...userinfo };
+
   return {
-    issuer: claims.iss,
-    subject: claims.sub,
+    issuer: idTokenClaims.iss,
+    subject: idTokenClaims.sub,
     email: claimString(claims, "email"),
     username: claimString(claims, "preferred_username") ?? claimString(claims, "nickname"),
     name: claimString(claims, "name"),
