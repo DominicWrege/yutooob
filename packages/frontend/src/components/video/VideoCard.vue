@@ -4,7 +4,7 @@ import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
 
-defineProps<{ video: NormalizedVideo }>();
+defineProps<{ video: NormalizedVideo; hideChannel?: boolean }>();
 
 function bestThumbnail(thumbnails: { url: string }[]) {
   return thumbnails[thumbnails.length - 1]?.url ?? "";
@@ -37,6 +37,7 @@ function bestThumbnail(thumbnails: { url: string }[]) {
         <!-- The channel link sits beside the video link rather than inside it:
              nested anchors are invalid and would steal the card click. -->
         <RouterLink
+          v-if="!hideChannel"
           :to="`/channel/${video.channel.id}`"
           class="block text-xs text-muted-foreground mt-1 truncate hover:text-foreground"
         >

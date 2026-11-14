@@ -97,6 +97,6 @@ function bestImage(images: { url: string }[] | undefined): string {
     </div>
 
     <h2 class="px-4 pt-4 text-lg font-semibold">Videos</h2>
-    <VideoGrid :videos="videos" />
+    <VideoGrid :videos="videos" hide-channel />
   </div>
 </template>

@@ -3,7 +3,7 @@ import type { NormalizedVideo } from "@/types";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import VideoCard from "./VideoCard.vue";
 
-defineProps<{ videos: NormalizedVideo[]; loading?: boolean }>();
+defineProps<{ videos: NormalizedVideo[]; loading?: boolean; hideChannel?: boolean }>();
 </script>
 
 <template>
@@ -15,6 +15,6 @@ defineProps<{ videos: NormalizedVideo[]; loading?: boolean }>();
         <Skeleton class="h-3 w-1/2" />
       </div>
     </template>
-    <VideoCard v-for="video in videos" :key="video.id" :video="video" />
+    <VideoCard v-for="video in videos" :key="video.id" :video="video" :hide-channel="hideChannel" />
   </div>
 </template>

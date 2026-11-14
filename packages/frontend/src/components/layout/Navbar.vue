@@ -38,11 +38,11 @@ function handleSearch() {
       <!-- Logo -->
       <RouterLink to="/" class="flex items-center gap-2 font-bold text-xl shrink-0">
         <span class="text-primary">▶</span>
-        <span>Yutooob</span>
+        <span class="hidden sm:inline">Yutooob</span>
       </RouterLink>
 
       <!-- Search -->
-      <form class="flex-1 max-w-2xl mx-auto flex gap-0" @submit.prevent="handleSearch">
+      <form class="flex-1 min-w-0 max-w-2xl mx-auto flex gap-0" @submit.prevent="handleSearch">
         <Input v-model="query" placeholder="Search" class="rounded-r-none border-r-0" />
         <Button type="submit" variant="secondary" class="rounded-l-none" size="icon">
           <Search :size="18" />

@@ -996,15 +996,15 @@ dependency.
 - [x] Frontend: ChannelPage
 - [x] Test: subscription API contract and a subscribe-to-feed browser flow
 
-### Phase 5: Polish (Week 3)
-- [ ] Frontend: Dark mode toggle (VueUse useDark)
-- [ ] Frontend: Loading skeletons
-- [ ] Frontend: Error states + toast notifications
-- [ ] Frontend: Infinite scroll on video grids
-- [ ] Frontend: Responsive design (mobile sidebar as Sheet)
-- [ ] Backend: Rate limiting
-- [ ] Backend: Request validation (Zod schemas)
-- [ ] Production build + deployment docs
+### Phase 5: Polish (Week 3) ✅
+- [x] Frontend: Dark mode toggle with persistence (VueUse `useDark`)
+- [x] Frontend: Shared loading skeletons
+- [x] Frontend: Error states inline, toasts for failed actions
+- [x] Frontend: Infinite scroll on the home and search grids
+- [x] Frontend: Responsive layout, mobile sidebar as a drawer
+- [x] Backend: Rate limiting per client and per API group
+- [x] Backend: Zod validation on every route, including path parameters
+- [x] Production build + deployment docs (Dockerfile, compose, nginx)
 
 ---
 

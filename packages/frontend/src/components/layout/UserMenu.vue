@@ -14,7 +14,7 @@ async function signOut(): Promise<void> {
 </script>
 
 <template>
-  <div class="w-40 shrink-0 flex items-center justify-end gap-2">
+  <div class="shrink-0 flex items-center justify-end gap-2 sm:w-40">
     <template v-if="auth.user">
       <span
         class="hidden sm:inline text-sm text-muted-foreground truncate max-w-24"
