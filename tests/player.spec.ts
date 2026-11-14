@@ -29,4 +29,14 @@ test("player loads and starts playback", async ({ page }) => {
   // 5. Video must have loaded metadata (readyState >= HAVE_METADATA = 1)
   const readyState = await videos.first().evaluate((el: HTMLVideoElement) => el.readyState);
   expect(readyState).toBeGreaterThanOrEqual(1);
+
+  // 6. Playback actually advances. Unmuted autoplay is blocked until a user
+  // gesture, so start it explicitly and watch the clock move.
+  await videos.first().evaluate((el: HTMLVideoElement) => el.play());
+  await expect
+    .poll(
+      () => videos.first().evaluate((el: HTMLVideoElement) => el.currentTime),
+      { timeout: 15_000 },
+    )
+    .toBeGreaterThan(0);
 });
