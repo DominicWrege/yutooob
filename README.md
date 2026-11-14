@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phases 1–2 complete — proxy, search, video metadata, and SABR playback. Auth/subscriptions (Phases 3–4) not started.
+**Status:** Phases 1–2 complete — proxy, search, video metadata, and SABR playback. Sign-in is delegated to **Authelia** (OIDC); subscriptions are next.
 
 ## Quick Start
 
@@ -19,6 +19,28 @@ pnpm dev
 
 The frontend's Vite dev server proxies `/api` requests to the backend automatically.
 
+Browsing and playback work without auth configuration. To enable sign-in,
+register an OIDC client in Authelia and copy `packages/backend/.env.example` to
+`.env`, filling in `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` and `SESSION_SECRET`:
+
+```yaml
+identity_providers:
+  oidc:
+    clients:
+      - client_id: yutooob
+        client_secret: <generate one>
+        redirect_uris:
+          - http://localhost:5173/api/auth/callback
+          - https://<prod-host>/api/auth/callback
+        scopes: [openid, profile, email, groups]
+        grant_types: [authorization_code]
+        response_types: [code]
+        token_endpoint_auth_method: client_secret_post
+```
+
+The redirect URI is the **frontend** origin (Vite proxies `/api`), not the
+backend's port.
+
 ## Project Structure
 
 ```
@@ -26,16 +48,19 @@ yutooob/
 ├── packages/
 │   ├── backend/          Hono + YouTube.js API server
 │   │   ├── src/
-│   │   │   ├── routes/       proxy.ts (same-origin CORS proxy), youtube.ts
-│   │   │   ├── services/     youtube.ts (Innertube singleton)
-│   │   │   └── lib/          normalize.ts (response normalization)
+│   │   │   ├── routes/       auth.ts (OIDC), proxy.ts, youtube.ts
+│   │   │   ├── services/     youtube.ts (Innertube), users.ts (OIDC mirror)
+│   │   │   ├── middleware/   auth.ts (session cookie)
+│   │   │   ├── db/           schema.ts, index.ts (Drizzle + libSQL)
+│   │   │   └── lib/          oidc.ts, session.ts, normalize.ts
 │   │   └── openapi.yaml      OpenAPI 3.1 specification
 │   │
 │   ├── frontend/         Vue 3 + Vite + shadcn-vue SPA
 │   │   └── src/
-│   │       ├── components/   layout/, video/, ui/ (shadcn)
+│   │       ├── components/   layout/ (incl. UserMenu), video/, ui/ (shadcn)
 │   │       ├── pages/        HomePage, SearchPage, WatchPage
 │   │       ├── composables/  useYouTube, useInnertube, useYoutubePlayer
+│   │       ├── stores/       auth.ts (session mirror)
 │   │       ├── streaming/    ShakaPlayerAdapter.ts (SABR ⇄ Shaka bridge)
 │   │       └── lib/          api.ts, utils.ts
 │   │
@@ -71,7 +96,7 @@ Browser ──→ Frontend (Vue 3, :5173)
                 ▼
            Backend (Hono, :3001)
                 │
-                ├── /api/auth/*         (future: user accounts)
+                ├── /api/auth/*         Authelia OIDC (session cookie)
                 ├── /api/subscriptions/* (future: channel subs)
                 ├── /api/youtube/*       YouTube.js → InnerTube API
                 └── /api/proxy/*         CORS bypass → googlevideo, ytimg
@@ -87,7 +112,8 @@ Browser ──→ Frontend (Vue 3, :5173)
 |---|---|
 | Frontend | Vue 3.5, Vite 8, Tailwind CSS 4, shadcn-vue 2.8, Pinia, Vue Router, VueUse |
 | Backend | Hono 4, YouTube.js 18.3, TypeScript, Zod |
-| Database | Turso (`@tursodatabase/database`) via Drizzle ORM (Phase 3) |
+| Auth | Authelia OIDC via `openid-client` 6.8 (authorization code + PKCE) |
+| Database | Drizzle ORM + `@libsql/client` (SQLite file in dev, Turso in prod) |
 | Streaming | googlevideo 5 + Shaka Player 4.16 (see note below) |
 
 > **Why Shaka 4, not 5?** Shaka 5 resolves the scheme plugin *before* async request
@@ -107,6 +133,10 @@ Current endpoints:
 | `GET` | `/api/youtube/search?q=` | Search YouTube |
 | `GET` | `/api/youtube/video/:id` | Video metadata |
 | `GET` | `/api/youtube/streaming/:id` | SABR streaming config |
+| `GET` | `/api/auth/login` | Start Authelia sign-in (302) |
+| `GET` | `/api/auth/callback` | OIDC redirect URI |
+| `GET` | `/api/auth/me` | Current user |
+| `POST` | `/api/auth/logout` | Clear the session cookie |
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/health` | Health check |
 

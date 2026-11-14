@@ -20,7 +20,7 @@ Inspiration: [kira](https://github.com/LuanRT/kira) — the official YouTube.js 
 | YouTube proxy | CORS bypass so the browser can reach InnerTube and googlevideo CDN endpoints |
 | Video browsing | Trending, search, channel pages |
 | Video playback | SABR/UMP streaming via googlevideo + Shaka Player, proxied through the backend |
-| User accounts | Register, login, JWT-based sessions |
+| User accounts | Authelia SSO (OIDC authorization code + PKCE) |
 | Channel subscriptions | Subscribe/unsubscribe to channels; subscription-only video feed |
 | Dark mode | Via Tailwind CSS 4 `dark:` variant + VueUse `useDark` |
 
@@ -56,10 +56,10 @@ yutooob/
 │   │   │   │   ├── youtube.ts     ← YouTube.js session management
 │   │   │   │   └── feed.ts        ← subscription feed builder
 │   │   │   ├── middleware/
-│   │   │   │   └── auth.ts        ← JWT verification middleware
+│   │   │   │   └── auth.ts        ← session-cookie middleware
 │   │   │   └── lib/
-│   │   │       ├── jwt.ts         ← token creation/validation
-│   │   │       └── password.ts    ← argon2id hashing
+│   │   │       ├── oidc.ts        ← Authelia discovery, PKCE, callback
+│   │   │       └── session.ts     ← session + login-state cookies
 │   │   └── drizzle.config.ts
 │   │
 │   └── frontend/              ← Vue 3 SPA
@@ -128,10 +128,10 @@ yutooob/
 | **TypeScript** | 5.x | Language |
 | **Hono** | 4.x | HTTP framework (lightweight, fast, great TypeScript support) |
 | **YouTube.js** | ^18.3 | InnerTube client — search, video info, channels |
-| **Drizzle ORM** | latest (rc) | Type-safe SQL ORM (via `drizzle-orm/tursodatabase/database`) |
-| **@tursodatabase/database** | latest | Turso native SQLite driver — embedded file DB for dev, cloud-scalable for production |
-| **argon2** | latest | Password hashing (argon2id variant) |
-| **jsonwebtoken** | latest | JWT creation and verification |
+| **Drizzle ORM** | ^0.45 | Type-safe SQL ORM (via `drizzle-orm/libsql`) |
+| **@libsql/client** | ^0.18 | SQLite/Turso driver — local file for dev, Turso Cloud in production |
+| **openid-client** | ^6.8 | OIDC client — discovery, PKCE, code exchange, ID token validation |
+| **hono/jwt** | (hono) | Signs the session and login-state cookies |
 | **zod** | latest | Request/response validation |
 | **pino** | ^10 | Structured JSON logger (pretty-printed in dev) |
 | **tsx** | latest | TypeScript execution (dev + production) |
@@ -260,103 +260,62 @@ export async function getInnertube(): Promise<Innertube> {
 
 **Response normalisation:** Each endpoint normalises the parsed YouTube.js response into a clean JSON structure that the frontend can consume directly. This avoids leaking InnerTube internals to the client and makes the frontend resilient to YouTube.js parser changes.
 
-### 4.3 User System
+### 4.3 User System (Authelia OIDC)
 
-#### Database Schema (Drizzle ORM, SQLite)
+Authentication is delegated to **Authelia**, the identity provider already
+running in the lab. Yutooob is an OIDC relying party: it stores no passwords and
+keeps no refresh-token table — Authelia owns sessions, MFA and lockout.
 
-**Connection setup** (`src/db/index.ts`):
+**Why not local accounts, or forward-auth?** Local passwords would duplicate an
+IdP that already does SSO and 2FA. Forward-auth headers (`Remote-User`) are
+simpler but only work behind the reverse proxy and leave no local dev story.
 
-```typescript
-import 'dotenv/config';
-import { drizzle } from 'drizzle-orm/tursodatabase/database';
+**Flow (authorization code + PKCE, backend as BFF):**
 
-// Local dev: uses DATABASE_PATH (e.g. './data/yutooob.db')
-// Production: swap to Turso Cloud URL + auth token
-const db = drizzle(process.env.DATABASE_PATH!);
+1. `GET /api/auth/login` generates `state`, `nonce` and a PKCE verifier, stores
+   them in a short-lived (10 min) signed HttpOnly cookie, and 302s to Authelia.
+2. The user authenticates at Authelia, possibly reusing an existing SSO session.
+3. `GET /api/auth/callback` checks `state`, exchanges the code
+   (`client_secret_post`), validates the ID token against JWKS and the `nonce`,
+   then upserts the local user mirror.
+4. The backend sets the session cookie and redirects to `returnTo`.
 
-export { db };
-```
+The SPA never sees an OIDC token. The session cookie is HttpOnly,
+`SameSite=Lax`, `Secure` when the redirect URI is https, and holds a signed JWT
+(`SESSION_SECRET`, default TTL 7d).
 
-**Drizzle config** (`drizzle.config.ts`):
+**Endpoints**
 
-```typescript
-import 'dotenv/config';
-import { defineConfig } from 'drizzle-kit';
+| Method | Path | Description |
+|---|---|---|
+| `GET` | `/api/auth/login` | Start sign-in (302 to Authelia) |
+| `GET` | `/api/auth/callback` | OIDC redirect URI |
+| `GET` | `/api/auth/me` | Current user, 401 when signed out |
+| `POST` | `/api/auth/logout` | Clear the session cookie |
 
-export default defineConfig({
-  out: './drizzle',
-  schema: './src/db/schema.ts',
-  dialect: 'sqlite',
-  dbCredentials: {
-    url: process.env.DATABASE_PATH!,
-  },
-});
-```
+Authelia advertises no `end_session_endpoint`, so logout clears Yutooob's own
+session only; the Authelia SSO session stays alive.
 
-**SQL DDL** (for reference; actual schema defined as Drizzle schema objects):
+**Schema (`src/db/schema.ts`)**
 
 ```sql
--- Users table
 CREATE TABLE users (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  email         TEXT NOT NULL UNIQUE,
-  username      TEXT NOT NULL UNIQUE,
-  password_hash TEXT NOT NULL,
-  created_at    TEXT NOT NULL DEFAULT (datetime('now')),
-  updated_at    TEXT NOT NULL DEFAULT (datetime('now'))
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  issuer TEXT NOT NULL,              -- OIDC iss
+  subject TEXT NOT NULL,             -- OIDC sub
+  email TEXT,
+  username TEXT NOT NULL,            -- preferred_username / email local part
+  name TEXT,
+  groups TEXT,                       -- JSON array of Authelia groups
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  last_login_at TEXT
 );
-
--- Subscriptions table
-CREATE TABLE subscriptions (
-  id                INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id           INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  channel_id        TEXT NOT NULL,      -- YouTube channel ID (e.g. "UCXuqSBlHAE6Xw-yeJA0Tunw")
-  channel_name      TEXT NOT NULL,      -- denormalised for display without fetching
-  channel_thumbnail TEXT,               -- denormalised channel avatar URL
-  created_at        TEXT NOT NULL DEFAULT (datetime('now')),
-  UNIQUE(user_id, channel_id)
-);
-
--- Cached YouTube.js session
-CREATE TABLE youtube_sessions (
-  key        TEXT PRIMARY KEY,
-  data       BLOB NOT NULL,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
-
--- Refresh tokens (for JWT rotation)
-CREATE TABLE refresh_tokens (
-  id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  token      TEXT NOT NULL UNIQUE,
-  expires_at TEXT NOT NULL,
-  created_at TEXT NOT NULL DEFAULT (datetime('now'))
-);
+CREATE UNIQUE INDEX users_issuer_subject_unique ON users (issuer, subject);
 ```
 
-#### Auth Endpoints
-
-| Method | Path | Body | Response | Notes |
-|---|---|---|---|---|
-| `POST` | `/api/auth/register` | `{ email, username, password }` | `{ user, accessToken, refreshToken }` | Hash password with argon2id (memory=19456 KiB, time=2, parallelism=1) |
-| `POST` | `/api/auth/login` | `{ email, password }` | `{ user, accessToken, refreshToken }` | Verify argon2id hash |
-| `POST` | `/api/auth/refresh` | `{ refreshToken }` | `{ accessToken, refreshToken }` | Rotate refresh token |
-| `GET` | `/api/auth/me` | — (Authorization header) | `{ user }` | Verify JWT |
-
-**JWT details:**
-- **Access token**: 15-minute expiry, contains `{ sub: userId, username }`
-- **Refresh token**: 7-day expiry, opaque random string, stored hashed in DB
-- Sent as `Authorization: Bearer <accessToken>`
-
-#### Middleware
-
-```typescript
-// middleware/auth.ts
-// Validates JWT from Authorization header, injects `c.set('userId', ...)`
-// Two variants:
-//   requireAuth   → returns 401 if no valid token
-//   optionalAuth  → sets userId if token present, continues either way
-```
+`(issuer, subject)` is the stable identity; the remaining columns are a mirror
+refreshed on every sign-in. Groups are stored so later features can gate on them.
 
 ### 4.4 Subscription System
 
@@ -434,12 +393,12 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 
 | Tag | Endpoints |
 |---|---|
-| **Auth** | `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/refresh`, `GET /api/auth/me` |
+| **Auth** | `GET /api/auth/login`, `GET /api/auth/callback`, `GET /api/auth/me`, `POST /api/auth/logout` |
 | **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed` |
 | **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/channel/{id}`, `/channel/{id}/videos`, `/trending`, `/home`, `/comments/{videoId}`, `/streaming/{videoId}` |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
-All paginated endpoints return a `PaginatedResponse` envelope with a `continuation` cursor. Authenticated endpoints require `Authorization: Bearer <accessToken>`.
+All paginated endpoints return a `PaginatedResponse` envelope with a `continuation` cursor. Authenticated endpoints use the `yutooob_session` HttpOnly cookie.
 
 ---
 
@@ -556,7 +515,7 @@ interface PlayerState {
 
 | Composable | Based on | Purpose |
 |---|---|---|
-| `useApi()` | Custom (fetch wrapper) | Typed API calls to backend, auto-attaches JWT |
+| `useApi()` | Custom (fetch wrapper) | Typed API calls to backend, sends the session cookie |
 | `useYouTube()` | Custom | Wraps `/api/youtube/*` endpoints |
 | `useInfiniteScroll()` | VueUse `useInfiniteScroll` | Load more videos on scroll |
 | `useYoutubePlayer()` | Custom (Shaka + googlevideo wrapper) | Initialise Shaka, wire ShakaPlayerAdapter + SabrStreamingAdapter, handle playback events |
@@ -788,26 +747,29 @@ GET /api/youtube/video/dQw4w9WgXcQ              GET /api/youtube/streaming/dQw4w
 ### 6.3 Auth Flow
 
 ```
-Register:
-  POST /api/auth/register { email, username, password }
-    → argon2id hash → insert user → generate JWT + refresh token
-    → return { user, accessToken, refreshToken }
-
-Login:
-  POST /api/auth/login { email, password }
-    → lookup user by email → argon2id verify → generate JWT + refresh token
-    → return { user, accessToken, refreshToken }
+Sign in:
+  Browser            Backend                     Authelia
+  GET /api/auth/login
+    ───────────────▶  create state/nonce/PKCE
+                      set yutooob_oidc cookie (10 min)
+    ◀───────────────  302 Location: /api/oidc/authorization?...
+    ─────────────────────────────────────────────────────▶  authenticate (SSO / MFA)
+    ◀──────────────────────────────────────────────────────  302 /api/auth/callback?code&state
+  GET /api/auth/callback?code&state
+    ───────────────▶  verify state, exchange code (client_secret_post)
+                                                    ─────▶  token endpoint
+                                                    ◀─────   id_token + access_token
+                      validate id_token (JWKS + nonce)
+                      upsert user by (issuer, subject)
+                      set yutooob_session cookie
+    ◀───────────────  302 returnTo
 
 Authenticated request:
-  GET /api/subscriptions
-    Header: Authorization: Bearer <accessToken>
-    → middleware verifies JWT → sets userId in context
+  GET /api/auth/me          (cookie: yutooob_session)
+    → middleware verifies the signed cookie → sets userId
 
-Token refresh (when access token expires):
-  POST /api/auth/refresh { refreshToken }
-    → lookup refresh token in DB → verify not expired
-    → generate new access + refresh token pair
-    → delete old refresh token
+Sign out:
+  POST /api/auth/logout → clear cookie (Authelia session untouched)
 ```
 
 ---
@@ -822,9 +784,16 @@ DATABASE_PATH=./data/yutooob.db
 # For Turso Cloud production, set DATABASE_URL + DATABASE_AUTH_TOKEN instead
 # DATABASE_URL=libsql://your-db.turso.io
 # DATABASE_AUTH_TOKEN=your-token
-JWT_SECRET=change-me-to-a-random-64-char-string
-JWT_ACCESS_EXPIRY=15m
-JWT_REFRESH_EXPIRY=7d
+# Authelia OIDC — no passwords are stored by Yutooob
+OIDC_ISSUER=https://auth.home.5kw.li
+OIDC_CLIENT_ID=yutooob
+OIDC_CLIENT_SECRET=change-me
+# The URI the browser sees; must be registered on the Authelia client.
+OIDC_REDIRECT_URI=http://localhost:5173/api/auth/callback
+OIDC_SCOPE=openid profile email groups
+
+SESSION_SECRET=change-me-to-a-random-64-char-string
+SESSION_TTL=7d
 CORS_ORIGIN=http://localhost:5173
 ```
 
