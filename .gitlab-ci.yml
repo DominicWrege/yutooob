@@ -1,0 +1,62 @@
+# Continuous integration for yutooob.
+#
+# Both jobs run on the `nix` runner, which is the only one with the daemon and
+# the store. Neither installs anything into the image: the toolchain, the
+# dependency tree and Chromium all come from the flake.
+#
+# There is deliberately no buildkit job. The repository ships a Dockerfile for
+# people who do not use Nix, but nothing here publishes an image yet.
+
+stages:
+  - check
+
+workflow:
+  rules:
+    # The usual pair: run for a merge request, and for a branch with no merge
+    # request open. Without the middle rule a branch with an open MR runs the
+    # pipeline twice.
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH && $CI_OPEN_MERGE_REQUESTS
+      when: never
+    - if: $CI_COMMIT_BRANCH
+
+default:
+  interruptible: true
+
+# Everything that can run without a network: type checking, lint, formatting,
+# the production build, and the package.
+checks:
+  stage: check
+  tags: [nix]
+  script:
+    # --keep-going so one failing check does not hide the others.
+    - nix flake check --print-build-logs --keep-going
+
+# The browser suite, which cannot be a Nix check: it drives the real app against
+# YouTube, and a sandboxed build has no network.
+#
+# The dependency tree still comes from Nix — `nix build .#e2e-tree` is the
+# checkout with node_modules installed offline from the pinned pnpm store — so
+# the runner never runs `pnpm install`. That matters here: pnpm would resolve
+# optional native bindings against the runner's musl userland while the glibc
+# node it runs under wants the gnu ones.
+e2e:
+  stage: check
+  tags: [nix]
+  variables:
+    # Outside the checkout, so the copy below cannot shadow it.
+    TEST_DATABASE_PATH: /tmp/yutooob-e2e.db
+  script:
+    - cp -a "$(nix build .#e2e-tree --print-out-paths)/source/." .
+    # Store paths are read-only, and the suite and vite both write next to the
+    # files they run (test-results, an esbuild timestamp file beside the vite
+    # config).
+    - chmod -R u+w .
+    # `nix develop` brings node, pnpm, Chromium and the fontconfig the browser
+    # needs; the suite picks up CHROMIUM_PATH from the shell.
+    - nix develop -c pnpm test
+  artifacts:
+    when: always
+    expire_in: 1 week
+    paths:
+      - test-results

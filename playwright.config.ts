@@ -1,8 +1,27 @@
+import { existsSync } from "node:fs";
+
 import { defineConfig, devices } from "@playwright/test";
 
 // The suite signs in against the local fixture IdP (packages/dev-idp) instead of
 // Authelia, so the authorization code flow is exercised end to end offline.
 const testDatabasePath = process.env.TEST_DATABASE_PATH || "/tmp/yutooob-test.db";
+
+// Playwright's own browser download does not run on NixOS — the bundled builds
+// expect an FHS layout — so the browser comes from nixpkgs instead. The dev
+// shell and the CI check set CHROMIUM_PATH; the profile path is the fallback
+// that keeps a plain `pnpm test` working on a machine without the shell.
+const nixProfileChromium = "/home/barnabas/.nix-profile/bin/chromium";
+const executablePath =
+  process.env.CHROMIUM_PATH ?? (existsSync(nixProfileChromium) ? nixProfileChromium : undefined);
+
+const launchOptions = {
+  ...(executablePath === undefined ? {} : { executablePath }),
+  // Chromium's sandbox needs privileges a CI container generally does not have,
+  // and a small /dev/shm makes it crash rather than fail cleanly. Both flags are
+  // the standard remedy, and they are scoped to CI so a local run still uses the
+  // real sandbox.
+  ...(process.env.CI ? { args: ["--no-sandbox", "--disable-dev-shm-usage"] } : {}),
+};
 
 const idpEnv = {
   DATABASE_PATH: testDatabasePath,
@@ -55,10 +74,7 @@ export default defineConfig({
       name: "chromium",
       use: {
         ...devices["Desktop Chrome"],
-        channel: "chromium",
-        launchOptions: {
-          executablePath: "/home/barnabas/.nix-profile/bin/chromium",
-        },
+        launchOptions,
       },
     },
   ],
