@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { TEST_CHANNEL, signIn, unsubscribeAll } from "./helpers";
+import { TEST_CHANNEL, callApi, signIn, unsubscribeAll } from "./helpers";
 
 test.describe("Subscriptions in the UI", () => {
   test("subscribes from a channel page and lists it on the subscriptions page", async ({
@@ -30,5 +30,22 @@ test.describe("Subscriptions in the UI", () => {
     await expect(page.getByText("You are not subscribed to any channel yet.")).toBeVisible({
       timeout: 15_000,
     });
+  });
+
+  test("the feed loads another page when scrolled", async ({ page }) => {
+    test.setTimeout(180_000);
+    await signIn(page);
+    await unsubscribeAll(page);
+    await callApi(page, "/subscriptions", { method: "POST", body: TEST_CHANNEL });
+
+    await page.goto("/subscriptions");
+    const cards = page.locator("a[href^='/watch?v=']");
+    await expect(cards.first()).toBeVisible({ timeout: 60_000 });
+    const initial = await cards.count();
+
+    await page.mouse.wheel(0, 30_000);
+    await expect.poll(() => cards.count(), { timeout: 60_000 }).toBeGreaterThan(initial);
+
+    await callApi(page, `/subscriptions/${TEST_CHANNEL.channelId}`, { method: "DELETE" });
   });
 });

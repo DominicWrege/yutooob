@@ -340,7 +340,7 @@ refreshed on every sign-in. Groups are stored so later features can gate on them
 1. Query all channel_ids the user is subscribed to
 2. Fetch each channel's metadata and latest uploads (batches of 5 channels)
 3. Merge all video lists, sort by publish date descending
-4. Return the newest 60; `continuation` is null — the feed has no cursor yet
+4. Return pages of 24 from that ordering; `continuation` is the next offset
 5. Cache each channel's feed for 5 minutes (keyed by channel id)
 ```
 
@@ -348,11 +348,18 @@ The per-channel cache is shared with `/api/youtube/channel/*`, so opening a
 channel page warms the feed and vice versa. A channel that fails to resolve is
 logged and skipped rather than failing the whole feed.
 
+The merged list is capped at 300 videos, and the cursor is an offset into the
+sorted list rather than a YouTube continuation. That keeps a feed page cheap:
+the merge is recomputed from cache on every page, so pages stay consistent while
+the cache is warm. If a channel refreshes mid-scroll, an item can shift between
+pages; the client de-duplicates by video id.
+
 **Performance concern:** Fetching videos from many channels can be slow. Mitigations:
 - Parallelise channel fetches in batches of 5
-- Cache individual channel feeds for 5 minutes
-- Pagination is still outstanding: a large subscription list re-fetches on each
-  feed request until the cursor lands
+- Cache individual channel feeds for 5 minutes, and share that cache with the
+  channel endpoints
+- Bound the merged list (300) so a large subscription list cannot grow a
+  response without limit
 
 **Alternative approach:** Instead of fetching all channel videos, we can use YouTube's "subscriptions" browse endpoint, which returns a unified feed. YouTube.js exposes this via `innertube.getSubscriptionsFeed()`. However, this requires an authenticated (logged-in) YouTube session with OAuth, which is more complex. For v1, the channel-by-channel approach is simpler and avoids YouTube OAuth entirely.
 
@@ -415,7 +422,13 @@ today are the auth group, `/youtube/search`, `/youtube/video/{id}`,
 `/youtube/streaming/{videoId}` and the proxy. New endpoints should be built to
 the existing specification rather than invented alongside it.
 
-All paginated endpoints return a `PaginatedResponse` envelope with a `continuation` cursor. Authenticated endpoints use the `yutooob_session` HttpOnly cookie.
+All paginated endpoints return a `PaginatedResponse` envelope with a
+`continuation` cursor, and pass it back as `?continuation=`. Search and channel
+cursors refer to a live feed held by the backend: they are single-use, expire
+after ten minutes and answer `410` once stale, so a client restarts the listing
+rather than retrying forever. The subscription feed's cursor is an offset into
+its merged ordering and answers `400` when it cannot be decoded. Authenticated
+endpoints use the `yutooob_session` HttpOnly cookie.
 
 ---
 

@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { onMounted, ref, useTemplateRef } from "vue";
 import { useAuthStore } from "@/stores/auth";
 import { useSubscriptionsStore } from "@/stores/subscriptions";
+import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import { useToast } from "@/composables/useToast";
 import { Button } from "@/components/ui/button";
+import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import VideoGrid from "@/components/video/VideoGrid.vue";
 
 const auth = useAuthStore();
@@ -19,6 +21,9 @@ onMounted(async () => {
   void subscriptions.fetchSubscriptions();
   void subscriptions.fetchFeed();
 });
+
+const sentinel = useTemplateRef<HTMLElement>("sentinel");
+useInfiniteScroll(sentinel, () => void subscriptions.loadMoreFeed(), subscriptions.feedLoadingMore);
 
 async function unsubscribe(channelId: string): Promise<void> {
   pendingChannel.value = channelId;
@@ -51,7 +56,20 @@ async function unsubscribe(channelId: string): Promise<void> {
       >
         You are not subscribed to any channel yet.
       </p>
-      <VideoGrid :videos="subscriptions.feed" :loading="subscriptions.feedLoading" />
+      <VideoGrid
+        :videos="subscriptions.feed"
+        :loading="subscriptions.feedLoading && subscriptions.feed.length === 0"
+      />
+
+      <div
+        v-if="subscriptions.feedContinuation && !subscriptions.feedLoadingMore"
+        ref="sentinel"
+        class="h-1"
+        aria-hidden="true"
+      />
+      <div v-else-if="subscriptions.feedLoadingMore" class="flex justify-center p-4">
+        <Skeleton class="h-8 w-32" />
+      </div>
     </section>
 
     <section v-if="subscriptions.channels.length">

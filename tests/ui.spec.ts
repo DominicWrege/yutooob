@@ -33,6 +33,18 @@ test.describe("Frontend UI", () => {
     await expect.poll(() => cards.count(), { timeout: 30_000 }).toBeGreaterThan(initial);
   });
 
+  test("channel page loads more videos when scrolled", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/channel/UCXuqSBlHAE6Xw-yeJA0Tunw");
+
+    const cards = page.locator("a[href^='/watch?v=']");
+    await expect(cards.first()).toBeVisible({ timeout: 30_000 });
+    const initial = await cards.count();
+
+    await page.mouse.wheel(0, 30_000);
+    await expect.poll(() => cards.count(), { timeout: 45_000 }).toBeGreaterThan(initial);
+  });
+
   test("watch page loads video metadata", async ({ page }) => {
     await page.goto("/watch?v=dQw4w9WgXcQ");
     await expect(page.locator("#player-container")).toBeVisible({ timeout: 10_000 });

@@ -1,7 +1,12 @@
 import { computed, ref } from "vue";
 import { defineStore } from "pinia";
-import { api } from "@/lib/api";
+import { api, isExpiredCursor } from "@/lib/api";
 import type { NormalizedVideo, Subscription } from "@/types";
+
+interface FeedPage {
+  items: NormalizedVideo[];
+  continuation?: string | null;
+}
 
 /** The minimum a channel needs to be subscribable. */
 export interface SubscribeTarget {
@@ -17,8 +22,10 @@ export interface SubscribeTarget {
 export const useSubscriptionsStore = defineStore("subscriptions", () => {
   const channels = ref<Subscription[]>([]);
   const feed = ref<NormalizedVideo[]>([]);
+  const feedContinuation = ref<string | null>(null);
   const loading = ref(false);
   const feedLoading = ref(false);
+  const feedLoadingMore = ref(false);
   const error = ref<string | null>(null);
 
   const channelIds = computed(() => new Set(channels.value.map((channel) => channel.channelId)));
@@ -63,9 +70,12 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
   async function fetchFeed(): Promise<void> {
     feedLoading.value = true;
     error.value = null;
+    feed.value = [];
+    feedContinuation.value = null;
     try {
-      const data = await api.get<{ items: NormalizedVideo[] }>("/subscriptions/feed");
+      const data = await api.get<FeedPage>("/subscriptions/feed");
       feed.value = data.items;
+      feedContinuation.value = data.continuation ?? null;
     } catch (e: any) {
       error.value = e.message;
     } finally {
@@ -73,24 +83,47 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
     }
   }
 
+  async function loadMoreFeed(): Promise<void> {
+    if (!feedContinuation.value || feedLoadingMore.value) return;
+
+    feedLoadingMore.value = true;
+    try {
+      const cursor = encodeURIComponent(feedContinuation.value);
+      const data = await api.get<FeedPage>(`/subscriptions/feed?continuation=${cursor}`);
+      const seen = new Set(feed.value.map((video) => video.id));
+      feed.value = [...feed.value, ...data.items.filter((video) => !seen.has(video.id))];
+      feedContinuation.value = data.continuation ?? null;
+    } catch (e: any) {
+      // A stale cursor just ends the feed; anything else is worth showing.
+      if (isExpiredCursor(e)) feedContinuation.value = null;
+      else error.value = e.message;
+    } finally {
+      feedLoadingMore.value = false;
+    }
+  }
+
   /** Forget the signed-in user's subscriptions (on sign-out). */
   function reset(): void {
     channels.value = [];
     feed.value = [];
+    feedContinuation.value = null;
     error.value = null;
   }
 
   return {
     channels,
     feed,
+    feedContinuation,
     loading,
     feedLoading,
+    feedLoadingMore,
     error,
     isSubscribed,
     fetchSubscriptions,
     subscribe,
     unsubscribe,
     fetchFeed,
+    loadMoreFeed,
     reset,
   };
 });

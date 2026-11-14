@@ -2,6 +2,7 @@
 import { ref, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
+import { isExpiredCursor } from "@/lib/api";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedVideo } from "@/types";
 import VideoGrid from "@/components/video/VideoGrid.vue";
@@ -51,7 +52,8 @@ async function loadMore(): Promise<void> {
     videos.value = [...videos.value, ...result.items];
     continuation.value = result.continuation ?? null;
   } catch (e: any) {
-    error.value = e.message;
+    if (isExpiredCursor(e)) continuation.value = null;
+    else error.value = e.message;
   } finally {
     loadingMore.value = false;
   }

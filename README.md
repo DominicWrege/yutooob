@@ -163,7 +163,7 @@ Current endpoints:
 | `GET` | `/api/youtube/search?q=&continuation=` | Search YouTube (paged) |
 | `GET` | `/api/youtube/video/:id` | Video metadata |
 | `GET` | `/api/youtube/channel/:id` | Channel metadata |
-| `GET` | `/api/youtube/channel/:id/videos` | Channel uploads |
+| `GET` | `/api/youtube/channel/:id/videos?continuation=` | Channel uploads (paged) |
 | `GET` | `/api/youtube/streaming/:id` | SABR streaming config |
 | `GET` | `/api/auth/login` | Start Authelia sign-in (302) |
 | `GET` | `/api/auth/callback` | OIDC redirect URI |
@@ -172,11 +172,13 @@ Current endpoints:
 | `GET` | `/api/subscriptions` | Subscribed channels (401 when signed out) |
 | `POST` | `/api/subscriptions` | Subscribe (`409` if already subscribed) |
 | `DELETE` | `/api/subscriptions/:channelId` | Unsubscribe |
-| `GET` | `/api/subscriptions/feed` | Recent uploads from those channels |
+| `GET` | `/api/subscriptions/feed?continuation=` | Recent uploads from those channels (paged) |
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/health` | Health check |
 
-Pagination cursors are opaque and single-use; an expired one answers `410`.
+Pagination cursors are opaque: search and channel cursors are single-use and
+answer `410` once stale, while the feed's offset cursor answers `400` if it
+cannot be decoded.
 API routes are rate limited per client (see `RATE_LIMIT_MAX`), and `429`
 responses carry `Retry-After`.
 

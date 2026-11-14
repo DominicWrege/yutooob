@@ -24,8 +24,14 @@ export function useYouTube() {
     return api.get(`/youtube/channel/${encodeURIComponent(id)}`);
   }
 
-  async function getChannelVideos(id: string): Promise<PaginatedResponse<NormalizedVideo>> {
-    return api.get(`/youtube/channel/${encodeURIComponent(id)}/videos`);
+  async function getChannelVideos(
+    id: string,
+    continuation?: string,
+  ): Promise<PaginatedResponse<NormalizedVideo>> {
+    const params = new URLSearchParams();
+    if (continuation) params.set("continuation", continuation);
+    const query = params.size ? `?${params.toString()}` : "";
+    return api.get(`/youtube/channel/${encodeURIComponent(id)}/videos${query}`);
   }
 
   return { search, getVideo, getChannel, getChannelVideos };

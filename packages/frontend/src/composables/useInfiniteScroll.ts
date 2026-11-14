@@ -1,4 +1,4 @@
-import { onBeforeUnmount, watch, type Ref } from "vue";
+import { onBeforeUnmount, toValue, watch, type MaybeRefOrGetter, type Ref } from "vue";
 
 /**
  * Calls `onReach` when the sentinel element approaches the viewport. `busy`
@@ -8,7 +8,7 @@ import { onBeforeUnmount, watch, type Ref } from "vue";
 export function useInfiniteScroll(
   sentinel: Ref<HTMLElement | null>,
   onReach: () => void,
-  busy: Ref<boolean>,
+  busy: MaybeRefOrGetter<boolean>,
 ): void {
   let observer: IntersectionObserver | null = null;
 
@@ -19,7 +19,7 @@ export function useInfiniteScroll(
 
     observer = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting) && !busy.value) onReach();
+        if (entries.some((entry) => entry.isIntersecting) && !toValue(busy)) onReach();
       },
       // Start loading before the sentinel is actually visible.
       { rootMargin: "600px 0px" },
