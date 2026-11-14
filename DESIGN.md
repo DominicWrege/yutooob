@@ -338,17 +338,21 @@ refreshed on every sign-in. Groups are stored so later features can gate on them
 
 ```
 1. Query all channel_ids the user is subscribed to
-2. For each channel, call innertube.getChannel(channelId).getVideos()
+2. Fetch each channel's metadata and latest uploads (batches of 5 channels)
 3. Merge all video lists, sort by publish date descending
-4. Paginate (cursor-based, 30 videos per page)
-5. Cache result for 5 minutes (avoids hammering YouTube on repeated requests)
+4. Return the newest 60; `continuation` is null — the feed has no cursor yet
+5. Cache each channel's feed for 5 minutes (keyed by channel id)
 ```
 
+The per-channel cache is shared with `/api/youtube/channel/*`, so opening a
+channel page warms the feed and vice versa. A channel that fails to resolve is
+logged and skipped rather than failing the whole feed.
+
 **Performance concern:** Fetching videos from many channels can be slow. Mitigations:
-- Limit the feed to the 50 most recently active subscriptions
-- Parallelise channel fetches (Promise.all with a concurrency limit of 5)
-- Cache individual channel video lists for 5 minutes
-- Return a loading state to the frontend; the frontend polls until ready
+- Parallelise channel fetches in batches of 5
+- Cache individual channel feeds for 5 minutes
+- Pagination is still outstanding: a large subscription list re-fetches on each
+  feed request until the cursor lands
 
 **Alternative approach:** Instead of fetching all channel videos, we can use YouTube's "subscriptions" browse endpoint, which returns a unified feed. YouTube.js exposes this via `innertube.getSubscriptionsFeed()`. However, this requires an authenticated (logged-in) YouTube session with OAuth, which is more complex. For v1, the channel-by-channel approach is simpler and avoids YouTube OAuth entirely.
 
@@ -424,8 +428,8 @@ All paginated endpoints return a `PaginatedResponse` envelope with a `continuati
 | `/` | `HomePage` | optional | Trending feed (or subscription feed if logged in) |
 | `/search` | `SearchPage` | no | Search results (`?q=...`) |
 | `/watch` | `WatchPage` | no | Video player (`?v=videoId`) |
-| `/channel/:id` | `ChannelPage` | no | Channel page with video list *(planned)* |
-| `/subscriptions` | `SubscriptionsPage` | required | Manage subscriptions + subscription feed *(planned)* |
+| `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and uploads |
+| `/subscriptions` | `SubscriptionsPage` | required | Subscription feed + manage list |
 | `/settings` | `SettingsPage` | required | User preferences *(planned)* |
 
 There is no sign-in page: the UserMenu links straight to `GET /api/auth/login`,
@@ -960,13 +964,16 @@ yutooob.example.com {
 - [x] Frontend: UserMenu in Navbar with sign-in and sign-out
 - [x] Test: fixture OIDC provider (`packages/dev-idp`) plus an end-to-end sign-in test
 
-### Phase 4: Subscriptions (Week 2-3)
-- [ ] Backend: Subscription CRUD endpoints
-- [ ] Backend: Subscription feed endpoint
-- [ ] Frontend: Pinia subscriptionsStore
-- [ ] Frontend: SubscribeButton component
-- [ ] Frontend: SubscriptionsPage (feed + manage)
-- [ ] Frontend: ChannelPage
+### Phase 4: Subscriptions (Week 2-3) ✅
+- [x] Backend: Subscriptions table keyed on `(user_id, channel_id)`
+- [x] Backend: Subscription CRUD endpoints
+- [x] Backend: Subscription feed endpoint merging uploads newest first
+- [x] Backend: `/api/youtube/channel/{id}` and `/channel/{id}/videos` with a shared cache
+- [x] Frontend: Pinia subscriptionsStore
+- [x] Frontend: SubscribeButton component
+- [x] Frontend: SubscriptionsPage (feed + manage)
+- [x] Frontend: ChannelPage
+- [x] Test: subscription API contract and a subscribe-to-feed browser flow
 
 ### Phase 5: Polish (Week 3)
 - [ ] Frontend: Dark mode toggle (VueUse useDark)
