@@ -4,16 +4,26 @@ import { z } from "zod";
 import { getChannelFeed, getInnertube } from "../services/youtube.js";
 import { normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
+import { continueFeed, saveCursor } from "../services/cursors.js";
 
 const youtube = new Hono();
 
-// GET /api/youtube/search?q=...
-youtube.get("/search", zValidator("query", z.object({ q: z.string().min(1) })), async (c) => {
-  const { q } = c.req.valid("query");
+const searchSchema = z.object({
+  q: z.string().min(1),
+  continuation: z.string().min(1).optional(),
+});
+
+// GET /api/youtube/search?q=...&continuation=...
+youtube.get("/search", zValidator("query", searchSchema), async (c) => {
+  const { q, continuation } = c.req.valid("query");
   const yt = await getInnertube();
 
   try {
-    const results = await yt.search(q);
+    const results: any = continuation ? await continueFeed(continuation) : await yt.search(q);
+
+    if (!results) {
+      return c.json({ error: "Search cursor expired", message: "Run the search again" }, 410);
+    }
 
     const videos = (results.results ?? [])
       .filter((item: any) => item.type === "Video")
@@ -21,6 +31,7 @@ youtube.get("/search", zValidator("query", z.object({ q: z.string().min(1) })), 
 
     return c.json({
       items: videos,
+      continuation: saveCursor(results),
       estimatedResults: results.estimated_results ?? null,
     });
   } catch (err) {

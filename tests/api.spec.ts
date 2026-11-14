@@ -19,6 +19,27 @@ test.describe("API endpoints", () => {
     expect(body.items.length).toBeGreaterThan(0);
   });
 
+  test("search pages through a continuation", async ({ request }) => {
+    const first = await request.get(`${API_BASE}/youtube/search?q=lofi`);
+    const page = await first.json();
+    expect(typeof page.continuation).toBe("string");
+
+    const second = await request.get(
+      `${API_BASE}/youtube/search?q=lofi&continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(second.status()).toBe(200);
+    const next = await second.json();
+    expect(next.items.length).toBeGreaterThan(0);
+
+    const seen = new Set(page.items.map((item: any) => item.id));
+    expect(next.items.some((item: any) => !seen.has(item.id))).toBe(true);
+  });
+
+  test("search rejects an unknown cursor", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/search?q=lofi&continuation=not-a-cursor`);
+    expect(res.status()).toBe(410);
+  });
+
   test("search rejects empty query", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/search?q=`);
     expect(res.status()).toBe(400);
