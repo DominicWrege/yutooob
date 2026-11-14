@@ -8,6 +8,8 @@ import { proxy } from "./routes/proxy.js";
 import { subscriptions } from "./routes/subscriptions.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
+import { HttpError } from "./lib/errors.js";
+import { rateLimit } from "./middleware/rateLimit.js";
 
 const app = new Hono();
 
@@ -20,6 +22,24 @@ app.use(
     allowHeaders: ["*"],
   }),
 );
+
+// Per-client request budgets. The proxy is exempt: one video is many segment
+// requests, and a limiter there would break playback rather than protect it.
+const limit = (max = config.rateLimit.max) =>
+  rateLimit({ windowMs: config.rateLimit.windowMs, max, trustProxy: config.trustProxy });
+
+// Separate buckets: a burst of sign-ins must not eat the YouTube budget.
+app.use("/api/youtube/*", limit());
+app.use("/api/subscriptions/*", limit());
+app.use("/api/auth/*", limit(Math.max(10, Math.floor(config.rateLimit.max / 4))));
+
+app.onError((err, c) => {
+  if (err instanceof HttpError) {
+    return c.json({ error: err.code, message: err.message }, err.status);
+  }
+  logger.error({ err }, "unhandled request error");
+  return c.json({ error: "Internal Server Error", message: "Something went wrong" }, 500);
+});
 
 // Mount auth (Authelia OIDC relying party)
 app.route("/api/auth", auth);

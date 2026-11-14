@@ -78,6 +78,11 @@ test.describe("API endpoints", () => {
     expect(first.channel).toHaveProperty("id", "UCXuqSBlHAE6Xw-yeJA0Tunw");
   });
 
+  test("video info rejects a malformed id", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/video/short`);
+    expect(res.status()).toBe(400);
+  });
+
   test("video info returns 404 for invalid id", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/video/zzzzzzzzzzz`);
     expect(res.status()).toBe(404);

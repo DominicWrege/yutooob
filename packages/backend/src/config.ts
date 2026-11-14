@@ -16,6 +16,14 @@ export const config = {
     scope: process.env.OIDC_SCOPE || "openid profile email groups",
   },
 
+  /** Trust X-Forwarded-For; only enable behind a proxy that sets it. */
+  trustProxy: process.env.TRUST_PROXY === "true",
+
+  rateLimit: {
+    windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || "60000", 10),
+    max: parseInt(process.env.RATE_LIMIT_MAX || "120", 10),
+  },
+
   session: {
     secret: process.env.SESSION_SECRET || process.env.JWT_SECRET || "dev-secret-change-me",
     ttl: process.env.SESSION_TTL || "7d",

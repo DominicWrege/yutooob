@@ -8,6 +8,9 @@ import { continueFeed, saveCursor } from "../services/cursors.js";
 
 const youtube = new Hono();
 
+const videoId = z.string().regex(/^[A-Za-z0-9_-]{11}$/, "Invalid video id");
+const channelId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Invalid channel id");
+
 const searchSchema = z.object({
   q: z.string().min(1),
   continuation: z.string().min(1).optional(),
@@ -41,56 +44,56 @@ youtube.get("/search", zValidator("query", searchSchema), async (c) => {
 });
 
 // GET /api/youtube/video/:id
-youtube.get("/video/:id", async (c) => {
-  const videoId = c.req.param("id");
+youtube.get("/video/:id", zValidator("param", z.object({ id: videoId })), async (c) => {
+  const videoIdParam = c.req.valid("param").id;
   const yt = await getInnertube();
 
   try {
-    const info = await yt.getInfo(videoId);
+    const info = await yt.getInfo(videoIdParam);
     const details = normalizeVideoDetails(info);
 
     return c.json(details);
   } catch (err) {
-    logger.error({ err, videoId }, "video fetch failed");
+    logger.error({ err, videoId: videoIdParam }, "video fetch failed");
     return c.json({ error: "Video not found or unavailable" }, 404);
   }
 });
 
 // GET /api/youtube/channel/:id
-youtube.get("/channel/:id", async (c) => {
-  const channelId = c.req.param("id");
+youtube.get("/channel/:id", zValidator("param", z.object({ id: channelId })), async (c) => {
+  const channelIdParam = c.req.valid("param").id;
 
   try {
-    const { channel } = await getChannelFeed(channelId);
+    const { channel } = await getChannelFeed(channelIdParam);
     return c.json(channel);
   } catch (err) {
-    logger.error({ err, channelId }, "channel fetch failed");
+    logger.error({ err, channelId: channelIdParam }, "channel fetch failed");
     return c.json({ error: "Channel not found or unavailable" }, 404);
   }
 });
 
 // GET /api/youtube/channel/:id/videos
-youtube.get("/channel/:id/videos", async (c) => {
-  const channelId = c.req.param("id");
+youtube.get("/channel/:id/videos", zValidator("param", z.object({ id: channelId })), async (c) => {
+  const channelIdParam = c.req.valid("param").id;
 
   try {
-    const { items } = await getChannelFeed(channelId);
+    const { items } = await getChannelFeed(channelIdParam);
     // The channel feed exposes no resumable cursor, so this is the first page
     // only; `continuation` is null rather than a token that would not work.
     return c.json({ items, continuation: null, estimatedResults: null });
   } catch (err) {
-    logger.error({ err, channelId }, "channel videos fetch failed");
+    logger.error({ err, channelId: channelIdParam }, "channel videos fetch failed");
     return c.json({ error: "Channel not found or unavailable" }, 404);
   }
 });
 
 // GET /api/youtube/streaming/:videoId
-youtube.get("/streaming/:videoId", async (c) => {
-  const videoId = c.req.param("videoId");
+youtube.get("/streaming/:videoId", zValidator("param", z.object({ videoId })), async (c) => {
+  const videoIdParam = c.req.valid("param").videoId;
   const yt = await getInnertube();
 
   try {
-    const info = await yt.getInfo(videoId);
+    const info = await yt.getInfo(videoIdParam);
     const sd = (info as any).streaming_data;
     if (!sd || !sd.server_abr_streaming_url) {
       return c.json({ error: "No SABR streaming data available" }, 404);
@@ -127,7 +130,7 @@ youtube.get("/streaming/:videoId", async (c) => {
       clientInfo,
     });
   } catch (err) {
-    logger.error({ err, videoId }, "streaming config failed");
+    logger.error({ err, videoId: videoIdParam }, "streaming config failed");
     return c.json({ error: "Video not found or unavailable" }, 404);
   }
 });

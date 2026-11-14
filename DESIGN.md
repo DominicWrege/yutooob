@@ -810,14 +810,20 @@ OIDC_SCOPE=openid profile email groups
 SESSION_SECRET=change-me-to-a-random-64-char-string
 SESSION_TTL=7d
 CORS_ORIGIN=http://localhost:5173
+
+# Rate limiting: fixed window per client IP.
+RATE_LIMIT_WINDOW_MS=60000
+RATE_LIMIT_MAX=120
+# Enable only behind a reverse proxy that sets X-Forwarded-For.
+TRUST_PROXY=false
 ```
 
-### Frontend `.env`
+### Frontend configuration
 
-```bash
-VITE_API_BASE_URL=http://localhost:3001/api
-VITE_PROXY_URL=http://localhost:3001/api/proxy
-```
+The SPA needs no environment variables: it calls relative `/api/...` URLs and
+Vite proxies them to the backend in development (`server.proxy` in
+`vite.config.ts`). In production the reverse proxy serves the built SPA and
+routes `/api` to the backend.
 
 ---
 
@@ -833,15 +839,14 @@ pnpm install
 # 2. Backend
 cd packages/backend
 cp .env.example .env
-npx drizzle-kit push             # create/update database tables
-pnpm dev                       # starts on :3001
+pnpm db:push                     # create/update database tables (from repo root)
+pnpm dev                         # starts on :3001
 
-# 3. Frontend (separate terminal)
-cd packages/frontend
-cp .env.example .env
-npx shadcn-vue@latest init     # initialise shadcn-vue
-npx shadcn-vue@latest add button card input dialog dropdown-menu tabs skeleton avatar badge command scroll-area separator tooltip aspect-ratio
-pnpm dev                       # starts on :5173
+# 3. Frontend (separate terminal, from the repo root)
+pnpm dev:frontend                # starts on :5173
+
+# 4. Optional: local OIDC provider for sign-in without Authelia
+pnpm dev:idp                     # starts on :9091
 ```
 
 ### Package Scripts
@@ -855,9 +860,14 @@ pnpm dev                       # starts on :5173
     "dev": "pnpm run --recursive dev",
     "dev:backend": "pnpm run -C packages/backend dev",
     "dev:frontend": "pnpm run -C packages/frontend dev",
+    "dev:idp": "pnpm run -C packages/dev-idp dev",
     "build": "pnpm run --recursive build",
+    "typecheck": "pnpm run --recursive typecheck",
+    "lint": "pnpm run --recursive lint",
+    "format:check": "pnpm run --recursive format:check",
     "db:push": "pnpm run -C packages/backend db:push",
-    "db:studio": "pnpm run -C packages/backend db:studio"
+    "db:studio": "pnpm run -C packages/backend db:studio",
+    "test": "playwright test"
   }
 }
 ```
@@ -869,6 +879,8 @@ pnpm dev                       # starts on :5173
     "dev": "tsx watch src/index.ts",
     "build": "tsc",
     "start": "node dist/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint src",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   }
@@ -880,7 +892,8 @@ pnpm dev                       # starts on :5173
 {
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc && vite build",
+    "build": "vue-tsc -b && vite build",
+    "lint": "oxlint src",
     "preview": "vite preview"
   }
 }
