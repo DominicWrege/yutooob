@@ -5,6 +5,7 @@ import { config } from "./config.js";
 import { auth } from "./routes/auth.js";
 import { youtube } from "./routes/youtube.js";
 import { proxy } from "./routes/proxy.js";
+import { subscriptions } from "./routes/subscriptions.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
 
@@ -25,6 +26,9 @@ app.route("/api/auth", auth);
 
 // Mount YouTube data routes
 app.route("/api/youtube", youtube);
+
+// Mount subscription routes (session cookie required)
+app.route("/api/subscriptions", subscriptions);
 
 // Same-origin CORS proxy for YouTube CDNs (googlevideo, ytimg, youtubei)
 app.route("/api/proxy", proxy);

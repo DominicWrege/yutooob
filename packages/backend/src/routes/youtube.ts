@@ -1,13 +1,8 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
-import { getInnertube } from "../services/youtube.js";
-import {
-  normalizeChannel,
-  normalizeFeedVideo,
-  normalizeVideo,
-  normalizeVideoDetails,
-} from "../lib/normalize.js";
+import { getChannelFeed, getInnertube } from "../services/youtube.js";
+import { normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
 
 const youtube = new Hono();
@@ -53,11 +48,10 @@ youtube.get("/video/:id", async (c) => {
 // GET /api/youtube/channel/:id
 youtube.get("/channel/:id", async (c) => {
   const channelId = c.req.param("id");
-  const yt = await getInnertube();
 
   try {
-    const channel = await yt.getChannel(channelId);
-    return c.json(normalizeChannel(channel));
+    const { channel } = await getChannelFeed(channelId);
+    return c.json(channel);
   } catch (err) {
     logger.error({ err, channelId }, "channel fetch failed");
     return c.json({ error: "Channel not found or unavailable" }, 404);
@@ -67,27 +61,12 @@ youtube.get("/channel/:id", async (c) => {
 // GET /api/youtube/channel/:id/videos
 youtube.get("/channel/:id/videos", async (c) => {
   const channelId = c.req.param("id");
-  const yt = await getInnertube();
 
   try {
-    const channel = await yt.getChannel(channelId);
-    const normalized = normalizeChannel(channel);
-    const feed = await channel.getVideos();
-
+    const { items } = await getChannelFeed(channelId);
     // The channel feed exposes no resumable cursor, so this is the first page
     // only; `continuation` is null rather than a token that would not work.
-    const snippet = {
-      id: normalized.id || channelId,
-      name: normalized.name,
-      handle: normalized.handle,
-      thumbnails: normalized.thumbnails,
-    };
-
-    return c.json({
-      items: (feed.videos ?? []).map((node: any) => normalizeFeedVideo(node, snippet)),
-      continuation: null,
-      estimatedResults: null,
-    });
+    return c.json({ items, continuation: null, estimatedResults: null });
   } catch (err) {
     logger.error({ err, channelId }, "channel videos fetch failed");
     return c.json({ error: "Channel not found or unavailable" }, 404);
