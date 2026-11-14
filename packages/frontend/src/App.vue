@@ -2,6 +2,7 @@
 import { onMounted } from "vue";
 import Navbar from "@/components/layout/Navbar.vue";
 import Sidebar from "@/components/layout/Sidebar.vue";
+import Toaster from "@/components/ui/toast/Toaster.vue";
 import { useAuthStore } from "@/stores/auth";
 
 const auth = useAuthStore();
@@ -20,5 +21,6 @@ onMounted(() => {
         <RouterView />
       </main>
     </div>
+    <Toaster />
   </div>
 </template>

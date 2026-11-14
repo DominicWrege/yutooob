@@ -5,6 +5,7 @@ import { useYouTube } from "@/composables/useYouTube";
 import type { NormalizedChannel, NormalizedVideo } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
 import SubscribeButton from "@/components/channel/SubscribeButton.vue";
+import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import VideoGrid from "@/components/video/VideoGrid.vue";
 
 const route = useRoute();
@@ -46,12 +47,12 @@ function bestImage(images: { url: string }[] | undefined): string {
 
 <template>
   <div v-if="loading" class="p-4 space-y-4">
-    <div class="h-32 rounded-lg bg-muted animate-pulse" />
+    <Skeleton class="h-32 rounded-lg" />
     <div class="flex items-center gap-4">
-      <div class="size-20 rounded-full bg-muted animate-pulse" />
+      <Skeleton class="size-20 rounded-full" />
       <div class="space-y-2">
-        <div class="h-6 w-48 rounded bg-muted animate-pulse" />
-        <div class="h-4 w-32 rounded bg-muted animate-pulse" />
+        <Skeleton class="h-6 w-48" />
+        <Skeleton class="h-4 w-32" />
       </div>
     </div>
   </div>

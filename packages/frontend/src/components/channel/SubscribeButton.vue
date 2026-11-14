@@ -4,6 +4,7 @@ import { Check, Plus } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
 import { useAuthStore } from "@/stores/auth";
 import { useSubscriptionsStore } from "@/stores/subscriptions";
+import { useToast } from "@/composables/useToast";
 
 const props = withDefaults(
   defineProps<{
@@ -16,6 +17,7 @@ const props = withDefaults(
 const auth = useAuthStore();
 const subscriptions = useSubscriptionsStore();
 const pending = ref(false);
+const toast = useToast();
 
 const subscribed = computed(() => subscriptions.isSubscribed(props.channel.id));
 
@@ -35,6 +37,8 @@ async function toggle(): Promise<void> {
     } else {
       await subscriptions.subscribe(props.channel);
     }
+  } catch (e: any) {
+    toast.show(e?.message ?? "Could not update the subscription", "error");
   } finally {
     pending.value = false;
   }

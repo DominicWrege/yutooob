@@ -2,6 +2,7 @@
 import { onMounted, ref } from "vue";
 import { useAuthStore } from "@/stores/auth";
 import { useSubscriptionsStore } from "@/stores/subscriptions";
+import { useToast } from "@/composables/useToast";
 import { Button } from "@/components/ui/button";
 import VideoGrid from "@/components/video/VideoGrid.vue";
 
@@ -9,6 +10,7 @@ const auth = useAuthStore();
 const subscriptions = useSubscriptionsStore();
 
 const pendingChannel = ref<string | null>(null);
+const toast = useToast();
 
 onMounted(async () => {
   if (!auth.loaded) await auth.fetchMe();
@@ -22,6 +24,8 @@ async function unsubscribe(channelId: string): Promise<void> {
   pendingChannel.value = channelId;
   try {
     await subscriptions.unsubscribe(channelId);
+  } catch (e: any) {
+    toast.show(e?.message ?? "Could not unsubscribe", "error");
   } finally {
     pendingChannel.value = null;
   }

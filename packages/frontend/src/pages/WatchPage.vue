@@ -6,6 +6,7 @@ import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import type { NormalizedVideoDetails } from "@/types";
 import { formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
+import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import SubscribeButton from "@/components/channel/SubscribeButton.vue";
 
 const route = useRoute();
@@ -44,9 +45,9 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 
 <template>
   <div v-if="loading" class="p-4 space-y-4">
-    <div class="aspect-video bg-muted animate-pulse rounded-lg" />
-    <div class="h-6 w-3/4 bg-muted animate-pulse rounded" />
-    <div class="h-4 w-1/4 bg-muted animate-pulse rounded" />
+    <Skeleton class="aspect-video rounded-lg" />
+    <Skeleton class="h-6 w-3/4" />
+    <Skeleton class="h-4 w-1/4" />
   </div>
 
   <div v-else-if="error" class="p-4 text-destructive">{{ error }}</div>
