@@ -15,6 +15,14 @@ interface YutooobPlaybackDebugHook {
   context: () => { videoId: string | null; hasPlayer: boolean };
   /** The last published report text, or null before the first error. */
   report: () => string | null;
+  /** SABR transport counters: cache hits, extra segments kept, empty responses. */
+  stats: () => {
+    segmentsFromCache: number;
+    segmentsStored: number;
+    emptyResponses: number;
+    backoffRetries: number;
+    cacheBytes: number;
+  } | null;
 }
 
 interface Window {

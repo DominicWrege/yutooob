@@ -20,12 +20,34 @@ interface CachedToken {
 
 const tokens = new Map<string, CachedToken>();
 
+/**
+ * Videos whose cached token the streaming server rejected. The next mint has to
+ * come from the backend instead of this cache, and the backend has to mint a
+ * fresh token rather than reuse its own cached one.
+ */
+const rejected = new Set<string>();
+
 export async function getContentPoToken(videoId: string): Promise<string> {
   const now = Date.now();
   const cached = tokens.get(videoId);
-  if (cached && cached.expiresAt > now) return cached.token;
+  if (cached && cached.expiresAt > now && !rejected.has(videoId)) {
+    return cached.token;
+  }
 
-  const { token } = await api.get<{ token: string }>(`/youtube/po-token/${videoId}`);
+  const refresh = rejected.delete(videoId);
+  const { token } = await api.get<{ token: string }>(
+    `/youtube/po-token/${videoId}${refresh ? "?refresh=1" : ""}`,
+  );
   tokens.set(videoId, { token, expiresAt: now + TOKEN_TTL_MS });
   return token;
+}
+
+/**
+ * Mark a video's token as rejected by the streaming server, so the next request
+ * carries a newly minted one. Rejection is per video and one-shot: minting is
+ * expensive, so only the request right after the rejection refreshes it.
+ */
+export function rejectContentPoToken(videoId: string): void {
+  tokens.delete(videoId);
+  rejected.add(videoId);
 }

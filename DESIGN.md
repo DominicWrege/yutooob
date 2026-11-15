@@ -83,7 +83,8 @@ yutooob/
 │       │   │   ├── useInfiniteScroll.ts
 │       │   │   └── useYoutubePlayer.ts
 │       │   ├── streaming/      ← SABR player adapter bridge
-│       │   │   └── ShakaPlayerAdapter.ts
+│       │   │   ├── ShakaPlayerAdapter.ts
+│       │   │   └── sabrSegments.ts
 │       │   ├── components/
 │       │   │   ├── ui/         ← shadcn-vue components (auto-generated)
 │       │   │   ├── layout/
@@ -533,17 +534,51 @@ Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
 2. **`nextRequestPolicy.backoffTimeMs` is a request to retry, not a failure.**
    The adapter resends the same ABR request after the requested delay instead of
    failing the segment.
-3. **One network chunk can hold several complete segments.** Shaka learns a
+3. **One response can hold several complete segments.** Shaka learns a
    format's segment table by asking for its `indexRange` (the `sidx`/`Cues`
    box). The SABR answer starts with the init segment — which carries that
-   index — and can continue with media segments in the same chunk.
-   `SabrUmpProcessor` used to keep the *last* terminal result of a chunk, so an
-   index request could return media bytes and Shaka failed with
-   `MP4_SIDX_WRONG_BOX_TYPE` (error 3004). It depends on network chunking, which
-   is why it appeared mid-video or after long seeks. The fix
-   ([googlevideo#69](https://github.com/LuanRT/googlevideo/pull/69)) is applied
-   as a pnpm patch (`patches/googlevideo@5.0.1.patch`); `tests/ump.spec.ts`
-   guards it with synthetic chunks.
+   index — and continues with media segments until the server has filled its
+   readahead budget (`targetVideoReadaheadMs`, 15 s). Shaka can only receive one
+   segment per request, so the adapter has to keep the rest.
+
+   The streaming server will *not* send a segment twice: a request for data it
+   already delivered is answered with a policy-only frame that carries no media
+   at all. Dropping the extra segments therefore killed playback a few requests
+   later with "empty response with no redirect information" (Shaka 1002) — and
+   slicing a media segment with an `indexRange` produced
+   `MP4_SIDX_WRONG_BOX_TYPE` (Shaka 3004).
+
+   The adapter now reads the whole response, drives `SabrUmpProcessor` to
+   collect *every* terminal part (`takeResults()`, a pnpm patch in
+   `patches/googlevideo@5.0.1.patch`), hands Shaka the segment the request asked
+   for and stores the rest in `CacheManager`, keyed by byte range. The following
+   segment requests are then answered from memory; `handleCachedRequest` serves
+   them only when the cached bytes actually cover the requested range.
+   `selectSabrSegment` (`streaming/sabrSegments.ts`) owns the matching rules and
+   is unit-tested in `tests/sabr-segments.spec.ts`: init/index requests only
+   accept an initialization prefix that covers the range, media requests only
+   accept a media segment that does. Everything else is cached, never delivered.
+
+   The cache is sized for a burst of readahead (128 MB, entries kept for the
+   session): an evicted segment would be requested again, which is exactly the
+   case the server refuses to answer. `sabr.cachedSegments`, `sabr.storedSegments`,
+   `sabr.emptyResponses`, `sabr.cachedBytes` and `sabr.backoffRetries` in the
+   playback report show how that is going.
+   A policy-only answer still fails the request with a recoverable
+   "sent no segment for byte range …" error instead of handing zero bytes to
+   Shaka (where it surfaced as a parser failure); `sabr.emptyResponses` in the
+   report counts them.
+
+4. **A rejected attestation needs a new token.** When the server answers
+   `streamProtectionStatus: 3` the adapter marks the video's token as rejected;
+   the next ABR request fetches a fresh one (`GET /api/youtube/po-token/:id?refresh=1`
+   bypasses the backend's cache), so a session recovers instead of replaying a
+   token the server already refused.
+5. **Anything that is not UMP is not media.** A segment request answered with
+   another content type is failed with a recoverable error that names the
+   content type instead of handing the bytes to Shaka, where an empty body would
+   surface as `MP4_SIDX_WRONG_BOX_TYPE` far away from the cause.
+
 
 ### 4.6 API Specification
 

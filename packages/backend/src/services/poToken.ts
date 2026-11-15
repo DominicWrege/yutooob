@@ -227,9 +227,17 @@ function pruneTokens(now: number): void {
 /**
  * Mint (or reuse) the content-bound PO token for one video. Returns null when
  * minting is unavailable; playback of unprotected videos still works then.
+ *
+ * `refresh` drops the cached token first. The player asks for that when the
+ * streaming server rejects the attestation: reusing the same token would keep
+ * being rejected, and only a newly minted one can recover the session.
  */
-export async function getPoToken(videoId: string): Promise<string | null> {
+export async function getPoToken(
+  videoId: string,
+  options: { refresh?: boolean } = {},
+): Promise<string | null> {
   const now = Date.now();
+  if (options.refresh) tokens.delete(videoId);
   const cached = tokens.get(videoId);
   if (cached && cached.expiresAt > now) return cached.token;
 

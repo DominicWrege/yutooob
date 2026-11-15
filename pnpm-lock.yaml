@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  googlevideo@5.0.1: 59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832
+  googlevideo@5.0.1: ba1d767d6ee96887f1560f977b1c661c750e05c71090f7468f536925cf1c7f7f
 
 importers:
 
@@ -16,7 +16,7 @@ importers:
         version: 1.61.1
       googlevideo:
         specifier: 5.0.1
-        version: 5.0.1(patch_hash=59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832)
+        version: 5.0.1(patch_hash=ba1d767d6ee96887f1560f977b1c661c750e05c71090f7468f536925cf1c7f7f)
       playwright:
         specifier: ^1.61.1
         version: 1.61.1
@@ -135,7 +135,7 @@ importers:
         version: 2.1.1
       googlevideo:
         specifier: 5.0.1
-        version: 5.0.1(patch_hash=59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832)
+        version: 5.0.1(patch_hash=ba1d767d6ee96887f1560f977b1c661c750e05c71090f7468f536925cf1c7f7f)
       lucide-vue-next:
         specifier: ^1.0.0
         version: 1.0.0(vue@3.5.40(typescript@6.0.3))
@@ -5615,7 +5615,7 @@ snapshots:
     dependencies:
       minimist: 1.2.8
 
-  googlevideo@5.0.1(patch_hash=59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832):
+  googlevideo@5.0.1(patch_hash=ba1d767d6ee96887f1560f977b1c661c750e05c71090f7468f536925cf1c7f7f):
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 

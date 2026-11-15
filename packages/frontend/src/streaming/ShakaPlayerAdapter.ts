@@ -1,6 +1,7 @@
 import shaka from "shaka-player/dist/shaka-player.compiled";
 
 import {
+  createSegmentCacheKey,
   createSegmentCacheKeyFromMetadata,
   getUniqueFormatId,
   type CacheManager,
@@ -15,10 +16,11 @@ import {
   type ResponseFilter,
   type SabrPlayerAdapter,
   type SabrRequestMetadata,
-  type UmpProcessingResult,
 } from "googlevideo/sabr-streaming-adapter";
 
 import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
+
+import { selectSabrSegment, type SabrSegment } from "./sabrSegments";
 
 import {
   asMap,
@@ -80,6 +82,30 @@ class SabrBackoff extends Error {
   }
 }
 
+/**
+ * The response carried no segment for the request. That is not a transport
+ * failure: it is how the SABR server says "nothing for you right now".
+ */
+class SabrEmptyResponse extends Error {
+  constructor(readonly reason: string) {
+    super(reason);
+  }
+}
+
+/** Counters for the playback report; they explain SABR oddities after the fact. */
+export interface ShakaPlayerAdapterStats {
+  /** Segments answered from the cache instead of the network. */
+  segmentsFromCache: number;
+  /** Extra segments from a multi-segment response, kept for later requests. */
+  segmentsStored: number;
+  /** Responses that carried no segment for the request. */
+  emptyResponses: number;
+  /** Times a server-requested backoff delayed a retry. */
+  backoffRetries: number;
+  /** Bytes currently held in the segment cache. */
+  cacheBytes: number;
+}
+
 interface ShakaResponseArgs {
   uri: string;
   request: shaka.extern.Request;
@@ -93,6 +119,19 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   private requestMetadataManager?: RequestMetadataManager;
   private cacheManager?: CacheManager;
   private abortController?: AbortController;
+
+  /**
+   * Called when the server rejects the playback attestation. The owner renews
+   * the PO token so the next request carries one the server accepts.
+   */
+  public onPoTokenRejected?: () => void;
+
+  private readonly stats = {
+    segmentsFromCache: 0,
+    segmentsStored: 0,
+    emptyResponses: 0,
+    backoffRetries: 0,
+  };
 
   private requestFilter?: (
     type: shaka.net.NetworkingEngine.RequestType,
@@ -210,15 +249,41 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         : this.cacheManager.getSegment(segmentKey)
     )?.buffer as ArrayBuffer;
 
-    if (!arrayBuffer) {
+    if (!arrayBuffer?.byteLength) {
       return null;
     }
 
     if (requestMetadata.isInit) {
+      // The cached entry is the whole stream prefix, which both `init_range`
+      // and `index_range` requests slice. A prefix that does not reach the
+      // requested range cannot answer this request; asking the network beats
+      // handing Shaka a truncated buffer (its MP4 index parser throws 3004).
+      if (
+        !requestMetadata.byteRange ||
+        arrayBuffer.byteLength < requestMetadata.byteRange.end + 1
+      ) {
+        return null;
+      }
       arrayBuffer = arrayBuffer.slice(
         requestMetadata.byteRange.start,
         requestMetadata.byteRange.end + 1,
       );
+    }
+
+    if (!arrayBuffer.byteLength) {
+      return null;
+    }
+
+    // A media entry has to be big enough for the range it is keyed by. A short
+    // entry means the wrong bytes were stored (or the range belongs to another
+    // rendition); asking the network beats appending garbage.
+    if (!requestMetadata.isInit && requestMetadata.byteRange) {
+      const expected = requestMetadata.byteRange.end - requestMetadata.byteRange.start + 1;
+      // Tolerate a little rounding between the segment index and the server's
+      // own byte count, but not a slice of some other segment.
+      if (arrayBuffer.byteLength < expected * 0.9) {
+        return null;
+      }
     }
 
     const headers = {
@@ -230,9 +295,28 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     headersReceived(headers);
     progressUpdated(0, arrayBuffer.byteLength, 0);
 
+    this.stats.segmentsFromCache += 1;
+    playbackDiagnostics.noteSabrStatus("segment-cached", {
+      url: uri,
+      isInit: !!requestMetadata.isInit,
+      bytes: arrayBuffer.byteLength,
+      segment: requestMetadata.byteRange
+        ? { start: requestMetadata.byteRange.start, end: requestMetadata.byteRange.end }
+        : null,
+    });
+
     return makeResponse(headers, arrayBuffer, 200, uri, uri, request, requestType);
   }
 
+  /**
+   * Read a SABR/UMP response and return the segment the player asked for.
+   *
+   * A response can carry several complete segments (the server fills its
+   * readahead budget), and only one of them can be returned to Shaka. The rest
+   * are cached so the following segment requests are answered locally: the
+   * streaming server considers them delivered and would otherwise reply with a
+   * policy-only response that carries no media at all.
+   */
   private async handleUmpResponse(
     response: Response,
     requestMetadata: SabrRequestMetadata,
@@ -243,178 +327,182 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     abortController: AbortController,
     minBytes: number,
   ): Promise<shaka.extern.Response> {
-    let lastTime = Date.now();
-
     const sabrUmpReader = new SabrUmpProcessor(requestMetadata, this.cacheManager);
+    const segments: SabrSegment[] = [];
 
-    const checkResultIntegrity = (result: UmpProcessingResult) => {
-      if (
-        !result.data &&
-        (!!requestMetadata.error ||
-          requestMetadata.streamInfo?.streamProtectionStatus?.status === 3) &&
-        !requestMetadata.streamInfo?.sabrContextUpdate
-      ) {
-        playbackDiagnostics.noteSabrStatus(
-          "server-error",
-          this.describeSabrStatus(uri, requestMetadata),
-        );
-        throw createRecoverableError("Server streaming error", requestMetadata);
+    /** Drain the terminal parts the processor produced for the last chunk. */
+    const collectSegments = () => {
+      for (const terminal of sabrUmpReader.takeResults()) {
+        const { result, mediaHeader } = terminal;
+        if (!result.data?.byteLength || !mediaHeader) continue;
+        segments.push({ data: result.data, mediaHeader });
       }
     };
 
-    const shouldReturnEmptyResponse = () => {
-      return (
-        requestMetadata.isSABR &&
-        (requestMetadata.streamInfo?.redirect || requestMetadata.streamInfo?.sabrContextUpdate)
-      );
+    let loaded = 0;
+    let reportedBytes = 0;
+    let reportedAt = Date.now();
+    const reportProgress = (force: boolean) => {
+      const now = Date.now();
+      const chunkSize = loaded - reportedBytes;
+      if (!force && chunkSize < minBytes && now - reportedAt < 100) return;
+      try {
+        progressUpdated(now - reportedAt, chunkSize, 0);
+      } catch {
+        /* progress reporting is best effort */
+      }
+      reportedBytes = loaded;
+      reportedAt = now;
     };
 
-    // Fetch returning a ReadableStream response body is not currently
-    // supported by all browsers.
-    // Browser compatibility:
-    // https://developer.mozilla.org/en-US/docs/Web/API/Fetch_API
-    // If it is not supported, returning the whole segment when
-    // it's ready (as xhr)
-    if (!response.body) {
-      const arrayBuffer = await response.arrayBuffer();
-      const currentTime = Date.now();
+    try {
+      if (!response.body) {
+        const buffer = new Uint8Array(await response.arrayBuffer());
+        loaded += buffer.byteLength;
+        await sabrUmpReader.processChunk(buffer);
+        collectSegments();
+      } else {
+        const reader = response.body.getReader();
+        while (!abortController.signal.aborted) {
+          let readObj: ReadableStreamReadResult<Uint8Array>;
+          try {
+            readObj = await reader.read();
+          } catch {
+            // Aborting the request while reading surfaces as a read error.
+            break;
+          }
 
-      progressUpdated(currentTime - lastTime, arrayBuffer.byteLength, 0);
+          const { value, done } = readObj;
+          if (done) break;
+          if (!value?.byteLength) continue;
 
-      const result = await sabrUmpReader.processChunk(new Uint8Array(arrayBuffer));
-
-      if (result) {
-        checkResultIntegrity(result);
-        playbackDiagnostics.noteSabrStatus(
-          "segment",
-          this.describeSabrStatus(uri, requestMetadata),
-        );
-        return this.createShakaResponse({
-          uri,
-          request,
-          requestType,
-          response,
-          arrayBuffer: result.data,
-        });
+          loaded += value.byteLength;
+          await sabrUmpReader.processChunk(value);
+          collectSegments();
+          reportProgress(false);
+        }
+        reportProgress(true);
+        try {
+          reader.releaseLock();
+        } catch {
+          /* the stream may already be closed or errored */
+        }
       }
+    } finally {
+      sabrUmpReader.dispose();
+    }
 
-      if (shouldReturnEmptyResponse()) {
-        playbackDiagnostics.noteSabrStatus(
-          "redirect-or-context",
-          this.describeSabrStatus(uri, requestMetadata),
-        );
-        return this.createShakaResponse({
-          uri,
-          request,
-          requestType,
-          response,
-          arrayBuffer: undefined,
-        });
-      }
+    const selection = selectSabrSegment(requestMetadata, segments);
+    for (const extra of selection.extras) {
+      this.cacheSegment(requestMetadata, extra);
+    }
+    // The delivered segment is worth keeping too: an ABR switch or a seek back
+    // can ask for the same range again, and the server will not resend it.
+    if (selection.data && selection.mediaHeader) {
+      this.cacheSegment(requestMetadata, {
+        data: selection.data,
+        mediaHeader: selection.mediaHeader,
+      });
+    }
 
+    if (selection.data?.byteLength) {
+      playbackDiagnostics.noteSabrStatus("segment", {
+        ...this.describeSabrStatus(uri, requestMetadata),
+        bytes: selection.data.byteLength,
+        segment: selection.mediaHeader
+          ? {
+              number: selection.mediaHeader.segmentNum ?? null,
+              start: selection.mediaHeader.segmentByteRangeStart ?? null,
+              length: selection.mediaHeader.segmentLengthBytes ?? null,
+              init: !!selection.mediaHeader.isInitializationSegment,
+            }
+          : null,
+      });
+      return this.createShakaResponse({
+        uri,
+        request,
+        requestType,
+        response,
+        arrayBuffer: selection.data,
+      });
+    }
+
+    // Nothing in the response answers the request. Some of those cases are
+    // protocol bookkeeping the response interceptor has to follow up on.
+    const streamInfo = requestMetadata.streamInfo;
+
+    if (
+      requestMetadata.error ||
+      (streamInfo?.streamProtectionStatus?.status === 3 && !streamInfo?.sabrContextUpdate)
+    ) {
       playbackDiagnostics.noteSabrStatus(
-        "empty-response",
+        "server-error",
         this.describeSabrStatus(uri, requestMetadata),
       );
-      throw this.emptyResponseError(requestMetadata);
-    } else {
-      const reader = response.body.getReader();
-
-      let loaded = 0;
-      let lastLoaded = 0;
-      let contentLength;
-
-      while (!abortController.signal.aborted) {
-        let readObj;
-        try {
-          readObj = await reader.read();
-        } catch {
-          // If we abort the request while reading, we'll get an error here. Just ignore it.
-          break;
-        }
-
-        const { value, done } = readObj;
-
-        if (done) {
-          // If we got here, we read the whole response but there was no segment data; it means we must follow a
-          // redirect, or handle protocol updates.
-          if (shouldReturnEmptyResponse()) {
-            playbackDiagnostics.noteSabrStatus(
-              "redirect-or-context",
-              this.describeSabrStatus(uri, requestMetadata),
-            );
-            return this.createShakaResponse({
-              uri,
-              request,
-              requestType,
-              response,
-              arrayBuffer: undefined,
-            });
-          }
-          playbackDiagnostics.noteSabrStatus(
-            "empty-response",
-            this.describeSabrStatus(uri, requestMetadata),
-          );
-          throw this.emptyResponseError(requestMetadata);
-        }
-
-        const result = await sabrUmpReader.processChunk(value);
-
-        const segmentInfo = sabrUmpReader.getSegmentInfo();
-
-        if (segmentInfo) {
-          if (!contentLength) {
-            contentLength = segmentInfo.mediaHeader.segmentLengthBytes;
-          }
-
-          loaded += segmentInfo.lastChunkSize || 0;
-          segmentInfo.lastChunkSize = 0;
-        }
-
-        const currentTime = Date.now();
-        const chunkSize = loaded - lastLoaded;
-
-        // If the time between last time and this time we got
-        // progress event is long enough, or if a whole segment
-        // is downloaded, call progressUpdated().
-        if ((currentTime - lastTime > 100 && chunkSize >= minBytes) || result) {
-          // If we have a result, check its integrity before attempting anything.
-          if (result) checkResultIntegrity(result);
-          if (contentLength) {
-            const numBytesRemaining = result ? 0 : parseInt(contentLength) - loaded;
-            try {
-              progressUpdated(currentTime - lastTime, chunkSize, numBytesRemaining);
-            } catch {
-              /** no-op */
-            } finally {
-              lastLoaded = loaded;
-              lastTime = currentTime;
-            }
-          }
-        }
-
-        if (result) {
-          abortController.abort();
-          playbackDiagnostics.noteSabrStatus(
-            "segment",
-            this.describeSabrStatus(uri, requestMetadata),
-          );
-          return this.createShakaResponse({
-            uri,
-            request,
-            requestType,
-            response,
-            arrayBuffer: result.data,
-          });
-        }
-      }
-
-      // Unreachable if the loop is aborted correctly.
-      throw createRecoverableError(
-        "UMP stream processing was aborted but did not produce a result.",
-        requestMetadata,
-      );
+      if (streamInfo?.streamProtectionStatus?.status === 3) this.onPoTokenRejected?.();
+      throw createRecoverableError("Server streaming error", requestMetadata);
     }
+
+    if (
+      requestMetadata.isSABR &&
+      (streamInfo?.redirect || streamInfo?.sabrContextUpdate || streamInfo?.reloadPlaybackContext)
+    ) {
+      playbackDiagnostics.noteSabrStatus(
+        "redirect-or-context",
+        this.describeSabrStatus(uri, requestMetadata),
+      );
+      return this.createShakaResponse({
+        uri,
+        request,
+        requestType,
+        response,
+        arrayBuffer: undefined,
+      });
+    }
+
+    this.stats.emptyResponses += 1;
+    playbackDiagnostics.noteSabrStatus(
+      "empty-response",
+      this.describeSabrStatus(uri, requestMetadata),
+    );
+
+    throw this.emptyResponseError(requestMetadata);
+  }
+
+  /**
+   * Keep a segment the player did not ask for. Init segments are stored whole
+   * (later init and index requests slice them); media segments are keyed by
+   * their byte range so the matching request finds them without the network.
+   */
+  private cacheSegment(requestMetadata: SabrRequestMetadata, segment: SabrSegment): void {
+    const { mediaHeader, data } = segment;
+    const format = requestMetadata.format;
+    if (!this.cacheManager || !mediaHeader || !data?.byteLength || !format) return;
+
+    // Never store a partial segment: an init/index request hands back a slice
+    // of the stream prefix, and caching that slice as the whole prefix would
+    // serve truncated bytes to the next request.
+    const declared = Number(mediaHeader.segmentLengthBytes ?? 0);
+    if (Number.isFinite(declared) && declared > 0 && data.byteLength < declared) return;
+
+    if (mediaHeader.isInitializationSegment) {
+      this.cacheManager.setInitSegment(createSegmentCacheKey(mediaHeader, format), data);
+    } else {
+      this.cacheManager.setSegment(createSegmentCacheKey(mediaHeader, format), data);
+    }
+    this.stats.segmentsStored += 1;
+  }
+
+  /** Counters for the playback report. */
+  public getStats(): ShakaPlayerAdapterStats {
+    let cacheBytes = 0;
+    const entries = this.cacheManager?.getCacheEntries();
+    if (entries) {
+      for (const cache of [entries.initSegmentCache, entries.segmentCache]) {
+        for (const entry of cache.values()) cacheBytes += entry.size;
+      }
+    }
+    return { ...this.stats, cacheBytes };
   }
 
   /** Compact SABR/UMP status for the playback report's event ring. */
@@ -425,10 +513,12 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     const streamInfo = requestMetadata.streamInfo;
     return {
       url: uri,
-      streamProtectionStatus: streamInfo?.streamProtectionStatus?.status,
+      isInit: !!requestMetadata.isInit,
+      range: requestMetadata.byteRange ?? null,
+      streamProtectionStatus: streamInfo?.streamProtectionStatus?.status ?? null,
       sabrContextUpdate: !!streamInfo?.sabrContextUpdate,
       redirect: !!streamInfo?.redirect,
-      backoffMs: streamInfo?.nextRequestPolicy?.backoffTimeMs,
+      backoffMs: streamInfo?.nextRequestPolicy?.backoffTimeMs ?? null,
       serverError: !!requestMetadata.error,
     };
   }
@@ -441,7 +531,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   private emptyResponseError(requestMetadata: SabrRequestMetadata): Error {
     const backoffMs = requestMetadata.streamInfo?.nextRequestPolicy?.backoffTimeMs;
     if (backoffMs && backoffMs > 0) return new SabrBackoff(backoffMs);
-    return createRecoverableError("Empty response with no redirect information", requestMetadata);
+
+    const range = requestMetadata.byteRange;
+    const requested = range ? ` for byte range ${range.start}-${range.end}` : "";
+    return new SabrEmptyResponse(`SABR server sent no segment${requested}`);
   }
 
   private async request(
@@ -455,8 +548,9 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     headersReceived: shaka.extern.HeadersReceived,
     minBytes: number,
   ): Promise<shaka.extern.Response> {
+    let requestMetadata: SabrRequestMetadata | undefined;
     try {
-      const requestMetadata = this.requestMetadataManager?.getRequestMetadata(uri);
+      requestMetadata = this.requestMetadataManager?.getRequestMetadata(uri);
 
       // Check the cache first.
       if (requestMetadata) {
@@ -487,20 +581,34 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           playbackDiagnostics.noteSegmentResponse(uri, response.status);
           headersReceived(headersToGenericObject(response.headers));
 
-          if (
-            requestMetadata &&
-            init.method !== "HEAD" &&
-            response.headers.get("content-type") === "application/vnd.yt-ump"
-          ) {
-            return await this.handleUmpResponse(
-              response,
+          if (requestMetadata && init.method !== "HEAD") {
+            if (response.headers.get("content-type") === "application/vnd.yt-ump") {
+              return await this.handleUmpResponse(
+                response,
+                requestMetadata,
+                uri,
+                request,
+                requestType,
+                progressUpdated,
+                abortController,
+                minBytes,
+              );
+            }
+
+            // A segment request answered with anything but UMP carries no
+            // usable media. Handing the bytes to Shaka would surface as a
+            // parser error far away from the cause (an empty index response is
+            // reported as MP4_SIDX_WRONG_BOX_TYPE), so fail this attempt with
+            // the content type in the report and let the request retry.
+            const contentType = response.headers.get("content-type") ?? "none";
+            playbackDiagnostics.noteSabrStatus("unexpected-content-type", {
+              ...this.describeSabrStatus(uri, requestMetadata),
+              contentType,
+              status: response.status,
+            });
+            throw createRecoverableError(
+              `SABR segment answered with ${contentType} instead of UMP`,
               requestMetadata,
-              uri,
-              request,
-              requestType,
-              progressUpdated,
-              abortController,
-              minBytes,
             );
           }
 
@@ -521,6 +629,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           });
         } catch (error) {
           if (error instanceof SabrBackoff && attempt < MAX_BACKOFF_ATTEMPTS - 1) {
+            this.stats.backoffRetries += 1;
             playbackDiagnostics.noteBackoff(error.delayMs, attempt + 1);
             console.log(
               "[ShakaPlayerAdapter] Server asked for a",
@@ -558,6 +667,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           uri,
           requestType,
         );
+      } else if (error instanceof SabrEmptyResponse) {
+        // Keep the reason visible in the playback report: a transport level
+        // "HTTP error" hides that the SABR server simply sent no media.
+        throw createRecoverableError(error.reason, requestMetadata);
       }
       throw new shaka.util.Error(
         shaka.util.Error.Severity.RECOVERABLE,

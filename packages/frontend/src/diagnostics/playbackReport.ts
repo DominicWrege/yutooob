@@ -81,6 +81,16 @@ export interface PlaybackSabrState {
   poToken: "present" | "missing" | "unknown";
   ustreamerConfig: "present" | "missing" | "unknown";
   adapterAttached: boolean;
+  /** Segments answered from the adapter's cache instead of the network. */
+  cachedSegments?: number;
+  /** Extra segments kept from multi-segment responses. */
+  storedSegments?: number;
+  /** Responses that carried no segment for the request. */
+  emptyResponses?: number;
+  /** Times the server asked for a backoff before a retry. */
+  backoffRetries?: number;
+  /** Bytes currently held in the segment cache. */
+  cachedBytes?: number;
 }
 
 export interface PlaybackBackoffState {
@@ -545,6 +555,11 @@ export function formatPlaybackReport(report: PlaybackReport): string {
     `sabr.poToken: ${playback.sabr?.poToken ?? "unknown"}`,
     `sabr.ustreamerConfig: ${playback.sabr?.ustreamerConfig ?? "unknown"}`,
     `sabr.adapterAttached: ${formatBool(playback.sabr?.adapterAttached)}`,
+    `sabr.cachedSegments: ${playback.sabr?.cachedSegments ?? "unknown"}`,
+    `sabr.storedSegments: ${playback.sabr?.storedSegments ?? "unknown"}`,
+    `sabr.emptyResponses: ${playback.sabr?.emptyResponses ?? "unknown"}`,
+    `sabr.backoffRetries: ${playback.sabr?.backoffRetries ?? "unknown"}`,
+    `sabr.cachedBytes: ${playback.sabr?.cachedBytes ?? "unknown"}`,
     `backoff.attempts: ${formatNumber(playback.backoff?.attempts ?? 0)}`,
     `backoff.lastDelayMs: ${formatNumber(playback.backoff?.lastDelayMs)}`,
     `backoff.lastError: ${playback.backoff?.lastError ?? "none"}`,

@@ -928,7 +928,9 @@ paths:
       summary: Mint a PO token for SABR playback
       description: >-
         Mints a proof-of-origin token for one video. Protected videos stream
-        nothing but a policy response without one.
+        nothing but a policy response without one. Tokens are cached per video;
+        `refresh=1` drops the cached token and mints a new one, which the player
+        sends after the streaming server rejects an attestation.
       security: []
       parameters:
         - name: videoId
@@ -936,6 +938,13 @@ paths:
           required: true
           schema:
             type: string
+        - name: refresh
+          in: query
+          required: false
+          description: Bypass the cached token and mint a fresh one.
+          schema:
+            type: string
+            enum: ["1"]
       responses:
         "200":
           description: The token for this video.

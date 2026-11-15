@@ -4,7 +4,7 @@ import { buildSabrFormat } from "googlevideo/utils";
 import { SabrStreamingAdapter } from "googlevideo/sabr-streaming-adapter";
 import { ShakaPlayerAdapter } from "@/streaming/ShakaPlayerAdapter";
 import { getInnertube } from "@/composables/useInnertube";
-import { getContentPoToken } from "@/streaming/poToken";
+import { getContentPoToken, rejectContentPoToken } from "@/streaming/poToken";
 import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
 import type {
   PlaybackBufferedRange,
@@ -12,13 +12,10 @@ import type {
   PlaybackSabrState,
   PlaybackSnapshot,
 } from "@/diagnostics/playbackReport";
-import { checkExtension } from "@/utils/helpers";
+import { proxySegmentUrl } from "@/streaming/proxyUrl";
 import { Constants } from "youtubei.js/web";
 
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "error";
-
-/** Same-origin proxy exposed by the backend; Vite forwards /api in dev. */
-const PROXY_PATH = "/api/proxy";
 
 /** Extract a human-readable message from a Shaka error. */
 function shakaErrorMessage(e: any): string {
@@ -82,10 +79,22 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
 
   /** Everything the report says about the current playback, best effort. */
   function capturePlaybackSnapshot(): PlaybackSnapshot {
+    const adapterStats = playerAdapter?.getStats();
     const snapshot: PlaybackSnapshot = {
       state: state.value,
       videoId: currentVideoId ?? undefined,
-      sabr: { ...sabrSetup },
+      sabr: {
+        ...sabrSetup,
+        ...(adapterStats
+          ? {
+              cachedSegments: adapterStats.segmentsFromCache,
+              storedSegments: adapterStats.segmentsStored,
+              emptyResponses: adapterStats.emptyResponses,
+              backoffRetries: adapterStats.backoffRetries,
+              cachedBytes: adapterStats.cacheBytes,
+            }
+          : {}),
+      },
       backoff: playbackDiagnostics.backoff,
     };
 
@@ -242,11 +251,27 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       if (sabrAdapter) sabrAdapter.dispose();
 
       playerAdapter = new ShakaPlayerAdapter();
+      // A SABR response can carry several segments, so the cache has to hold
+      // more than the default 3 MB; the extras are served to the following
+      // segment requests instead of asking the server for data it considers
+      // already delivered.
       sabrAdapter = new SabrStreamingAdapter({
         playerAdapter: playerAdapter as any,
         clientInfo: clientInfo as any,
         enableCaching: true,
+        maxCacheSizeMB: 128,
+        // Keep entries for the whole session: the SABR server stops resending
+        // segments it already delivered, so an expired entry would turn into a
+        // policy-only answer and a dead player. The size cap does the real
+        // bounding; oldest (already played) segments are evicted first.
+        maxCacheAgeSeconds: 1800,
       } as any);
+
+      // A rejected attestation needs a freshly minted token on the next request.
+      playerAdapter.onPoTokenRejected = () => {
+        rejectContentPoToken(videoId);
+        playbackDiagnostics.pushEvent("po-token", "rejected by server");
+      };
 
       // Every ABR request carries a content-bound token; asking for it each
       // time lets a long playback pick up a renewed one. Without a token,
@@ -296,21 +321,7 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         const netEngine = player.value.getNetworkingEngine();
         if (netEngine) {
           netEngine.registerRequestFilter(async (_type, request) => {
-            let url = new URL(request.uris[0]);
-
-            if (
-              (url.host.endsWith(".googlevideo.com") || url.href.includes("drm")) &&
-              !checkExtension()
-            ) {
-              const newUrl = new URL(url.toString());
-              newUrl.searchParams.set("__host", url.host);
-              newUrl.pathname = `${PROXY_PATH}${url.pathname}`;
-              newUrl.protocol = window.location.protocol;
-              newUrl.host = window.location.host;
-              url = newUrl;
-            }
-
-            request.uris[0] = url.toString();
+            request.uris[0] = proxySegmentUrl(request.uris[0]);
           });
         }
         proxyFilterAdded = true;
@@ -392,6 +403,7 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       },
       context: () => ({ videoId: currentVideoId, hasPlayer: player.value !== null }),
       report: () => playbackDiagnostics.lastReportText,
+      stats: () => playerAdapter?.getStats() ?? null,
     };
     window.__yutooobPlaybackDebug = hook;
     onBeforeUnmount(() => {

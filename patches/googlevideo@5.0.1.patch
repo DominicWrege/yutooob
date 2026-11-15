@@ -1,19 +1,108 @@
+diff --git a/dist/src/core/SabrUmpProcessor.d.ts b/dist/src/core/SabrUmpProcessor.d.ts
+index 165edf28ebcd16c0c6804b4cc8fa36d5261d9bd9..4c9ea8ceeee796bbc128fadee1c9581fff382369 100644
+--- a/dist/src/core/SabrUmpProcessor.d.ts
++++ b/dist/src/core/SabrUmpProcessor.d.ts
+@@ -12,6 +12,10 @@ export interface UmpProcessingResult {
+     data?: Uint8Array;
+     done: boolean;
+ }
++export interface UmpTerminalResult {
++    result: UmpProcessingResult;
++    mediaHeader?: MediaHeader;
++}
+ /**
+  * This class is responsible for reading a UMP stream and populating a metadata object
+  * with the extracted information. It is supposed to be used in conjunction with a
+@@ -30,6 +34,7 @@ export declare class SabrUmpProcessor {
+      */
+     private returnData?;
+     private readonly umpPartHandlers;
++    private results;
+     constructor(requestMetadata: SabrRequestMetadata, cacheManager?: CacheManager | undefined);
+     /**
+      * Processes a chunk of data from a UMP stream and updates the request context.
+@@ -37,6 +42,10 @@ export declare class SabrUmpProcessor {
+      * @param value
+      */
+     processChunk(value: Uint8Array): Promise<UmpProcessingResult | undefined>;
++    /**
++     * Drains the terminal results collected since the last call.
++     */
++    takeResults(): UmpTerminalResult[];
+     getSegmentInfo(): Segment | undefined;
+     private decodePart;
+     private handleFormatInitMetadata;
 diff --git a/dist/src/core/SabrUmpProcessor.js b/dist/src/core/SabrUmpProcessor.js
-index 14ba491376774376543351ad16dd1f6517d8910e..4a6e9f1b5c9db6c0e475763077f57c3336399045 100644
+index 14ba491376774376543351ad16dd1f6517d8910e..704fc1485b324efcfe3e6296db6ab30e17512949 100644
 --- a/dist/src/core/SabrUmpProcessor.js
 +++ b/dist/src/core/SabrUmpProcessor.js
-@@ -38,6 +38,14 @@ export class SabrUmpProcessor {
-         this.cacheManager = cacheManager;
-         this.umpReader = new UmpReader({
-             onPart: (type, data) => {
-+                // Keep the first terminal result within a chunk. A single network
-+                // chunk can carry several complete segments (e.g. an init/index
-+                // segment followed by media); letting a later media segment
-+                // overwrite the result makes an init/index request hand the player
-+                // media bytes, which Shaka rejects with MP4_SIDX_WRONG_BOX_TYPE.
-+                // Upstream fix: LuanRT/googlevideo#69.
-+                if (this.returnData)
-+                    return;
-                 const part = { type, size: data.getLength(), data };
-                 const handler = this.umpPartHandlers.get(part.type);
-                 const result = handler?.(part);
+@@ -19,6 +19,15 @@ export class SabrUmpProcessor {
+      * @TODO: Refactor this
+      */
+     returnData;
++    /**
++     * Every terminal part that produced a result during the current chunk, in
++     * arrival order. A single SABR response routinely carries more than one
++     * segment (the server fills its readahead budget), and the player adapter
++     * has to see all of them: the one it hands to the player plus the ones it
++     * caches for the next segment requests. Only the last one is kept in
++     * `returnData` for API compatibility.
++     */
++    results = [];
+     umpPartHandlers = new Map([
+         [UMPPartId.FORMAT_INITIALIZATION_METADATA, this.handleFormatInitMetadata.bind(this)],
+         [UMPPartId.NEXT_REQUEST_POLICY, this.handleNextRequestPolicy.bind(this)],
+@@ -45,6 +54,13 @@ export class SabrUmpProcessor {
+                     this.desiredHeaderId = undefined;
+                     this.partialSegments.clear();
+                     this.returnData = result;
++                    // The media header describes the segment this result carries:
++                    // players need it to tell an init/index segment from media and
++                    // to compute the cache key of an extra segment.
++                    this.results.push({
++                        result,
++                        mediaHeader: this.requestMetadata.streamInfo?.mediaHeader
++                    });
+                 }
+             }
+         });
+@@ -59,6 +75,18 @@ export class SabrUmpProcessor {
+         await this.umpReader.feed(value);
+         return this.returnData;
+     }
++    /**
++     * Drains the terminal results collected since the last call. Each entry
++     * carries the media header that was current when the result was produced,
++     * which lets the player adapter match a segment against the request and
++     * cache the ones it does not return.
++     */
++    takeResults() {
++        const results = this.results;
++        this.results = [];
++        return results;
++    }
++
+     getSegmentInfo() {
+         return this.partialSegments.get(this.desiredHeaderId || 0);
+     }
+@@ -137,7 +165,11 @@ export class SabrUmpProcessor {
+              * and caching the init segment reduces latency when switching between different quality levels
+              * or initializing new streams.
+              */
+-            if (this.requestMetadata.isInit && this.requestMetadata.byteRange && this.requestMetadata.format) {
++            // The player's init/index byte range only describes the stream prefix.
++            // A response can carry media segments as well (the server fills its
++            // readahead budget); slicing those with the prefix range would corrupt
++            // data that is still useful to whoever asked.
++            if (this.requestMetadata.isInit && this.requestMetadata.byteRange && this.requestMetadata.format && segment.mediaHeader.isInitializationSegment) {
+                 if (this.cacheManager) {
+                     this.cacheManager.setInitSegment(createSegmentCacheKey(segment.mediaHeader, this.requestMetadata.format), segmentData);
+                 }
+@@ -233,6 +265,7 @@ export class SabrUmpProcessor {
+     }
+     dispose() {
+         this.returnData = undefined;
++        this.results = [];
+         this.desiredHeaderId = undefined;
+         this.partialSegments.clear();
+         this.umpReader.dispose();

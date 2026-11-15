@@ -286,9 +286,11 @@ youtube.get(
 // GET /api/youtube/po-token/:videoId
 youtube.get("/po-token/:videoId", zValidator("param", z.object({ videoId })), async (c) => {
   const videoIdParam = c.req.valid("param").videoId;
+  // `refresh=1` is sent when the streaming server rejected the cached token.
+  const refresh = c.req.query("refresh") === "1";
 
   try {
-    const token = await getPoToken(videoIdParam);
+    const token = await getPoToken(videoIdParam, { refresh });
     if (!token) {
       return c.json({ error: "Could not mint a PO token" }, 502);
     }
