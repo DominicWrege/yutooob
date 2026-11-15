@@ -6,6 +6,9 @@
   pnpmConfigHook,
   pnpmDeps,
   makeWrapper,
+  # Short git SHA of the source this package is built from; embedded in the
+  # SPA's playback error reports. See appCommit in flake.nix.
+  commit ? "unknown",
 }:
 
 let
@@ -36,6 +39,9 @@ stdenvNoCC.mkDerivation {
   # Read by the install hook: Playwright's postinstall would download browsers,
   # which a build does not need and cannot do without the network anyway.
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+
+  # `vite.config.ts` embeds this in the bundle for playback error reports.
+  YUTOOOB_COMMIT = commit;
 
   buildPhase = ''
     runHook preBuild

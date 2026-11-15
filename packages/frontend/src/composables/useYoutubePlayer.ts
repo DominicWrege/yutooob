@@ -1,10 +1,17 @@
-import { ref, shallowRef, type Ref } from "vue";
+import { onBeforeUnmount, ref, shallowRef, type Ref } from "vue";
 import shaka from "shaka-player/dist/shaka-player.compiled";
 import { buildSabrFormat } from "googlevideo/utils";
 import { SabrStreamingAdapter } from "googlevideo/sabr-streaming-adapter";
 import { ShakaPlayerAdapter } from "@/streaming/ShakaPlayerAdapter";
 import { getInnertube } from "@/composables/useInnertube";
 import { getContentPoToken } from "@/streaming/poToken";
+import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
+import type {
+  PlaybackBufferedRange,
+  PlaybackFormat,
+  PlaybackSabrState,
+  PlaybackSnapshot,
+} from "@/diagnostics/playbackReport";
 import { checkExtension } from "@/utils/helpers";
 import { Constants } from "youtubei.js/web";
 
@@ -16,15 +23,48 @@ const PROXY_PATH = "/api/proxy";
 /** Extract a human-readable message from a Shaka error. */
 function shakaErrorMessage(e: any): string {
   if (e instanceof (shaka as any).util.Error) {
-    return `Shaka Error ${e.code} (${e.severity === 2 ? "CRITICAL" : "RECOVERABLE"}): ${e.message}`;
+    const severity = e.severity === 2 ? "CRITICAL" : "RECOVERABLE";
+    const message = typeof e.message === "string" ? e.message : "";
+    // Shaka's own message already names the code ("Shaka Error 3004"); do not
+    // repeat it, which read as "Shaka Error 3004 (CRITICAL): Shaka Error 3004".
+    return message.toLowerCase().startsWith("shaka error")
+      ? `${message} (${severity})`
+      : `Shaka Error ${e.code} (${severity}): ${message}`;
   }
   return e?.message || String(e);
+}
+
+function summarizeVideoTrack(track: shaka.extern.Track): PlaybackFormat {
+  return {
+    itag: track.originalVideoId ?? track.videoId ?? undefined,
+    codec: track.videoCodec ?? track.codecs ?? undefined,
+    mimeType: track.videoMimeType ?? undefined,
+    width: track.width ?? undefined,
+    height: track.height ?? undefined,
+    frameRate: track.frameRate ?? undefined,
+    bandwidth: track.videoBandwidth ?? track.bandwidth,
+  };
+}
+
+function summarizeAudioTrack(track: shaka.extern.Track): PlaybackFormat {
+  return {
+    itag: track.originalAudioId ?? track.audioId ?? undefined,
+    codec: track.audioCodec ?? undefined,
+    mimeType: track.audioMimeType ?? undefined,
+    channels: track.channelsCount ?? undefined,
+    bandwidth: track.audioBandwidth ?? track.bandwidth,
+  };
 }
 
 export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
   const player = shallowRef<shaka.Player | null>(null);
   const error = ref<string | null>(null);
   const state = ref<PlayerState>("idle");
+  /**
+   * The copy-pasteable playback report for the current error. Set on every error
+   * the player reports; shown by the watch page's overlay.
+   */
+  const errorReport = ref<string | null>(null);
 
   let sabrAdapter: SabrStreamingAdapter | null = null;
   let playerAdapter: ShakaPlayerAdapter | null = null;
@@ -32,9 +72,89 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
   let proxyFilterAdded = false;
   let manifestUrl: string | null = null;
 
+  let currentVideoId: string | null = null;
+  let sabrSetup: PlaybackSabrState = {
+    streamingUrl: "unknown",
+    poToken: "unknown",
+    ustreamerConfig: "unknown",
+    adapterAttached: false,
+  };
+
+  /** Everything the report says about the current playback, best effort. */
+  function capturePlaybackSnapshot(): PlaybackSnapshot {
+    const snapshot: PlaybackSnapshot = {
+      state: state.value,
+      videoId: currentVideoId ?? undefined,
+      sabr: { ...sabrSetup },
+      backoff: playbackDiagnostics.backoff,
+    };
+
+    try {
+      const mediaElement = player.value?.getMediaElement() as HTMLVideoElement | null | undefined;
+      if (mediaElement) {
+        snapshot.duration = mediaElement.duration;
+        snapshot.currentTime = mediaElement.currentTime;
+        snapshot.paused = mediaElement.paused;
+        snapshot.readyState = mediaElement.readyState;
+        snapshot.networkState = mediaElement.networkState;
+        const ranges: PlaybackBufferedRange[] = [];
+        for (let index = 0; index < mediaElement.buffered.length && index < 6; index += 1) {
+          ranges.push({
+            start: mediaElement.buffered.start(index),
+            end: mediaElement.buffered.end(index),
+          });
+        }
+        snapshot.buffered = ranges;
+      }
+    } catch {
+      // The media element or its buffered ranges may be unavailable mid-teardown.
+    }
+
+    try {
+      const shakaPlayer = player.value;
+      if (shakaPlayer) {
+        const tracks = shakaPlayer.getVariantTracks();
+        snapshot.variantCount = tracks.length;
+        const active = tracks.find((track) => track.active) ?? tracks[0];
+        if (active) {
+          snapshot.video = summarizeVideoTrack(active);
+          snapshot.audio = summarizeAudioTrack(active);
+        }
+        snapshot.bandwidthEstimate = shakaPlayer.getStats().estimatedBandwidth;
+      }
+    } catch {
+      // No manifest loaded yet: the report simply has no track information.
+    }
+
+    return snapshot;
+  }
+
+  /**
+   * Single error path: log the report, expose it on the window and show the
+   * overlay. Both Shaka surfaces and the load promise funnel through here.
+   */
+  function handlePlaybackError(thrown: unknown, source: string): void {
+    // Set the error state first so the report's snapshot describes the state
+    // the user saw (state: error), not the one before the failure.
+    error.value = shakaErrorMessage(thrown);
+    state.value = "error";
+    playbackDiagnostics.pushEvent("error", source);
+    const capture = playbackDiagnostics.capture(thrown, capturePlaybackSnapshot(), source);
+    errorReport.value = capture.text;
+  }
+
   async function loadVideo(videoId: string) {
     state.value = "loading";
     error.value = null;
+    errorReport.value = null;
+    currentVideoId = videoId;
+    sabrSetup = {
+      streamingUrl: "unknown",
+      poToken: "unknown",
+      ustreamerConfig: "unknown",
+      adapterAttached: false,
+    };
+    playbackDiagnostics.startVideo(videoId);
 
     try {
       shaka.polyfill.installAll();
@@ -47,10 +167,15 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       // be present on the player request too: that is what marks the resulting
       // stream as attested, not just the ABR body.
       console.log("[Player] Fetching PO token for", videoId);
-      const poToken = await getContentPoToken(videoId).catch((error) => {
-        console.warn("[Player] PO token unavailable:", error);
+      const poToken = await getContentPoToken(videoId).catch((tokenError) => {
+        console.warn("[Player] PO token unavailable:", tokenError);
+        playbackDiagnostics.pushEvent("po-token", "unavailable", {
+          error: tokenError?.message,
+        });
         return null;
       });
+      sabrSetup.poToken = poToken ? "present" : "missing";
+      playbackDiagnostics.pushEvent("po-token", poToken ? "acquired" : "missing");
 
       console.log("[Player] Innertube ready, fetching video info for", videoId);
       const info = await innertube.getInfo(videoId, poToken ? { po_token: poToken } : undefined);
@@ -59,6 +184,10 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         !!info.streaming_data?.server_abr_streaming_url,
       );
       const sd = info.streaming_data;
+      playbackDiagnostics.pushEvent("info", "video info fetched", {
+        hasSabrStreamingUrl: !!sd?.server_abr_streaming_url,
+        formats: sd?.adaptive_formats?.length ?? 0,
+      });
 
       if (!sd?.server_abr_streaming_url) {
         throw new Error("No SABR streaming data available for this video");
@@ -89,9 +218,7 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
             rebufferingGoal: 15,
             bufferBehind: 30,
             failureCallback: (err: any) => {
-              console.error("[Player] streaming failureCallback:", err?.stack || err);
-              error.value = shakaErrorMessage(err);
-              state.value = "error";
+              handlePlaybackError(err, "streaming.failureCallback");
             },
           },
         });
@@ -138,19 +265,31 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       const streamingUrl =
         typeof playerClient?.decipher === "function" ? await playerClient.decipher(rawUrl) : rawUrl;
       sabrAdapter.setStreamingURL(streamingUrl);
+      sabrSetup.streamingUrl = "set";
+      playbackDiagnostics.pushEvent("sabr", "streaming URL set");
 
       // 6. Ustreamer config (needed for SABR request building)
       const ustreamerConfig =
         info.player_config?.media_common_config?.media_ustreamer_request_config
           ?.video_playback_ustreamer_config;
       if (ustreamerConfig) sabrAdapter.setUstreamerConfig(ustreamerConfig);
+      sabrSetup.ustreamerConfig = ustreamerConfig ? "present" : "missing";
+      playbackDiagnostics.pushEvent(
+        "sabr",
+        ustreamerConfig ? "ustreamer config set" : "ustreamer config missing",
+      );
 
       // 7. Convert adaptive formats to SabrFormat[]
       const formats = sd.adaptive_formats.map((f) => buildSabrFormat(f as any));
       sabrAdapter.setServerAbrFormats(formats as any);
+      playbackDiagnostics.pushEvent("sabr", "server ABR formats configured", {
+        formats: formats.length,
+      });
 
       // 8. Attach SABR adapter to Shaka (registers interceptors)
       await sabrAdapter.attach(player.value);
+      sabrSetup.adapterAttached = true;
+      playbackDiagnostics.pushEvent("sabr", "adapter attached");
 
       // Route googlevideo.com segment requests through the same-origin proxy.
       if (!proxyFilterAdded) {
@@ -189,37 +328,33 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       if (manifestUrl) URL.revokeObjectURL(manifestUrl);
       manifestUrl = URL.createObjectURL(new Blob([dash], { type: "application/dash+xml" }));
 
-      // Listen for Shaka errors that don't reject the load() promise
+      // Listen for Shaka errors that don't reject the load() promise, and keep a
+      // compact record of format switches for the report.
       if (!errorListenerAdded) {
         player.value.addEventListener("error", (event: any) => {
           const detail = event?.detail;
-          if (detail) {
-            console.error("[Player] Shaka error event:", detail);
-            error.value = shakaErrorMessage(detail);
-            state.value = "error";
-          }
+          if (detail) handlePlaybackError(detail, "player.error");
+        });
+        player.value.addEventListener("adaptation", () => {
+          const snapshot = capturePlaybackSnapshot();
+          playbackDiagnostics.noteAdaptation({
+            video: snapshot.video ?? null,
+            audio: snapshot.audio ?? null,
+            bandwidthEstimate: snapshot.bandwidthEstimate ?? null,
+          });
         });
         errorListenerAdded = true;
       }
 
       console.log("[Player] Loading DASH manifest...");
+      playbackDiagnostics.pushEvent("manifest", "loading DASH manifest");
       await player.value.load(manifestUrl);
       console.log("[Player] Manifest loaded, playback started");
 
       state.value = "playing";
+      playbackDiagnostics.pushEvent("state", "playing");
     } catch (e: any) {
-      console.error(
-        "[Player] loadVideo threw:",
-        "code=",
-        e?.code,
-        "category=",
-        e?.category,
-        "data=",
-        JSON.stringify(e?.data),
-        e?.stack || e,
-      );
-      error.value = shakaErrorMessage(e);
-      state.value = "error";
+      handlePlaybackError(e, "loadVideo");
     }
   }
 
@@ -240,5 +375,29 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
     if (el) el.volume = vol;
   }
 
-  return { player, error, state, loadVideo, play, pause, seek, setVolume };
+  // Test hook: lets the Playwright suite force a fatal error deterministically
+  // instead of depending on YouTube flakiness. Development builds only.
+  if (import.meta.env.DEV) {
+    const hook: YutooobPlaybackDebugHook = {
+      fail: () => {
+        const synthetic = new shaka.util.Error(
+          shaka.util.Error.Severity.CRITICAL,
+          shaka.util.Error.Category.MEDIA,
+          shaka.util.Error.Code.MP4_SIDX_WRONG_BOX_TYPE,
+          "synthetic playback failure from the debug hook",
+          "https://rr1---sn-debug.googlevideo.com/videoplayback?expire=1&sig=SECRET_SIGNATURE&n=SECRET_N",
+          { synthetic: true },
+        );
+        handlePlaybackError(synthetic, "debug-hook");
+      },
+      context: () => ({ videoId: currentVideoId, hasPlayer: player.value !== null }),
+      report: () => playbackDiagnostics.lastReportText,
+    };
+    window.__yutooobPlaybackDebug = hook;
+    onBeforeUnmount(() => {
+      if (window.__yutooobPlaybackDebug === hook) delete window.__yutooobPlaybackDebug;
+    });
+  }
+
+  return { player, error, errorReport, state, loadVideo, play, pause, seek, setVolume };
 }

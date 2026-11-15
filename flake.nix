@@ -15,6 +15,20 @@
 
       version = "0.1.0";
 
+      # Commit embedded in the SPA's playback error reports. The flake source is
+      # a git-filtered copy without `.git`, so a build cannot run `git rev-parse`;
+      # take the revision from the flake itself. `dirtyShortRev` already carries
+      # the `-dirty` marker, so a report never claims an unmodified commit the
+      # build did not come from. Outside a git checkout both are absent and the
+      # SPA reports "unknown" rather than failing the build.
+      appCommit =
+        if self ? dirtyShortRev then
+          self.dirtyShortRev
+        else if self ? shortRev then
+          self.shortRev
+        else
+          "unknown";
+
       # The single hash this flake maintains. It covers pnpm-lock.yaml and every
       # package.json. Regenerate after changing any of them:
       #
@@ -43,7 +57,10 @@
         let
           pnpmDeps = mkPnpmDeps pkgs;
 
-          yutooob = pkgs.callPackage ./nix/package.nix { inherit pnpmDeps; };
+          yutooob = pkgs.callPackage ./nix/package.nix {
+            inherit pnpmDeps;
+            commit = appCommit;
+          };
 
           # The working tree with node_modules installed, for the browser suite.
           #
@@ -99,6 +116,7 @@
           common = {
             inherit version pnpmDeps;
             src = self;
+            YUTOOOB_COMMIT = appCommit;
             nativeBuildInputs = [
               pkgs.nodejs_24
               pkgs.pnpm

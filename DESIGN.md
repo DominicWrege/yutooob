@@ -830,6 +830,29 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
 
 **Manifest strategy:** Shaka Player needs a manifest to initialise its streaming engine. For SABR, we generate a minimal in-memory DASH manifest from the available formats (just enough for Shaka to create its Stream object and start requesting segments). The actual segment data comes from the SABR interceptors, which bypass Shaka's normal HTTP fetching. The manifest only needs to list the available tracks with correct MIME types, codecs, and bandwidths — segment URLs can be placeholder values since they'll be intercepted.
 
+#### Playback error reporting
+
+A fatal playback error produces one canonical, versioned text block
+(`src/diagnostics/playbackReport.ts`) rather than a bare message. The watch
+page's overlay shows it behind **Copy error details**, logs it once with
+`console.error`, and leaves it on `window.__yutooobPlaybackError` (text) and
+`window.__yutooobPlaybackReport` (object) for `copy(window.__yutooobPlaybackError)`.
+
+The report has four sections: **build** (commit, `-dirty` marker, version,
+mode), **error** (Shaka severity/category/code with enum names, message, `data`
+and stack), **playback** (tracks, timing, buffered ranges, SABR/PO-token setup,
+backoff attempts) and **recent events** (a 40-entry ring in
+`src/diagnostics/playbackDiagnostics.ts`, rendered as the last 20; the SABR
+adapter records segment requests, UMP/stream-protection status and backoff
+retries). URLs lose their query, token-ish keys are redacted and arrays/stacks
+are truncated, so the block stays a few KB and safe to share.
+
+The commit is a compile-time constant: `vite.config.ts` defines
+`__APP_COMMIT__` from `YUTOOOB_COMMIT` (set by the flake's `shortRev` /
+`dirtyShortRev`, and by Docker's build arg) or `git rev-parse` in a normal
+checkout, degrading to `"unknown"`. The flake source is a git-filtered copy, so
+the env var is the only way a Nix build can know its revision.
+
 ### 5.6 Key shadcn-vue Components Used
 
 | Component | Where | Purpose |

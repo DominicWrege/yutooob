@@ -122,6 +122,47 @@ All commands run from the repo root.
 | End-to-end tests (Playwright) | `pnpm test` |
 | DB migration | `pnpm db:push` |
 
+## Playback error reports
+
+When playback dies with a fatal Shaka error (`Shaka Error 3004`, `1002`, a
+failed segment, …) the watch page shows an overlay with a **Copy error details**
+button. The copied block is one self-contained report that can go straight into
+a bug report or an AI coding agent:
+
+```
+# yutooob playback report v1
+## build
+commit: fcb6ebd
+version: 0.0.0
+mode: development
+## error
+severity: 2 (CRITICAL)
+category: 3 (MEDIA)
+code: 3004 (MP4_SIDX_WRONG_BOX_TYPE)
+…
+```
+
+It includes the build commit (plus `-dirty` when built from a modified tree),
+mode and version; the Shaka error severity/category/code/message/`data`/stack;
+the selected video and audio tracks; duration, current time, readyState,
+buffered ranges and player state; SABR and PO-token setup; backoff attempts and
+the last backoff error; and the last 20 player/streaming events (segment
+requests, SABR status codes, format switches). Cookies, PO-token values and
+signed googlevideo URL queries are redacted. The same block is logged once with
+`console.error` and left on the window:
+
+```js
+copy(window.__yutooobPlaybackError); // the copy-pasteable text
+window.__yutooobPlaybackReport; // the same content as structured data
+```
+
+The commit comes from `__APP_COMMIT__`, injected by
+`packages/frontend/vite.config.ts`. It prefers `YUTOOOB_COMMIT` from the build
+system — `nix build` passes the flake's `shortRev`/`dirtyShortRev`, and Docker
+takes `--build-arg YUTOOOB_COMMIT=$(git rev-parse --short HEAD)` — then falls
+back to `git rev-parse` in the checkout (`pnpm dev` / `pnpm build`), then to
+`"unknown"`. It never fails the build.
+
 ## Architecture
 
 ```

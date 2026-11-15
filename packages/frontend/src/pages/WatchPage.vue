@@ -12,6 +12,7 @@ import SubscribeButton from "@/components/channel/SubscribeButton.vue";
 import VideoDescription from "@/components/video/VideoDescription.vue";
 import RelatedVideos from "@/components/video/RelatedVideos.vue";
 import CommentSection from "@/components/video/CommentSection.vue";
+import PlaybackErrorOverlay from "@/components/video/PlaybackErrorOverlay.vue";
 
 const route = useRoute();
 const { getVideo } = useYouTube();
@@ -25,6 +26,7 @@ useDocumentTitle(() => video.value?.title);
 const playerContainer = useTemplateRef<HTMLElement>("playerContainer");
 const {
   error: playerError,
+  errorReport: playerErrorReport,
   state: playerState,
   loadVideo: loadPlayer,
 } = useYoutubePlayer(playerContainer);
@@ -70,12 +72,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
       >
         <div class="animate-spin w-8 h-8 border-2 border-white border-t-transparent rounded-full" />
       </div>
-      <div
-        v-if="playerError"
-        class="absolute inset-0 flex items-center justify-center bg-black/80 text-destructive text-sm p-4 text-center"
-      >
-        {{ playerError }}
-      </div>
+      <PlaybackErrorOverlay v-if="playerError" :message="playerError" :report="playerErrorReport" />
     </div>
 
     <!-- Metadata -->

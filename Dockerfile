@@ -21,6 +21,13 @@ RUN pnpm install --frozen-lockfile
 # ── Build ───────────────────────────────────────────────────────────────
 FROM deps AS build
 COPY . .
+
+# Commit id embedded in the SPA's playback error report. Pass it when building:
+#   docker build --build-arg YUTOOOB_COMMIT=$(git rev-parse --short HEAD) ...
+# Without it the report says "unknown"; the build never fails for this.
+ARG YUTOOOB_COMMIT=unknown
+ENV YUTOOOB_COMMIT=$YUTOOOB_COMMIT
+
 RUN pnpm --filter @yutooob/backend build \
   && pnpm --filter @yutooob/frontend build
 

@@ -18,6 +18,8 @@ import {
   type UmpProcessingResult,
 } from "googlevideo/sabr-streaming-adapter";
 
+import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
+
 import {
   asMap,
   checkExtension,
@@ -54,6 +56,14 @@ function isGoogleVideoURL(url: string): boolean {
   }
 
   return false;
+}
+
+/** Human-readable name for a Shaka request type, for the playback report. */
+function requestTypeName(requestType: shaka.net.NetworkingEngine.RequestType): string {
+  for (const [name, value] of Object.entries(shaka.net.NetworkingEngine.RequestType)) {
+    if (value === requestType) return name.toLowerCase();
+  }
+  return String(requestType);
 }
 
 /**
@@ -244,6 +254,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           requestMetadata.streamInfo?.streamProtectionStatus?.status === 3) &&
         !requestMetadata.streamInfo?.sabrContextUpdate
       ) {
+        playbackDiagnostics.noteSabrStatus(
+          "server-error",
+          this.describeSabrStatus(uri, requestMetadata),
+        );
         throw createRecoverableError("Server streaming error", requestMetadata);
       }
     };
@@ -271,6 +285,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 
       if (result) {
         checkResultIntegrity(result);
+        playbackDiagnostics.noteSabrStatus(
+          "segment",
+          this.describeSabrStatus(uri, requestMetadata),
+        );
         return this.createShakaResponse({
           uri,
           request,
@@ -281,6 +299,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       }
 
       if (shouldReturnEmptyResponse()) {
+        playbackDiagnostics.noteSabrStatus(
+          "redirect-or-context",
+          this.describeSabrStatus(uri, requestMetadata),
+        );
         return this.createShakaResponse({
           uri,
           request,
@@ -290,6 +312,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         });
       }
 
+      playbackDiagnostics.noteSabrStatus(
+        "empty-response",
+        this.describeSabrStatus(uri, requestMetadata),
+      );
       throw this.emptyResponseError(requestMetadata);
     } else {
       const reader = response.body.getReader();
@@ -313,6 +339,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           // If we got here, we read the whole response but there was no segment data; it means we must follow a
           // redirect, or handle protocol updates.
           if (shouldReturnEmptyResponse()) {
+            playbackDiagnostics.noteSabrStatus(
+              "redirect-or-context",
+              this.describeSabrStatus(uri, requestMetadata),
+            );
             return this.createShakaResponse({
               uri,
               request,
@@ -321,6 +351,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
               arrayBuffer: undefined,
             });
           }
+          playbackDiagnostics.noteSabrStatus(
+            "empty-response",
+            this.describeSabrStatus(uri, requestMetadata),
+          );
           throw this.emptyResponseError(requestMetadata);
         }
 
@@ -361,6 +395,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 
         if (result) {
           abortController.abort();
+          playbackDiagnostics.noteSabrStatus(
+            "segment",
+            this.describeSabrStatus(uri, requestMetadata),
+          );
           return this.createShakaResponse({
             uri,
             request,
@@ -377,6 +415,22 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         requestMetadata,
       );
     }
+  }
+
+  /** Compact SABR/UMP status for the playback report's event ring. */
+  private describeSabrStatus(
+    uri: string,
+    requestMetadata: SabrRequestMetadata,
+  ): Record<string, unknown> {
+    const streamInfo = requestMetadata.streamInfo;
+    return {
+      url: uri,
+      streamProtectionStatus: streamInfo?.streamProtectionStatus?.status,
+      sabrContextUpdate: !!streamInfo?.sabrContextUpdate,
+      redirect: !!streamInfo?.redirect,
+      backoffMs: streamInfo?.nextRequestPolicy?.backoffTimeMs,
+      serverError: !!requestMetadata.error,
+    };
   }
 
   /**
@@ -428,7 +482,9 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       // instead of failing the segment.
       for (let attempt = 0; ; attempt += 1) {
         try {
+          playbackDiagnostics.noteSegmentRequest(uri, requestTypeName(requestType), attempt);
           const response = await fetchFn(uri, init);
+          playbackDiagnostics.noteSegmentResponse(uri, response.status);
           headersReceived(headersToGenericObject(response.headers));
 
           if (
@@ -465,6 +521,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           });
         } catch (error) {
           if (error instanceof SabrBackoff && attempt < MAX_BACKOFF_ATTEMPTS - 1) {
+            playbackDiagnostics.noteBackoff(error.delayMs, attempt + 1);
             console.log(
               "[ShakaPlayerAdapter] Server asked for a",
               error.delayMs,
@@ -474,10 +531,17 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
             await new Promise((resolve) => setTimeout(resolve, error.delayMs));
             continue;
           }
+          if (error instanceof SabrBackoff) {
+            playbackDiagnostics.noteBackoffFailure(
+              `SABR server asked for a ${error.delayMs}ms backoff after ${MAX_BACKOFF_ATTEMPTS} attempts`,
+              MAX_BACKOFF_ATTEMPTS,
+            );
+          }
           throw error;
         }
       }
     } catch (error) {
+      playbackDiagnostics.noteRecoverable(error);
       if (abortStatus.canceled) {
         throw new shaka.util.Error(
           shaka.util.Error.Severity.RECOVERABLE,
