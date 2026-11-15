@@ -202,8 +202,10 @@ Authelia client.
 ### NixOS
 
 The flake exposes `packages.default` — the backend plus the built SPA — and
-`nixosModules.default`, which runs the backend as a hardened systemd service and
-can front it with nginx:
+`nixosModules.default`, which runs the backend as a hardened systemd service.
+The module does not pick a front for you: `web.enable` is **off** by default, so
+the usual case — Caddy, Traefik or another reverse proxy already on the host —
+needs no nginx.
 
 ```nix
 {
@@ -214,29 +216,84 @@ can front it with nginx:
     enable = true;
     publicUrl = "https://yutooob.example.com";
 
+    # The only front is a reverse proxy on this host: keep the backend on
+    # loopback, and believe the X-Forwarded-For it sets so rate limits see real
+    # clients instead of one global bucket.
+    bindAddress = "127.0.0.1";
+    trustProxy = true;
+
     oidc = {
       issuer = "https://auth.example.com";
       clientSecretFile = config.age.secrets.yutooob-oidc.path;
     };
     session.secretFile = config.age.secrets.yutooob-session.path;
-
-    web = {
-      hostName = "yutooob.example.com";
-      enableACME = true;
-      forceSSL = true;
-      openFirewall = true;
-    };
   };
 }
 ```
 
 Secrets are handed to the service as systemd credentials, so the `yutooob` user
-never needs to read the files they are declared from. The SQLite database lives
-in `/var/lib/yutooob`, and migrations run on every start (they are idempotent).
+never needs to read the files they are declared from. Both must be **absolute**
+paths — a relative one would be copied into the world-readable Nix store, so
+secret-manager paths are the intended use. `dataDir` defaults to
+`/var/lib/yutooob` but accepts any absolute path: under `/var/lib` systemd manages
+it as a state directory, elsewhere the module creates it with tmpfiles and grants
+the service write access, so the database can live on another pool without a bind
+mount.
 
-With `services.yutooob.web.enable = false` the module only runs the backend:
-point your own web server at `${package}/share/yutooob/web` and proxy `/api` to
-`127.0.0.1:${port}`, and set `openFirewall` if the port is public.
+#### Caddy front
+
+```caddyfile
+yutooob.example.com {
+	encode zstd gzip
+
+	@api path /api/*
+	handle @api {
+		reverse_proxy 127.0.0.1:3001 {
+			# SABR segments stream through /api/proxy. Buffering them, or a
+			# short transport timeout, stalls playback mid-segment in a way that
+			# looks like a frontend bug.
+			flush_interval -1
+			transport http {
+				read_timeout 300s
+				write_timeout 300s
+			}
+		}
+	}
+
+	handle {
+		root * ${config.services.yutooob.package}/share/yutooob/web
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		try_files {path} /index.html
+		file_server
+	}
+}
+```
+
+Those `/api` settings are the Caddy spelling of the nginx vhost the module writes
+(`proxy_buffering off` and 300 s read/write): without them a video plays for a few
+seconds and then hangs.
+
+#### nginx front
+
+Setting `web.enable = true` writes an nginx vhost instead — SPA from
+`share/yutooob/web`, `/assets` cached immutably, `/api` unbuffered. It listens on
+loopback by default, so exposing it is explicit; `bindAddress` then follows
+`web.enable` and also defaults to loopback:
+
+```nix
+services.yutooob = {
+  # …the settings above, minus bindAddress/trustProxy
+  web = {
+    enable = true;
+    hostName = "yutooob.example.com";
+    listenAddress = "0.0.0.0";
+    enableACME = true;
+    forceSSL = true;
+    openFirewall = true;
+  };
+};
+```
 
 A development shell with Node 24, pnpm and Chromium:
 

@@ -1001,12 +1001,18 @@ builds `packages.e2e-tree` (the checkout with node_modules installed offline) an
 runs `pnpm test` from a dev shell, so dependencies and Chromium still come from
 the store rather than from `pnpm install` on an alpine runner.
 
-`nixosModules.default` runs the backend as a `yutooob` system user with
-`StateDirectory = yutooob`, applies migrations on start, and reads the OIDC
-client secret and session secret through systemd `LoadCredential`, so the
-service user never needs read access to those files. When `web.enable` is on it
-also writes an nginx virtual host: the SPA from `share/yutooob/web`, `/assets`
-cached immutably and `/api` proxied to the backend with buffering off.
+`nixosModules.default` runs the backend as a `yutooob` system user, applies
+migrations on start, and reads the OIDC client secret and session secret through
+systemd `LoadCredential`, so the service user never needs read access to those
+files. The data directory is a systemd state directory under `/var/lib`, or an
+arbitrary absolute path the unit is given write access to.
+
+The module deliberately fronts nothing by default: `web.enable = false`, with the
+README carrying the Caddy configuration (an alternate front is the common case).
+When it is on, the module writes an nginx virtual host — the SPA from
+`share/yutooob/web`, `/assets` cached immutably, `/api` proxied with buffering off
+— and both `bindAddress` and `trustProxy` follow `web.enable`, so the backend is
+never reachable around the front and the rate limiter sees real clients.
 
 ---
 

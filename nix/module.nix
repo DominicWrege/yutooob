@@ -19,8 +19,21 @@ let
 
   defaultPackage = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
+  isLoopback =
+    addr:
+    builtins.elem addr [
+      "127.0.0.1"
+      "::1"
+      "localhost"
+    ];
+
   redirectUri =
     if cfg.oidc.redirectUri != null then cfg.oidc.redirectUri else "${cfg.publicUrl}/api/auth/callback";
+
+  # /var/lib is where systemd's StateDirectory lives; anywhere else the module
+  # creates the directory itself and grants write access through the unit's
+  # sandbox instead.
+  stateDirManaged = lib.hasPrefix "/var/lib/" cfg.dataDir;
 
   startScript = pkgs.writeShellScript "yutooob-start" ''
     set -eu
@@ -55,15 +68,34 @@ in
     port = mkOption {
       type = types.port;
       default = 3001;
-      description = "Port the backend listens on (loopback only is enough behind nginx).";
+      description = "Port the backend listens on.";
+    };
+
+    bindAddress = mkOption {
+      type = types.str;
+      # The module's own nginx is on this host and proxies to loopback, so
+      # anything wider is exposed around it. Without that front, 0.0.0.0 is the
+      # useful default (a container cannot reach a loopback listener).
+      default = if cfg.web.enable then "127.0.0.1" else "0.0.0.0";
+      defaultText = literalExpression "if config.services.yutooob.web.enable then \"127.0.0.1\" else \"0.0.0.0\"";
+      example = "127.0.0.1";
+      description = ''
+        Address the backend binds to. It defaults to loopback when
+        <literal>web.enable</literal> is on, because the module's nginx only needs
+        loopback. With your own reverse proxy, set <literal>127.0.0.1</literal>
+        yourself — otherwise the port is reachable directly and anything the proxy
+        restricts is not restricted.
+      '';
     };
 
     dataDir = mkOption {
       type = types.str;
       default = "/var/lib/yutooob";
+      example = "/srv/yutooob";
       description = ''
-        Directory holding the SQLite database. It must live under /var/lib so
-        systemd can manage it as a state directory.
+        Absolute directory holding the SQLite database. Under <literal>/var/lib</literal>
+        systemd manages it as a state directory; anywhere else the module creates
+        it and gives the service write access.
       '';
     };
 
@@ -81,10 +113,13 @@ in
       };
 
       clientSecretFile = mkOption {
-        type = types.path;
+        type = types.str;
+        example = "/run/secrets/yutooob-oidc-client";
         description = ''
-          File containing the OIDC client secret. The client must use
-          <literal>client_secret_post</literal> and PKCE.
+          Absolute path to the file containing the OIDC client secret. The client
+          must use <literal>client_secret_post</literal> and PKCE. A relative path
+          would be copied into the world-readable Nix store, so only absolute
+          paths are accepted — secret-manager paths are already absolute.
         '';
       };
 
@@ -103,8 +138,12 @@ in
 
     session = {
       secretFile = mkOption {
-        type = types.path;
-        description = "File containing the session signing secret (32+ random bytes).";
+        type = types.str;
+        example = "/run/secrets/yutooob-session";
+        description = ''
+          Absolute path to the file containing the session signing secret (32+
+          random bytes).
+        '';
       };
 
       ttl = mkOption {
@@ -131,10 +170,26 @@ in
     web = {
       enable = mkOption {
         type = types.bool;
-        default = true;
+        default = false;
         description = ''
           Serve the built SPA and proxy <literal>/api</literal> through nginx.
-          Disable when another web server already fronts the backend.
+          Off by default: many hosts already run Caddy, Traefik or something else
+          as their only reverse proxy, and turning nginx on unasked is a surprise.
+          With this off, point your own web server at
+          <literal>''${package}/share/yutooob/web</literal> — see the README for a
+          Caddy example.
+        '';
+      };
+
+      listenAddress = mkOption {
+        type = types.str;
+        default = "127.0.0.1";
+        example = "0.0.0.0";
+        description = ''
+          Address the nginx virtual host listens on. Loopback keeps the front
+          private, so exposing it is an explicit choice: set
+          <literal>0.0.0.0</literal> for a public vhost, usually together with
+          <literal>openFirewall</literal>.
         '';
       };
 
@@ -165,14 +220,34 @@ in
       openFirewall = mkOption {
         type = types.bool;
         default = false;
-        description = "Open the nginx port in the firewall.";
+        description = ''
+          Open the nginx port in the firewall. Only meaningful once
+          <literal>listenAddress</literal> is not loopback.
+        '';
       };
+    };
+
+    trustProxy = mkOption {
+      type = types.bool;
+      default = cfg.web.enable;
+      defaultText = literalExpression "config.services.yutooob.web.enable";
+      description = ''
+        Trust <literal>X-Forwarded-For</literal>, so per-client rate limits see
+        the real client instead of the proxy. Enable whenever a reverse proxy
+        fronts the backend — including with <literal>web.enable = false</literal>,
+        where that proxy is not the module's nginx. Only enable it when the proxy
+        is the only way in; otherwise a client can spoof the header.
+      '';
     };
 
     openFirewall = mkOption {
       type = types.bool;
       default = false;
-      description = "Open the backend port. Only useful with <literal>web.enable = false</literal>.";
+      description = ''
+        Open the backend port in the firewall. Only useful with
+        <literal>web.enable = false</literal> and a non-loopback
+        <literal>bindAddress</literal>.
+      '';
     };
 
     extraEnvironment = mkOption {
@@ -189,14 +264,33 @@ in
   config = mkIf cfg.enable {
     assertions = [
       {
-        assertion = lib.hasPrefix "/var/lib/" cfg.dataDir;
-        message = "services.yutooob.dataDir must be under /var/lib so systemd can create it as a state directory.";
+        assertion = lib.hasPrefix "/" cfg.dataDir && cfg.dataDir != "/";
+        message = "services.yutooob.dataDir must be an absolute directory path.";
       }
       {
-        assertion = !(cfg.web.enable && cfg.publicUrl == "http://localhost");
-        message = "Set services.yutooob.publicUrl to the origin the browser uses; the OIDC redirect URI derives from it.";
+        assertion = lib.hasPrefix "/" cfg.oidc.clientSecretFile;
+        message = "services.yutooob.oidc.clientSecretFile must be an absolute path (a relative one is copied into the Nix store).";
+      }
+      {
+        assertion = lib.hasPrefix "/" cfg.session.secretFile;
+        message = "services.yutooob.session.secretFile must be an absolute path (a relative one is copied into the Nix store).";
+      }
+      {
+        assertion = cfg.publicUrl != "http://localhost";
+        message = "Set services.yutooob.publicUrl to the origin the browser uses; CORS and the OIDC redirect URI derive from it.";
       }
     ];
+
+    warnings =
+      lib.optionals (cfg.web.enable && !isLoopback cfg.bindAddress) [
+        "services.yutooob.bindAddress is ${cfg.bindAddress} while web.enable is on; the backend is reachable on that address around nginx. Set it to 127.0.0.1."
+      ]
+      ++ lib.optionals (cfg.web.enable && cfg.web.openFirewall && isLoopback cfg.web.listenAddress) [
+        "services.yutooob.web.openFirewall does nothing while web.listenAddress is ${cfg.web.listenAddress}; set it to 0.0.0.0 to expose nginx."
+      ]
+      ++ lib.optionals (cfg.openFirewall && !cfg.web.enable && isLoopback cfg.bindAddress) [
+        "services.yutooob.openFirewall does nothing while bindAddress is ${cfg.bindAddress}."
+      ];
 
     users.groups.yutooob = { };
     users.users.yutooob = {
@@ -215,12 +309,13 @@ in
       environment = {
         NODE_ENV = "production";
         PORT = toString cfg.port;
+        HOST = cfg.bindAddress;
         DATABASE_PATH = "${cfg.dataDir}/yutooob.db";
         # A fresh volume has no tables; migrations are idempotent.
         RUN_MIGRATIONS = "true";
         CORS_ORIGIN = cfg.publicUrl;
-        # nginx forwards X-Forwarded-For, so rate limits see real clients.
-        TRUST_PROXY = lib.boolToString cfg.web.enable;
+        # Rate limits key on the real client only if the proxy is believed.
+        TRUST_PROXY = lib.boolToString cfg.trustProxy;
         OIDC_ISSUER = cfg.oidc.issuer;
         OIDC_CLIENT_ID = cfg.oidc.clientId;
         OIDC_REDIRECT_URI = redirectUri;
@@ -235,8 +330,11 @@ in
         ExecStart = startScript;
         User = "yutooob";
         Group = "yutooob";
-        StateDirectory = baseNameOf cfg.dataDir;
-        StateDirectoryMode = "0750";
+        StateDirectory = lib.mkIf stateDirManaged (baseNameOf cfg.dataDir);
+        StateDirectoryMode = lib.mkIf stateDirManaged "0750";
+        # ProtectSystem = strict makes everything else read-only, so a data
+        # directory outside /var/lib needs to be named here.
+        ReadWritePaths = lib.mkIf (!stateDirManaged) [ cfg.dataDir ];
         Restart = "on-failure";
         RestartSec = 5;
 
@@ -266,6 +364,10 @@ in
       };
     };
 
+    systemd.tmpfiles.rules = lib.optionals (!stateDirManaged) [
+      "d ${cfg.dataDir} 0750 yutooob yutooob -"
+    ];
+
     services.nginx = mkIf cfg.web.enable {
       enable = mkDefault true;
       recommendedProxySettings = mkDefault true;
@@ -273,7 +375,7 @@ in
       virtualHosts.${cfg.web.hostName} = {
         listen = [
           {
-            addr = "0.0.0.0";
+            addr = cfg.web.listenAddress;
             port = cfg.web.port;
           }
         ];
