@@ -2,7 +2,14 @@ import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
 import { Utils } from "youtubei.js";
-import { getChannelFeed, getChannelVideosPage, getInnertube } from "../services/youtube.js";
+import {
+  getChannelFeed,
+  getChannelPlaylistsPage,
+  getChannelShortsPage,
+  getChannelVideosPage,
+  getInnertube,
+  getPlaylistPage,
+} from "../services/youtube.js";
 import { normalizeCommentsPage, normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
 import { continueFeed, saveCursor } from "../services/cursors.js";
@@ -155,6 +162,91 @@ youtube.get(
     } catch (err) {
       logger.error({ err, channelId: channelIdParam }, "channel videos fetch failed");
       return c.json({ error: "Channel not found or unavailable" }, 404);
+    }
+  },
+);
+
+// GET /api/youtube/channel/:id/shorts?continuation=...
+youtube.get(
+  "/channel/:id/shorts",
+  zValidator("param", z.object({ id: channelId })),
+  zValidator("query", z.object({ continuation: z.string().min(1).optional() })),
+  async (c) => {
+    const channelIdParam = c.req.valid("param").id;
+    const { continuation } = c.req.valid("query");
+
+    try {
+      const page = await getChannelShortsPage(channelIdParam, continuation);
+      if (!page) {
+        return c.json({ error: "Channel cursor expired", message: "Reload the channel" }, 410);
+      }
+
+      return c.json({
+        items: page.items,
+        continuation: page.continuation,
+        estimatedResults: null,
+      });
+    } catch (err) {
+      logger.error({ err, channelId: channelIdParam }, "channel shorts fetch failed");
+      return c.json({ error: "Channel not found or unavailable" }, 404);
+    }
+  },
+);
+
+// GET /api/youtube/channel/:id/playlists?continuation=...
+youtube.get(
+  "/channel/:id/playlists",
+  zValidator("param", z.object({ id: channelId })),
+  zValidator("query", z.object({ continuation: z.string().min(1).optional() })),
+  async (c) => {
+    const channelIdParam = c.req.valid("param").id;
+    const { continuation } = c.req.valid("query");
+
+    try {
+      const page = await getChannelPlaylistsPage(channelIdParam, continuation);
+      if (!page) {
+        return c.json({ error: "Channel cursor expired", message: "Reload the channel" }, 410);
+      }
+
+      return c.json({
+        items: page.items,
+        continuation: page.continuation,
+        estimatedResults: null,
+      });
+    } catch (err) {
+      logger.error({ err, channelId: channelIdParam }, "channel playlists fetch failed");
+      return c.json({ error: "Channel not found or unavailable" }, 404);
+    }
+  },
+);
+
+// GET /api/youtube/playlist/:id?continuation=...
+youtube.get(
+  "/playlist/:id",
+  zValidator(
+    "param",
+    z.object({ id: z.string().regex(/^[A-Za-z0-9_-]{10,64}$/, "Invalid playlist id") }),
+  ),
+  zValidator("query", z.object({ continuation: z.string().min(1).optional() })),
+  async (c) => {
+    const playlistIdParam = c.req.valid("param").id;
+    const { continuation } = c.req.valid("query");
+
+    try {
+      const page = await getPlaylistPage(playlistIdParam, continuation);
+      if (!page) {
+        return c.json({ error: "Playlist cursor expired", message: "Reload the playlist" }, 410);
+      }
+
+      return c.json({
+        playlist: page.playlist,
+        items: page.items,
+        continuation: page.continuation,
+        estimatedResults: page.playlist.videoCount,
+      });
+    } catch (err) {
+      logger.error({ err, playlistId: playlistIdParam }, "playlist fetch failed");
+      return c.json({ error: "Playlist not found or unavailable" }, 404);
     }
   },
 );

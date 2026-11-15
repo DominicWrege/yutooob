@@ -190,6 +190,126 @@ test.describe("API endpoints", () => {
     expect(res.status()).toBe(410);
   });
 
+  test("channel shorts return playable entries", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/shorts`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.items.length).toBeGreaterThan(0);
+    const [first] = body.items;
+    expect(first.id).toMatch(/^[\w-]{11}$/);
+    expect(first.title.length).toBeGreaterThan(0);
+    expect(first.thumbnails.length).toBeGreaterThan(0);
+    expect(first.viewCount).toBeGreaterThan(0);
+  });
+
+  test("channel shorts page through a continuation", async ({ request }) => {
+    const first = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/shorts`);
+    const page = await first.json();
+    expect(typeof page.continuation).toBe("string");
+
+    const second = await request.get(
+      `${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/shorts?continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(second.status()).toBe(200);
+    const next = await second.json();
+    expect(next.items.length).toBeGreaterThan(0);
+
+    const seen = new Set(page.items.map((item: any) => item.id));
+    expect(next.items.every((item: any) => !seen.has(item.id))).toBe(true);
+  });
+
+  test("channel shorts reject an unknown cursor", async ({ request }) => {
+    const res = await request.get(
+      `${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/shorts?continuation=nope`,
+    );
+    expect(res.status()).toBe(410);
+  });
+
+  test("channel playlists return cards with counts", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/playlists`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.items.length).toBeGreaterThan(0);
+
+    const [first] = body.items;
+    expect(first.id).toMatch(/^(PL|UU|OL|FL|LL)[\w-]+$/);
+    expect(first.title.length).toBeGreaterThan(0);
+    expect(first.videoCount).toBeGreaterThan(0);
+    expect(first.thumbnails.length).toBeGreaterThan(0);
+    // The page's channel is not in the lockup, so it comes from the browse call.
+    expect(first.channel.id).toBe("UCXuqSBlHAE6Xw-yeJA0Tunw");
+  });
+
+  test("channel playlists page through a continuation", async ({ request }) => {
+    const first = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/playlists`);
+    const page = await first.json();
+    expect(typeof page.continuation).toBe("string");
+
+    const second = await request.get(
+      `${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/playlists?continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(second.status()).toBe(200);
+    const next = await second.json();
+    expect(next.items.length).toBeGreaterThan(0);
+
+    const seen = new Set(page.items.map((item: any) => item.id));
+    expect(next.items.every((item: any) => !seen.has(item.id))).toBe(true);
+    expect(next.items[0].channel.id).toBe("UCXuqSBlHAE6Xw-yeJA0Tunw");
+  });
+
+  test("channel playlists reject an unknown cursor", async ({ request }) => {
+    const res = await request.get(
+      `${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/playlists?continuation=nope`,
+    );
+    expect(res.status()).toBe(410);
+  });
+
+  test("playlist returns its header and videos", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/playlist/PLPXG0FHDlqWU`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.playlist).toHaveProperty("id", "PLPXG0FHDlqWU");
+    expect(body.playlist.title.length).toBeGreaterThan(0);
+    expect(body.playlist.channel.id).toMatch(/^UC[\w-]+$/);
+    expect(body.playlist.videoCount).toBe(body.items.length);
+    expect(body.estimatedResults).toBe(body.playlist.videoCount);
+
+    const [first] = body.items;
+    expect(first.id).toMatch(/^[\w-]{11}$/);
+    expect(first.title.length).toBeGreaterThan(0);
+    expect(first.duration).toBeGreaterThan(0);
+  });
+
+  test("playlist continuation keeps the header", async ({ request }) => {
+    const first = await request.get(`${API_BASE}/youtube/playlist/PL8mG-RkN2uTyhr1Wjms1wAsWs_7yhlKmY`);
+    const page = await first.json();
+    test.skip(typeof page.continuation !== "string", "playlist fits on one page");
+
+    const second = await request.get(
+      `${API_BASE}/youtube/playlist/PL8mG-RkN2uTyhr1Wjms1wAsWs_7yhlKmY?continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(second.status()).toBe(200);
+    const next = await second.json();
+    expect(next.items.length).toBeGreaterThan(0);
+    // Continuation responses have no header of their own; the cursor carries it.
+    expect(next.playlist.id).toBe(page.playlist.id);
+    expect(next.playlist.videoCount).toBe(page.playlist.videoCount);
+    expect(next.estimatedResults).toBe(page.estimatedResults);
+
+    const seen = new Set(page.items.map((item: any) => item.id));
+    expect(next.items.every((item: any) => !seen.has(item.id))).toBe(true);
+  });
+
+  test("playlist rejects a malformed id", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/playlist/short`);
+    expect(res.status()).toBe(400);
+  });
+
+  test("playlist rejects an unknown cursor", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/playlist/PLPXG0FHDlqWU?continuation=nope`);
+    expect(res.status()).toBe(410);
+  });
+
   test("video info returns 404 for invalid id", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/video/zzzzzzzzzzz`);
     expect(res.status()).toBe(404);

@@ -45,6 +45,39 @@ test.describe("Frontend UI", () => {
     await expect.poll(() => cards.count(), { timeout: 45_000 }).toBeGreaterThan(initial);
   });
 
+  test("channel tabs switch to shorts and playlists", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto("/channel/UCXuqSBlHAE6Xw-yeJA0Tunw");
+
+    const shortsTab = page.getByRole("tab", { name: "Shorts" });
+    await expect(shortsTab).toBeVisible({ timeout: 30_000 });
+
+    await shortsTab.click();
+    await expect(shortsTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("a[href^='/watch?v=']").first()).toBeVisible({ timeout: 30_000 });
+
+    const playlistsTab = page.getByRole("tab", { name: "Playlists" });
+    await playlistsTab.click();
+    await expect(playlistsTab).toHaveAttribute("aria-selected", "true");
+    await expect(page.locator("a[href^='/playlist/']").first()).toBeVisible({ timeout: 30_000 });
+  });
+
+  test("playlist page lists its videos", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto("/channel/UCXuqSBlHAE6Xw-yeJA0Tunw");
+    await page.getByRole("tab", { name: "Playlists" }).click();
+
+    const playlistLink = page.locator("a[href^='/playlist/']").first();
+    await expect(playlistLink).toBeVisible({ timeout: 30_000 });
+    await playlistLink.click();
+
+    await expect(page).toHaveURL(/\/playlist\//);
+    await expect(page.locator("h1")).toBeVisible({ timeout: 30_000 });
+    await expect(page.locator("a[href^='/watch?v=']").first()).toBeVisible({ timeout: 30_000 });
+
+    expect((await page.locator("h1").innerText()).length).toBeGreaterThan(0);
+  });
+
   test("watch page loads video metadata", async ({ page }) => {
     await page.goto("/watch?v=dQw4w9WgXcQ");
     await expect(page.locator("#player-container")).toBeVisible({ timeout: 10_000 });

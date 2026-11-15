@@ -59,6 +59,37 @@ export interface NormalizedChannel {
   banner: NormalizedThumbnail[];
   subscriberCount: number | null;
   videoCount: number | null;
+  /** Which tabs the channel actually has, so the SPA can hide empty ones. */
+  hasShorts: boolean;
+  hasPlaylists: boolean;
+}
+
+export interface NormalizedShort {
+  /** The short is a regular video, so this is playable via the watch page. */
+  id: string;
+  title: string;
+  thumbnails: NormalizedThumbnail[];
+  viewCount: number | null;
+}
+
+export interface NormalizedPlaylist {
+  id: string;
+  title: string;
+  thumbnails: NormalizedThumbnail[];
+  videoCount: number | null;
+  channel: NormalizedChannelSnippet;
+}
+
+export interface NormalizedPlaylistDetails {
+  id: string;
+  title: string;
+  description: string | null;
+  channel: NormalizedChannelSnippet;
+  thumbnails: NormalizedThumbnail[];
+  videoCount: number | null;
+  viewCount: number | null;
+  /** ISO 8601 when YouTube's "Last updated on …" text parses, else null. */
+  lastUpdated: string | null;
 }
 
 function normalizeThumbnails(thumbnails: unknown): NormalizedThumbnail[] {
@@ -267,6 +298,8 @@ export function normalizeChannel(channel: any): NormalizedChannel {
     banner: normalizeThumbnails(content.banner?.image ?? header.banner),
     subscriberCount: parseCompactCount(subscriberText),
     videoCount: parseCompactCount(videoText),
+    hasShorts: Boolean(channel?.has_shorts),
+    hasPlaylists: Boolean(channel?.has_playlists),
   };
 }
 
@@ -310,6 +343,95 @@ export function normalizeFeedVideo(node: any, channel?: NormalizedChannelSnippet
   }
   const video = normalizeVideo(node);
   return channel ? { ...video, channel } : video;
+}
+
+// ── Shorts and playlists ───────────────────────────────────
+
+/**
+ * Shelf shorts carry their id on the reel watch endpoint; the `entity_id` only
+ * repeats it ("shorts-shelf-item-<id>"). Titles and view counts live in the
+ * overlay metadata rather than the metadata rows videos use.
+ */
+export function normalizeShort(node: any): NormalizedShort {
+  const id =
+    node?.on_tap_endpoint?.payload?.videoId ??
+    String(node?.entity_id ?? "").replace(/^shorts-shelf-item-/, "");
+
+  return {
+    id: String(id),
+    title: String(node?.overlay_metadata?.primary_text?.toString?.() ?? ""),
+    thumbnails: normalizeThumbnails(node?.thumbnail_view_model?.image ?? node?.thumbnail),
+    viewCount: parseCompactCount(node?.overlay_metadata?.secondary_text?.toString?.()),
+  };
+}
+
+/** Playlist cards label their item count in a thumbnail badge ("24 videos"). */
+function playlistCountText(node: any): string | null {
+  const overlays =
+    node?.content_image?.primary_thumbnail?.overlays ?? node?.content_image?.overlays ?? [];
+  for (const overlay of overlays) {
+    for (const badge of overlay?.badges ?? []) {
+      const text = textOf(badge) ?? badge?.text?.toString?.() ?? null;
+      if (text && /video/i.test(text)) return text;
+    }
+  }
+  return null;
+}
+
+/**
+ * Channel playlist tabs return `LockupView`s whose image is a
+ * `CollectionThumbnailView`: the picture sits under `primary_thumbnail` and the
+ * item count in a thumbnail badge, not in the video-shaped fields. Older
+ * layouts still answer `GridPlaylist`, whose fields are flat.
+ */
+export function normalizeFeedPlaylist(
+  node: any,
+  channel: NormalizedChannelSnippet,
+): NormalizedPlaylist {
+  if (node?.type === "GridPlaylist") {
+    return {
+      id: String(node.id ?? ""),
+      title: String(textOf(node.title) ?? ""),
+      thumbnails: normalizeThumbnails(node.thumbnails),
+      videoCount: parseCompactCount(textOf(node.video_count)),
+      channel,
+    };
+  }
+
+  return {
+    id: String(node?.content_id ?? ""),
+    title: String(node?.metadata?.title?.toString?.() ?? ""),
+    thumbnails: normalizeThumbnails(
+      node?.content_image?.primary_thumbnail?.image ?? node?.content_image?.image,
+    ),
+    videoCount: parseCompactCount(playlistCountText(node)),
+    channel,
+  };
+}
+
+/** Playlist header; the videos are normalised separately by the route. */
+export function normalizePlaylistDetails(playlistInfo: any, id: string): NormalizedPlaylistDetails {
+  const info = playlistInfo ?? {};
+  const author = info.author;
+  // "Last updated on Oct 27, 2026" is loose enough for Date, but not all
+  // locales phrase it that way, so an unparseable value is simply null.
+  const updated = info.last_updated ? new Date(info.last_updated) : null;
+
+  return {
+    id,
+    title: String(info.title ?? ""),
+    description: info.description ? String(info.description) : null,
+    channel: {
+      id: String(author?.id ?? ""),
+      name: String(author?.name ?? ""),
+      handle: handleFromProfileUrl(author?.url),
+      thumbnails: normalizeThumbnails(author?.thumbnails),
+    },
+    thumbnails: normalizeThumbnails(info.thumbnails),
+    videoCount: parseCompactCount(info.total_items),
+    viewCount: parseCompactCount(info.views),
+    lastUpdated: updated && !Number.isNaN(updated.getTime()) ? updated.toISOString() : null,
+  };
 }
 
 // ── Comments ───────────────────────────────────────────────

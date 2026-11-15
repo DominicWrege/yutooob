@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phases 1–6 complete — proxy, search, video metadata with descriptions, SABR playback, comments, sign-in delegated to **Authelia** (OIDC) and channel subscriptions.
+**Status:** Phases 1–7 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC) and channel subscriptions.
 
 ## Quick Start
 
@@ -165,6 +165,9 @@ Current endpoints:
 | `GET` | `/api/youtube/comments/:videoId?continuation=&sort=top\|new` | Video comments (paged) |
 | `GET` | `/api/youtube/channel/:id` | Channel metadata |
 | `GET` | `/api/youtube/channel/:id/videos?continuation=` | Channel uploads (paged) |
+| `GET` | `/api/youtube/channel/:id/shorts?continuation=` | Channel shorts (paged) |
+| `GET` | `/api/youtube/channel/:id/playlists?continuation=` | Channel playlists (paged) |
+| `GET` | `/api/youtube/playlist/:id?continuation=` | Playlist header and videos (paged) |
 | `GET` | `/api/youtube/streaming/:id` | SABR streaming config |
 | `GET` | `/api/auth/login` | Start Authelia sign-in (302) |
 | `GET` | `/api/auth/callback` | OIDC redirect URI |
@@ -177,9 +180,9 @@ Current endpoints:
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/health` | Health check |
 
-Pagination cursors are opaque: search, channel and comment cursors are single-use
-and answer `410` once stale, while the feed's offset cursor answers `400` if it
-cannot be decoded.
+Pagination cursors are opaque: search, channel, playlist and comment cursors are
+single-use and answer `410` once stale, while the feed's offset cursor answers
+`400` if it cannot be decoded.
 API routes are rate limited per client (see `RATE_LIMIT_MAX`), and `429`
 responses carry `Retry-After`.
 

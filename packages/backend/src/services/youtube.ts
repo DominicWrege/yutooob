@@ -1,9 +1,15 @@
 import { Innertube, UniversalCache } from "youtubei.js";
 import {
   normalizeChannel,
+  normalizeFeedPlaylist,
   normalizeFeedVideo,
+  normalizeShort,
+  normalizePlaylistDetails,
   type NormalizedChannel,
   type NormalizedChannelSnippet,
+  type NormalizedPlaylist,
+  type NormalizedPlaylistDetails,
+  type NormalizedShort,
   type NormalizedVideo,
 } from "../lib/normalize.js";
 import { continueFeed, saveCursor } from "./cursors.js";
@@ -26,9 +32,27 @@ export interface ChannelFeed {
   items: NormalizedVideo[];
   /** Raw browse feed, kept so later pages can be requested through a cursor. */
   feed: unknown;
+  /** The live Channel object, so the other tabs need not refetch the home page. */
+  node: any;
 }
 
 export interface ChannelVideosPage {
+  items: NormalizedVideo[];
+  continuation: string | null;
+}
+
+export interface ChannelShortsPage {
+  items: NormalizedShort[];
+  continuation: string | null;
+}
+
+export interface ChannelPlaylistsPage {
+  items: NormalizedPlaylist[];
+  continuation: string | null;
+}
+
+export interface PlaylistPage {
+  playlist: NormalizedPlaylistDetails;
   items: NormalizedVideo[];
   continuation: string | null;
 }
@@ -67,7 +91,7 @@ export async function getChannelFeed(channelId: string): Promise<ChannelFeed> {
   const snippet = snippetOf(channelView, channelId);
 
   const items = (feed.videos ?? []).map((node: any) => normalizeFeedVideo(node, snippet));
-  const entry: ChannelFeed = { channel: channelView, items, feed };
+  const entry: ChannelFeed = { channel: channelView, items, feed, node: channel };
 
   if (channelFeeds.size >= CHANNEL_FEED_CACHE_LIMIT) {
     const oldest = channelFeeds.keys().next().value;
@@ -103,4 +127,88 @@ export async function getChannelVideosPage(
   const entry = await getChannelFeed(channelId);
   const snippet = snippetOf(entry.channel, channelId);
   return { items: entry.items, continuation: saveCursor(entry.feed, snippet) };
+}
+
+/**
+ * A channel tab resumed from a cursor. The continuation objects are generic
+ * feeds, so they expose the same `videos`/`playlists` getters as the tab page.
+ */
+export async function getChannelShortsPage(
+  channelId: string,
+  cursor?: string,
+): Promise<ChannelShortsPage | null> {
+  if (cursor) {
+    const resumed = await continueFeed(cursor);
+    if (!resumed) return null;
+
+    const feed = resumed.feed as any;
+    return {
+      items: (feed.videos ?? []).map((node: any) => normalizeShort(node)),
+      continuation: saveCursor(feed),
+    };
+  }
+
+  const { node } = await getChannelFeed(channelId);
+  if (!node.has_shorts) return { items: [], continuation: null };
+
+  const feed: any = await node.getShorts();
+  return {
+    items: (feed.videos ?? []).map((entry: any) => normalizeShort(entry)),
+    continuation: saveCursor(feed),
+  };
+}
+
+export async function getChannelPlaylistsPage(
+  channelId: string,
+  cursor?: string,
+): Promise<ChannelPlaylistsPage | null> {
+  if (cursor) {
+    const resumed = await continueFeed(cursor);
+    if (!resumed) return null;
+
+    const feed = resumed.feed as any;
+    const snippet = resumed.data as NormalizedChannelSnippet;
+    return {
+      items: (feed.playlists ?? []).map((node: any) => normalizeFeedPlaylist(node, snippet)),
+      continuation: saveCursor(feed, snippet),
+    };
+  }
+
+  const entry = await getChannelFeed(channelId);
+  const snippet = snippetOf(entry.channel, channelId);
+  if (!entry.node.has_playlists) return { items: [], continuation: null };
+
+  const feed: any = await entry.node.getPlaylists();
+  return {
+    items: (feed.playlists ?? []).map((node: any) => normalizeFeedPlaylist(node, snippet)),
+    continuation: saveCursor(feed, snippet),
+  };
+}
+
+/**
+ * A playlist is a header plus paged videos. Continuation responses only contain
+ * the items, so later pages carry the header in the cursor.
+ */
+export async function getPlaylistPage(
+  playlistId: string,
+  cursor?: string,
+): Promise<PlaylistPage | null> {
+  if (cursor) {
+    const resumed = await continueFeed(cursor);
+    if (!resumed) return null;
+
+    const feed = resumed.feed as any;
+    const details = resumed.data as NormalizedPlaylistDetails;
+    const items = (feed.items ?? []).map((node: any) => normalizeFeedVideo(node, details.channel));
+    return { playlist: details, items, continuation: saveCursor(feed, details) };
+  }
+
+  const yt = await getInnertube();
+  const playlist = await yt.getPlaylist(playlistId);
+  const details = normalizePlaylistDetails(playlist.info, playlistId);
+  const items = (playlist.items ?? []).map((node: any) =>
+    normalizeFeedVideo(node, details.channel),
+  );
+
+  return { playlist: details, items, continuation: saveCursor(playlist, details) };
 }

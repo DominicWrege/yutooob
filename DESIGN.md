@@ -96,15 +96,21 @@ yutooob/
 │       │   │   │   ├── VideoDescription.vue
 │       │   │   │   ├── CommentSection.vue
 │       │   │   │   ├── CommentItem.vue
+│       │   │   │   ├── ShortCard.vue
 │       │   │   │   └── VideoPlayer.vue
 │       │   │   ├── channel/
 │       │   │   │   ├── ChannelHeader.vue
+│       │   │   │   ├── ChannelVideosTab.vue
+│       │   │   │   ├── ChannelShortsTab.vue
+│       │   │   │   ├── ChannelPlaylistsTab.vue
+│       │   │   │   ├── PlaylistCard.vue
 │       │   │   │   └── SubscribeButton.vue
 │       │   ├── pages/
 │       │   │   ├── HomePage.vue
 │       │   │   ├── SearchPage.vue
 │       │   │   ├── WatchPage.vue
 │       │   │   ├── ChannelPage.vue
+│       │   │   ├── PlaylistPage.vue
 │       │   │   ├── SubscriptionsPage.vue
 │       │   │   └── SettingsPage.vue
 │       │   ├── lib/
@@ -268,6 +274,9 @@ export async function getInnertube(): Promise<Innertube> {
 | `GET /api/youtube/video/:id` | `innertube.getInfo(id)` | Video metadata + streaming data |
 | `GET /api/youtube/channel/:id` | `innertube.getChannel(id)` | Channel metadata |
 | `GET /api/youtube/channel/:id/videos` | `innertube.getChannel(id).getVideos()` | Channel uploads |
+| `GET /api/youtube/channel/:id/shorts` | `innertube.getChannel(id).getShorts()` | Channel shorts |
+| `GET /api/youtube/channel/:id/playlists` | `innertube.getChannel(id).getPlaylists()` | Channel playlists |
+| `GET /api/youtube/playlist/:id` | `innertube.getPlaylist(id)` | Playlist header + videos |
 | `GET /api/youtube/trending` | `innertube.getTrending()` | Trending feed |
 | `GET /api/youtube/home` | `innertube.getHomeFeed()` | Home feed (recommendations) |
 | `GET /api/youtube/comments/:videoId?sort=top\|new` | `innertube.getComments(videoId, sort)` | Video comments |
@@ -292,6 +301,19 @@ endpoints do not carry:
 
 A video whose comments are turned off answers `200` with an empty page rather
 than an error, so the SPA shows "no comments" instead of a failure.
+
+**Channel tabs and playlists.** A channel page browses one tab at a time. The
+cached `Channel` object is kept in the channel feed entry, so the shorts and
+playlist tabs reuse it instead of refetching the home page; each tab answers its
+own cursor and the continuation objects expose the same `videos`/`playlists`
+getters as the first page. Shorts are ordinary videos under the hood
+(`ShortsLockupView` only changes the card and the 9:16 thumbnail), so their cards
+link to the normal watch page. Channel metadata carries `hasShorts` and
+`hasPlaylists`, letting the SPA hide tabs a channel does not have.
+
+A playlist page is a header plus paged videos. YouTube's continuation response
+has no header, so the header rides in the cursor and comes back on every page —
+the same trick the comments endpoint uses for the thread count.
 
 ### 4.3 User System (Authelia OIDC)
 
@@ -445,7 +467,7 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 |---|---|
 | **Auth** | `GET /api/auth/login`, `GET /api/auth/callback`, `GET /api/auth/me`, `POST /api/auth/logout` |
 | **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed` |
-| **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/channel/{id}`, `/channel/{id}/videos`, `/trending`, `/home`, `/comments/{videoId}`, `/streaming/{videoId}` |
+| **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/trending`, `/home`, `/streaming/{videoId}` |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
 The document is the contract for the finished app, so it also specifies
@@ -453,7 +475,8 @@ endpoints that are still to be built: `/youtube/trending` and `/youtube/home`.
 Implemented today are the auth group, the subscriptions group,
 `/youtube/search`, `/youtube/video/{id}`, `/youtube/comments/{videoId}`,
 `/youtube/channel/{id}`, `/youtube/channel/{id}/videos`,
-`/youtube/streaming/{videoId}` and the proxy. Building `/comments` expanded the
+`/youtube/channel/{id}/shorts`, `/youtube/channel/{id}/playlists`,
+`/youtube/playlist/{id}`, `/youtube/streaming/{videoId}` and the proxy. Building `/comments` expanded the
 `Comment` schema in place: the sketch had `likes` and a single author thumbnail,
 which the implementation replaced with `likeCount` (matching `replyCount` and the
 rest of the API's `*Count` naming), a `CommentAuthor` object and the pinned,
@@ -478,7 +501,8 @@ endpoints use the `yutooob_session` HttpOnly cookie.
 | `/` | `HomePage` | optional | Trending feed (or subscription feed if logged in) |
 | `/search` | `SearchPage` | no | Search results (`?q=...`) |
 | `/watch` | `WatchPage` | no | Video player (`?v=videoId`) |
-| `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and uploads |
+| `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and Videos/Shorts/Playlists tabs |
+| `/playlist/:id` | `PlaylistPage` | no | Playlist header and its videos |
 | `/subscriptions` | `SubscriptionsPage` | required | Subscription feed + manage list |
 | `/settings` | `SettingsPage` | required | User preferences *(planned)* |
 
@@ -532,7 +556,14 @@ App.vue
     │   │   ├── Channel name + handle
     │   │   ├── Subscriber count
     │   │   └── SubscribeButton.vue
-    │   └── VideoGrid.vue (channel uploads)
+    │   ├── Tabs (Videos | Shorts | Playlists)
+    │   │   ├── ChannelVideosTab.vue → VideoGrid.vue
+    │   │   ├── ChannelShortsTab.vue → ShortCard.vue × N
+    │   │   └── ChannelPlaylistsTab.vue → PlaylistCard.vue × N
+    │
+    ├── PlaylistPage.vue
+    │   ├── Playlist header (cover, title, channel, counts)
+    │   └── VideoGrid.vue (playlist videos)
     │
     ├── SubscriptionsPage.vue
     │   ├── Tabs: "Feed" | "Manage Channels"
@@ -1102,6 +1133,16 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Frontend: `CommentItem` with pinned/creator/member/hearted markers
 - [x] Test: comments API contract (paging, sorting, stale cursors, empty thread)
 - [x] Test: watch page renders the description and comments
+
+### Phase 7: Channel Tabs and Playlists (Week 4) ✅
+- [x] Backend: `GET /youtube/channel/{id}/shorts` with cursor paging
+- [x] Backend: `GET /youtube/channel/{id}/playlists` with cursor paging
+- [x] Backend: `GET /youtube/playlist/{id}` with the header carried through the cursor
+- [x] Backend: `hasShorts` / `hasPlaylists` on channel metadata
+- [x] Frontend: shadcn Tabs on the channel page, lazy per tab
+- [x] Frontend: ShortCard and PlaylistCard grids
+- [x] Frontend: PlaylistPage and `/playlist/:id` route
+- [x] Test: tab and playlist API contracts, channel tab switching and playlist navigation
 
 ---
 

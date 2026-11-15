@@ -49,10 +49,37 @@ export interface NormalizedComment {
   isHearted: boolean;
 }
 
+export interface NormalizedShort {
+  /** A short is a regular video, so it plays on the watch page. */
+  id: string;
+  title: string;
+  thumbnails: NormalizedThumbnail[];
+  viewCount: number | null;
+}
+
+export interface NormalizedPlaylist {
+  id: string;
+  title: string;
+  thumbnails: NormalizedThumbnail[];
+  videoCount: number | null;
+  channel: NormalizedChannelSnippet;
+}
+
+export interface NormalizedPlaylistDetails extends NormalizedPlaylist {
+  description: string | null;
+  viewCount: number | null;
+  lastUpdated: string | null;
+}
+
 export interface PaginatedResponse<T> {
   items: T[];
   continuation?: string | null;
   estimatedResults: number | null;
+}
+
+/** A playlist page: its header travels with every page of videos. */
+export interface PlaylistPage extends PaginatedResponse<NormalizedVideo> {
+  playlist: NormalizedPlaylistDetails;
 }
 
 export interface NormalizedChannel {
@@ -64,6 +91,8 @@ export interface NormalizedChannel {
   banner: NormalizedThumbnail[];
   subscriberCount: number | null;
   videoCount: number | null;
+  hasShorts: boolean;
+  hasPlaylists: boolean;
 }
 
 export interface Subscription {

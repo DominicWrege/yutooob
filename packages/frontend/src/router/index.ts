@@ -24,6 +24,11 @@ const router = createRouter({
       component: () => import("@/pages/ChannelPage.vue"),
     },
     {
+      path: "/playlist/:id",
+      name: "playlist",
+      component: () => import("@/pages/PlaylistPage.vue"),
+    },
+    {
       path: "/subscriptions",
       name: "subscriptions",
       component: () => import("@/pages/SubscriptionsPage.vue"),

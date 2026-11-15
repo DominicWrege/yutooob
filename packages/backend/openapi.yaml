@@ -189,6 +189,12 @@ components:
         videoCount:
           type: integer
           nullable: true
+        hasShorts:
+          type: boolean
+          description: Whether the channel has a Shorts tab.
+        hasPlaylists:
+          type: boolean
+          description: Whether the channel has a Playlists tab.
 
     VideoDetails:
       allOf:
@@ -256,6 +262,58 @@ components:
           type: boolean
         isMember:
           type: boolean
+
+    Short:
+      type: object
+      description: A YouTube Short. It is a regular video, so the watch page plays it.
+      properties:
+        id:
+          type: string
+          example: "DsvAYzKOfBU"
+        title:
+          type: string
+        thumbnails:
+          type: array
+          items:
+            $ref: "#/components/schemas/Thumbnail"
+        viewCount:
+          type: integer
+          nullable: true
+
+    Playlist:
+      type: object
+      properties:
+        id:
+          type: string
+          example: "PLPXG0FHDlqWU"
+        title:
+          type: string
+        thumbnails:
+          type: array
+          items:
+            $ref: "#/components/schemas/Thumbnail"
+        videoCount:
+          type: integer
+          nullable: true
+        channel:
+          $ref: "#/components/schemas/ChannelSnippet"
+
+    PlaylistDetails:
+      allOf:
+        - $ref: "#/components/schemas/Playlist"
+        - type: object
+          properties:
+            description:
+              type: string
+              nullable: true
+            viewCount:
+              type: integer
+              nullable: true
+            lastUpdated:
+              type: string
+              format: date-time
+              nullable: true
+              description: Parsed from YouTube's "Last updated on …" text.
 
     # ── SABR Streaming ───────────────────────────────────
 
@@ -591,6 +649,101 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+
+  /youtube/channel/{id}/shorts:
+    get:
+      tags: [YouTube]
+      summary: List a channel's shorts
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Channel shorts.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Short"
+        "410":
+          description: Channel cursor expired; reload the channel.
+
+  /youtube/channel/{id}/playlists:
+    get:
+      tags: [YouTube]
+      summary: List a channel's playlists
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Channel playlists.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Playlist"
+        "410":
+          description: Channel cursor expired; reload the channel.
+
+  /youtube/playlist/{id}:
+    get:
+      tags: [YouTube]
+      summary: Get a playlist and its videos
+      description: |
+        The playlist header is returned on every page; continuation pages carry
+        it in the cursor because YouTube's continuation response has no header.
+      security: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: YouTube playlist ID.
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Playlist header and one page of its videos.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      playlist:
+                        $ref: "#/components/schemas/PlaylistDetails"
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Video"
+        "410":
+          description: Playlist cursor expired; reload the playlist.
+        "404":
+          description: Playlist not found or unavailable.
 
   /youtube/trending:
     get:

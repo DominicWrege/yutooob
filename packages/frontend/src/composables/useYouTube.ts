@@ -2,9 +2,12 @@ import { api } from "@/lib/api";
 import type {
   NormalizedChannel,
   NormalizedComment,
+  NormalizedPlaylist,
+  NormalizedShort,
   NormalizedVideo,
   NormalizedVideoDetails,
   PaginatedResponse,
+  PlaylistPage,
 } from "@/types";
 
 export type CommentSort = "top" | "new";
@@ -39,6 +42,33 @@ export function useYouTube() {
     return api.get(`/youtube/channel/${encodeURIComponent(id)}`);
   }
 
+  async function getChannelShorts(
+    id: string,
+    continuation?: string,
+  ): Promise<PaginatedResponse<NormalizedShort>> {
+    const params = new URLSearchParams();
+    if (continuation) params.set("continuation", continuation);
+    const query = params.size ? `?${params.toString()}` : "";
+    return api.get(`/youtube/channel/${encodeURIComponent(id)}/shorts${query}`);
+  }
+
+  async function getChannelPlaylists(
+    id: string,
+    continuation?: string,
+  ): Promise<PaginatedResponse<NormalizedPlaylist>> {
+    const params = new URLSearchParams();
+    if (continuation) params.set("continuation", continuation);
+    const query = params.size ? `?${params.toString()}` : "";
+    return api.get(`/youtube/channel/${encodeURIComponent(id)}/playlists${query}`);
+  }
+
+  async function getPlaylist(id: string, continuation?: string): Promise<PlaylistPage> {
+    const params = new URLSearchParams();
+    if (continuation) params.set("continuation", continuation);
+    const query = params.size ? `?${params.toString()}` : "";
+    return api.get(`/youtube/playlist/${encodeURIComponent(id)}${query}`);
+  }
+
   async function getChannelVideos(
     id: string,
     continuation?: string,
@@ -49,5 +79,14 @@ export function useYouTube() {
     return api.get(`/youtube/channel/${encodeURIComponent(id)}/videos${query}`);
   }
 
-  return { search, getVideo, getComments, getChannel, getChannelVideos };
+  return {
+    search,
+    getVideo,
+    getComments,
+    getChannel,
+    getChannelVideos,
+    getChannelShorts,
+    getChannelPlaylists,
+    getPlaylist,
+  };
 }

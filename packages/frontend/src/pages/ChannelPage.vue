@@ -1,23 +1,21 @@
 <script setup lang="ts">
-import { ref, useTemplateRef, watch } from "vue";
+import { ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
-import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
-import { isExpiredCursor } from "@/lib/api";
-import type { NormalizedChannel, NormalizedVideo } from "@/types";
+import type { NormalizedChannel } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
 import SubscribeButton from "@/components/channel/SubscribeButton.vue";
+import ChannelVideosTab from "@/components/channel/ChannelVideosTab.vue";
+import ChannelShortsTab from "@/components/channel/ChannelShortsTab.vue";
+import ChannelPlaylistsTab from "@/components/channel/ChannelPlaylistsTab.vue";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
-import VideoGrid from "@/components/video/VideoGrid.vue";
 
 const route = useRoute();
-const { getChannel, getChannelVideos } = useYouTube();
+const { getChannel } = useYouTube();
 
 const channel = ref<NormalizedChannel | null>(null);
-const videos = ref<NormalizedVideo[]>([]);
-const continuation = ref<string | null>(null);
 const loading = ref(false);
-const loadingMore = ref(false);
 const error = ref<string | null>(null);
 
 function channelId(): string | undefined {
@@ -27,13 +25,8 @@ function channelId(): string | undefined {
 async function load(id: string): Promise<void> {
   loading.value = true;
   error.value = null;
-  videos.value = [];
-  continuation.value = null;
   try {
-    const [details, listing] = await Promise.all([getChannel(id), getChannelVideos(id)]);
-    channel.value = details;
-    videos.value = listing.items;
-    continuation.value = listing.continuation ?? null;
+    channel.value = await getChannel(id);
   } catch (e: any) {
     error.value = e.message;
     channel.value = null;
@@ -41,31 +34,6 @@ async function load(id: string): Promise<void> {
     loading.value = false;
   }
 }
-
-async function loadMore(): Promise<void> {
-  const id = channelId();
-  if (!id || !continuation.value || loadingMore.value) return;
-
-  loadingMore.value = true;
-  try {
-    const listing = await getChannelVideos(id, continuation.value);
-    // The channel may have changed under us; drop a stale page.
-    if (channelId() !== id) return;
-    videos.value = [...videos.value, ...listing.items];
-    continuation.value = listing.continuation ?? null;
-  } catch (e: any) {
-    if (isExpiredCursor(e)) {
-      continuation.value = null; // stop paging rather than retry a dead cursor
-    } else {
-      error.value = e.message;
-    }
-  } finally {
-    loadingMore.value = false;
-  }
-}
-
-const sentinel = useTemplateRef<HTMLElement>("sentinel");
-useInfiniteScroll(sentinel, loadMore, loadingMore);
 
 watch(
   () => route.params.id as string | undefined,
@@ -131,12 +99,23 @@ function bestImage(images: { url: string }[] | undefined): string {
       </p>
     </div>
 
-    <h2 class="px-4 pt-4 text-lg font-semibold">Videos</h2>
-    <VideoGrid :videos="videos" hide-channel />
+    <!-- Tab contents mount on activation, so a tab only fetches when opened. -->
+    <Tabs default-value="videos" class="mt-2">
+      <TabsList class="mx-4">
+        <TabsTrigger value="videos">Videos</TabsTrigger>
+        <TabsTrigger v-if="channel.hasShorts" value="shorts">Shorts</TabsTrigger>
+        <TabsTrigger v-if="channel.hasPlaylists" value="playlists">Playlists</TabsTrigger>
+      </TabsList>
 
-    <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
-    <div v-else-if="loadingMore" class="flex justify-center p-4">
-      <Skeleton class="h-8 w-32" />
-    </div>
+      <TabsContent value="videos">
+        <ChannelVideosTab :channel-id="channel.id" />
+      </TabsContent>
+      <TabsContent value="shorts">
+        <ChannelShortsTab :channel-id="channel.id" />
+      </TabsContent>
+      <TabsContent value="playlists">
+        <ChannelPlaylistsTab :channel-id="channel.id" />
+      </TabsContent>
+    </Tabs>
   </div>
 </template>
