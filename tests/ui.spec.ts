@@ -105,6 +105,31 @@ test.describe("Frontend UI", () => {
     expect(containerError).toBeFalsy();
   });
 
+  test("browser tab shows the video title and follows navigation", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/watch?v=J2aJlb-bmuM");
+
+    const heading = page.locator("h1");
+    await expect(heading).toBeVisible({ timeout: 30_000 });
+    const firstTitle = (await heading.innerText()).trim();
+    expect(firstTitle.length).toBeGreaterThan(0);
+    await expect.poll(() => page.title()).toBe(`${firstTitle} - Yutooob`);
+
+    // Opening a recommendation keeps the WatchPage component alive (same route,
+    // new query), so the tab has to follow the data rather than the mount.
+    const recommendation = page
+      .getByTestId("related-videos")
+      .locator("a[href^='/watch?v=']")
+      .first();
+    await recommendation.click();
+
+    await expect
+      .poll(() => heading.innerText(), { timeout: 30_000 })
+      .not.toBe(firstTitle);
+    const nextTitle = (await heading.innerText()).trim();
+    await expect.poll(() => page.title()).toBe(`${nextTitle} - Yutooob`);
+  });
+
   test("watch page shows a full-width player and a scrollable recommendations shelf", async ({
     page,
   }) => {

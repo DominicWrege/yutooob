@@ -2,6 +2,7 @@
 import { onMounted, ref, useTemplateRef } from "vue";
 import { useAuthStore } from "@/stores/auth";
 import { type OpmlImportResult, useSubscriptionsStore } from "@/stores/subscriptions";
+import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import { useToast } from "@/composables/useToast";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,8 @@ import VideoGrid from "@/components/video/VideoGrid.vue";
 
 const auth = useAuthStore();
 const subscriptions = useSubscriptionsStore();
+
+useDocumentTitle("Subscriptions");
 
 const pendingChannel = ref<string | null>(null);
 const importing = ref(false);

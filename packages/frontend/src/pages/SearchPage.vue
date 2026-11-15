@@ -2,6 +2,7 @@
 import { ref, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
+import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { isExpiredCursor } from "@/lib/api";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedVideo } from "@/types";
@@ -20,6 +21,8 @@ const error = ref<string | null>(null);
 function currentQuery(): string {
   return (route.query.q as string) || "";
 }
+
+useDocumentTitle(currentQuery);
 
 async function doSearch(): Promise<void> {
   const q = currentQuery();

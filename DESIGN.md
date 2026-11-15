@@ -595,6 +595,14 @@ endpoints use the `yutooob_session` HttpOnly cookie.
 There is no sign-in page: the UserMenu links straight to `GET /api/auth/login`,
 which 302s to Authelia. Rows marked *(planned)* do not exist in the router yet.
 
+Browser tab titles follow the page through `useDocumentTitle`: a watch page
+shows the video's title, channel and playlist pages their name, search its
+query and subscriptions a static label, each suffixed with the app name
+(`<title> - Yutooob`). While a page is still loading the tab keeps the plain
+app name, and the composable resets it on unmount only when its own title is
+still the one applied — a route swap can mount the next page before the old
+one unmounts, and the leaving page must not overwrite the arriving one.
+
 ### 5.2 Component Tree
 
 ```

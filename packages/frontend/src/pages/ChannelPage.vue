@@ -2,6 +2,7 @@
 import { ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
+import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import type { NormalizedChannel } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
 import SubscribeButton from "@/components/channel/SubscribeButton.vue";
@@ -17,6 +18,8 @@ const { getChannel } = useYouTube();
 const channel = ref<NormalizedChannel | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
+
+useDocumentTitle(() => channel.value?.name);
 
 function channelId(): string | undefined {
   return route.params.id as string | undefined;

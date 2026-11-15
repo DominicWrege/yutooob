@@ -3,6 +3,7 @@ import { ref, watch, useTemplateRef, nextTick } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
+import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import type { NormalizedVideoDetails } from "@/types";
 import { formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,8 @@ const { getVideo } = useYouTube();
 const video = ref<NormalizedVideoDetails | null>(null);
 const loading = ref(false);
 const error = ref<string | null>(null);
+
+useDocumentTitle(() => video.value?.title);
 
 const playerContainer = useTemplateRef<HTMLElement>("playerContainer");
 const {

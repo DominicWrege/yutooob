@@ -5,6 +5,7 @@ import { ListVideo } from "@lucide/vue";
 import { useYouTube } from "@/composables/useYouTube";
 import { usePagedList } from "@/composables/usePagedList";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
+import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import type { NormalizedPlaylistDetails, NormalizedVideo } from "@/types";
 import { formatCompactNumber, formatRelativeDate } from "@/lib/utils";
 import VideoGrid from "@/components/video/VideoGrid.vue";
@@ -14,6 +15,8 @@ const route = useRoute();
 const { getPlaylist } = useYouTube();
 
 const playlist = shallowRef<NormalizedPlaylistDetails | null>(null);
+
+useDocumentTitle(() => playlist.value?.title);
 
 function playlistId(): string | undefined {
   return route.params.id as string | undefined;
