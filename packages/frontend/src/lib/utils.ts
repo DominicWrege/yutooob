@@ -14,12 +14,17 @@ export function formatDuration(seconds: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
-/** "16900000" → "16.9M", used for subscriber and video counts. */
+/** One decimal for precision, but never "1.0K" — that reads worse than "1K". */
+function compact(value: number): string {
+  return value.toFixed(1).replace(/\.0$/, "");
+}
+
+/** "16900000" → "16.9M", used for subscriber, video and comment counts. */
 export function formatCompactNumber(value: number | null): string {
   if (value === null || value === undefined) return "";
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(1)}B`;
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}K`;
+  if (value >= 1_000_000_000) return `${compact(value / 1_000_000_000)}B`;
+  if (value >= 1_000_000) return `${compact(value / 1_000_000)}M`;
+  if (value >= 1_000) return `${compact(value / 1_000)}K`;
   return String(value);
 }
 

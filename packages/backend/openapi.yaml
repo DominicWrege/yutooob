@@ -111,6 +111,10 @@ components:
         description:
           type: string
           nullable: true
+          description: |
+            Full description, newlines included. `/youtube/video/{id}` fills it from
+            the watch page; listings only carry it when YouTube sends a snippet, so
+            they usually leave it null.
         thumbnails:
           type: array
           items:
@@ -206,23 +210,52 @@ components:
       properties:
         id:
           type: string
+          description: Comment id, unique within its video.
         author:
-          type: object
-          properties:
-            name:
-              type: string
-            thumbnail:
-              type: string
-              format: uri
+          $ref: "#/components/schemas/CommentAuthor"
         content:
           type: string
-        likes:
+          description: Plain text, newlines included. May be empty for image-only comments.
+        likeCount:
           type: integer
+          nullable: true
+        replyCount:
+          type: integer
+          nullable: true
         publishedAt:
           type: string
           format: date-time
-        replyCount:
-          type: integer
+          nullable: true
+          description: |
+            Approximate: YouTube renders comment ages as relative text ("4 years
+            ago"), so this is parsed back into a timestamp the same way listings are.
+        isPinned:
+          type: boolean
+        isHearted:
+          type: boolean
+          description: True when the channel owner hearted the comment.
+
+    CommentAuthor:
+      type: object
+      properties:
+        id:
+          type: string
+          nullable: true
+          description: Channel id; null for authors that hide their channel.
+        name:
+          type: string
+        handle:
+          type: string
+          nullable: true
+          example: "@somebody"
+        thumbnails:
+          type: array
+          items:
+            $ref: "#/components/schemas/Thumbnail"
+        isChannelOwner:
+          type: boolean
+        isMember:
+          type: boolean
 
     # ── SABR Streaming ───────────────────────────────────
 
@@ -605,6 +638,9 @@ paths:
     get:
       tags: [YouTube]
       summary: Get video comments
+      description: |
+        Top-level comments only; replies are counted but not returned (the
+        contract stays flat). Sorted by top comments unless `sort=new`.
       security: []
       parameters:
         - name: videoId
@@ -612,10 +648,19 @@ paths:
           required: true
           schema:
             type: string
+          description: YouTube video ID.
         - $ref: "#/components/parameters/continuationParam"
+        - name: sort
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [top, new]
+            default: top
+          description: Ignored when following a continuation; the cursor keeps its sort.
       responses:
         "200":
-          description: Video comments.
+          description: Video comments. Empty when the video has comments turned off.
           content:
             application/json:
               schema:
@@ -627,6 +672,8 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Comment"
+        "410":
+          description: Comments cursor expired; reload the comments.
 
   /youtube/streaming/{videoId}:
     get:

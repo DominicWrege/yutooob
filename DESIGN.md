@@ -93,6 +93,9 @@ yutooob/
 │       │   │   ├── video/
 │       │   │   │   ├── VideoCard.vue
 │       │   │   │   ├── VideoGrid.vue
+│       │   │   │   ├── VideoDescription.vue
+│       │   │   │   ├── CommentSection.vue
+│       │   │   │   ├── CommentItem.vue
 │       │   │   │   └── VideoPlayer.vue
 │       │   │   ├── channel/
 │       │   │   │   ├── ChannelHeader.vue
@@ -267,10 +270,28 @@ export async function getInnertube(): Promise<Innertube> {
 | `GET /api/youtube/channel/:id/videos` | `innertube.getChannel(id).getVideos()` | Channel uploads |
 | `GET /api/youtube/trending` | `innertube.getTrending()` | Trending feed |
 | `GET /api/youtube/home` | `innertube.getHomeFeed()` | Home feed (recommendations) |
-| `GET /api/youtube/comments/:videoId` | `innertube.getComments(videoId)` | Video comments |
+| `GET /api/youtube/comments/:videoId?sort=top\|new` | `innertube.getComments(videoId, sort)` | Video comments |
 | `GET /api/youtube/streaming/:videoId` | `innertube.getInfo(id)` → extract SABR config | SABR streaming parameters (server URL, ustreamer config, formats, PO token) |
 
 **Response normalisation:** Each endpoint normalises the parsed YouTube.js response into a clean JSON structure that the frontend can consume directly. This avoids leaking InnerTube internals to the client and makes the frontend resilient to YouTube.js parser changes.
+
+**Comments and descriptions.** Two watch-page surfaces need data the listing
+endpoints do not carry:
+
+- The player response only carries a truncated `short_description`, so
+  `/youtube/video/:id` takes the full description from the watch page's
+  secondary info, falling back to the truncated copy when that block is absent.
+  The text keeps its newlines; the SPA renders it as text (never HTML) and
+  linkifies bare URLs itself.
+- Comments are fetched separately, only when the watch page asks for them. The
+  thread's header count becomes `estimatedResults` on the first page, and the
+  cursor carries it forward because continuation pages have no header. Ages are
+  relative text ("4 years ago"), parsed back into a timestamp like listing dates.
+  Pinned, creator, member and hearted flags come from the same nodes; replies are
+  counted but not fetched, which keeps the contract a flat `PaginatedResponse`.
+
+A video whose comments are turned off answers `200` with an empty page rather
+than an error, so the SPA shows "no comments" instead of a failure.
 
 ### 4.3 User System (Authelia OIDC)
 
@@ -428,11 +449,15 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
 The document is the contract for the finished app, so it also specifies
-endpoints that are still to be built: the subscriptions group,
-`/youtube/channel/{id}`, `/trending`, `/home` and `/comments`. Implemented
-today are the auth group, `/youtube/search`, `/youtube/video/{id}`,
-`/youtube/streaming/{videoId}` and the proxy. New endpoints should be built to
-the existing specification rather than invented alongside it.
+endpoints that are still to be built: `/youtube/trending` and `/youtube/home`.
+Implemented today are the auth group, the subscriptions group,
+`/youtube/search`, `/youtube/video/{id}`, `/youtube/comments/{videoId}`,
+`/youtube/channel/{id}`, `/youtube/channel/{id}/videos`,
+`/youtube/streaming/{videoId}` and the proxy. Building `/comments` expanded the
+`Comment` schema in place: the sketch had `likes` and a single author thumbnail,
+which the implementation replaced with `likeCount` (matching `replyCount` and the
+rest of the API's `*Count` naming), a `CommentAuthor` object and the pinned,
+member, creator and hearted flags the watch page renders.
 
 All paginated endpoints return a `PaginatedResponse` envelope with a
 `continuation` cursor, and pass it back as `?continuation=`. Search and channel
@@ -492,7 +517,9 @@ App.vue
     │   ├── VideoPlayer.vue (Shaka Player container)
     │   ├── Video title + metadata
     │   ├── Channel info + SubscribeButton.vue
-    │   └── CommentSection (future)
+    │   ├── VideoDescription.vue (collapsible, linkified)
+    │   └── CommentSection.vue (sort toggle, "load more")
+    │       └── CommentItem.vue × N
     │
     ├── SearchPage.vue
     │   ├── Search filters (chips/tabs: All, Videos, Channels)
@@ -1066,6 +1093,16 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Backend: Zod validation on every route, including path parameters
 - [x] Production build + deployment docs (Dockerfile, compose, nginx)
 
+### Phase 6: Comments and Descriptions (Week 4) ✅
+- [x] Backend: full description from the watch page secondary info
+- [x] Backend: `GET /api/youtube/comments/{videoId}` with sort and cursor paging
+- [x] Backend: comment normalisation, header count carried through the cursor
+- [x] Frontend: collapsible description with linkified URLs
+- [x] Frontend: `CommentSection` with sort toggle, "load more", states
+- [x] Frontend: `CommentItem` with pinned/creator/member/hearted markers
+- [x] Test: comments API contract (paging, sorting, stale cursors, empty thread)
+- [x] Test: watch page renders the description and comments
+
 ---
 
 ## 11. Open Design Decisions
@@ -1081,6 +1118,7 @@ The following decisions have clear defaults chosen above, but are worth calling 
 | **YouTube.js location** | Server-side only | Both server (metadata) + browser (via proxy) | Server-only is simpler but puts more load on backend |
 | **Sub feed strategy** | Per-channel fetch | YouTube subscription RSS / OAuth | Per-channel is simpler but slower for many subscriptions |
 | **Auth** | OIDC (Authelia) + server session cookie | Local password accounts / forward-auth headers | Delegates SSO, MFA and lockout to the IdP already running in the lab; a JWT in localStorage would expose the token to XSS |
+| **Comments** | Read-only, from the anonymous session | Posting via YouTube OAuth | Reading needs no credentials, but posting would need a YouTube account per user and a write-token flow Yutooob cannot do with OIDC alone; replies stay out of the flat comment contract |
 
 ---
 

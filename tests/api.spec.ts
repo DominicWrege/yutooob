@@ -54,6 +54,88 @@ test.describe("API endpoints", () => {
     expect(body).toHaveProperty("channel");
     expect(body).toHaveProperty("duration");
     expect(body.title.length).toBeGreaterThan(0);
+    // The full description comes from the watch page, not the player response.
+    expect(body.description?.length).toBeGreaterThan(0);
+    // The player response nests the channel, so this must not be the video id.
+    expect(body.channel.id).not.toBe(body.id);
+    expect(body.channel.id).toMatch(/^UC[\w-]+$/);
+    expect(body.channel.name.length).toBeGreaterThan(0);
+    expect(body.publishedAt).not.toBeNull();
+  });
+
+  test("video comments return normalised entries", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/comments/J2aJlb-bmuM`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.items.length).toBeGreaterThan(0);
+    expect(body.estimatedResults).toBeGreaterThan(0);
+
+    const [first] = body.items;
+    expect(first.id.length).toBeGreaterThan(0);
+    expect(first.author).toHaveProperty("name");
+    expect(first.author.name.length).toBeGreaterThan(0);
+    expect(typeof first.content).toBe("string");
+    expect(typeof first.isPinned).toBe("boolean");
+    expect(typeof first.isHearted).toBe("boolean");
+    expect(typeof first.author.isChannelOwner).toBe("boolean");
+    // Ages are rendered as relative text and parsed back into a timestamp.
+    expect(Number.isNaN(new Date(first.publishedAt).getTime())).toBe(false);
+    expect(first.likeCount === null || first.likeCount >= 0).toBe(true);
+  });
+
+  test("video comments page through a continuation", async ({ request }) => {
+    const first = await request.get(`${API_BASE}/youtube/comments/J2aJlb-bmuM`);
+    const page = await first.json();
+    expect(typeof page.continuation).toBe("string");
+
+    const second = await request.get(
+      `${API_BASE}/youtube/comments/J2aJlb-bmuM?continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(second.status()).toBe(200);
+    const next = await second.json();
+    expect(next.items.length).toBeGreaterThan(0);
+
+    const seen = new Set(page.items.map((item: any) => item.id));
+    expect(next.items.every((item: any) => !seen.has(item.id))).toBe(true);
+    // The total is a header on the first page only, so the cursor carries it.
+    expect(next.estimatedResults).toBe(page.estimatedResults);
+
+    // Cursors are single-use: replaying one is a stale cursor, not another page.
+    const replay = await request.get(
+      `${API_BASE}/youtube/comments/J2aJlb-bmuM?continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(replay.status()).toBe(410);
+  });
+
+  test("video comments sort newest first", async ({ request }) => {
+    const top = await (await request.get(`${API_BASE}/youtube/comments/J2aJlb-bmuM`)).json();
+    const newest = await (
+      await request.get(`${API_BASE}/youtube/comments/J2aJlb-bmuM?sort=new`)
+    ).json();
+
+    expect(newest.items.length).toBeGreaterThan(0);
+    // Both sorts read the same thread, so the first page must differ.
+    const topIds = new Set(top.items.map((item: any) => item.id));
+    expect(newest.items.some((item: any) => !topIds.has(item.id))).toBe(true);
+  });
+
+  test("video comments reject an unknown cursor", async ({ request }) => {
+    const res = await request.get(
+      `${API_BASE}/youtube/comments/J2aJlb-bmuM?continuation=not-a-cursor`,
+    );
+    expect(res.status()).toBe(410);
+  });
+
+  test("video comments reject a malformed id", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/comments/short`);
+    expect(res.status()).toBe(400);
+  });
+
+  test("video comments are empty when the video has them turned off", async ({ request }) => {
+    // Comments on YouTube Rewind 2018 were disabled and have stayed that way.
+    const res = await request.get(`${API_BASE}/youtube/comments/YbJOTdZBX1g`);
+    expect(res.status()).toBe(200);
+    expect(await res.json()).toEqual({ items: [], continuation: null, estimatedResults: null });
   });
 
   test("channel metadata parses counts", async ({ request }) => {

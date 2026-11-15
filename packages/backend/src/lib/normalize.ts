@@ -29,6 +29,27 @@ export interface NormalizedVideoDetails extends NormalizedVideo {
   allowRatings: boolean;
 }
 
+export interface NormalizedCommentAuthor {
+  /** Channel id, when YouTube exposes one (it omits it for hidden accounts). */
+  id: string | null;
+  name: string;
+  handle: string | null;
+  thumbnails: NormalizedThumbnail[];
+  isChannelOwner: boolean;
+  isMember: boolean;
+}
+
+export interface NormalizedComment {
+  id: string;
+  author: NormalizedCommentAuthor;
+  content: string;
+  likeCount: number | null;
+  replyCount: number | null;
+  publishedAt: string | null; // ISO 8601, approximated from relative text
+  isPinned: boolean;
+  isHearted: boolean;
+}
+
 export interface NormalizedChannel {
   id: string;
   name: string;
@@ -83,11 +104,61 @@ export function normalizeVideo(node: any): NormalizedVideo {
   };
 }
 
+/** Profiles link as `/@handle`; the handle itself only exists in that URL. */
+function handleFromProfileUrl(url: unknown): string | null {
+  if (typeof url !== "string") return null;
+  const match = url.match(/\/@([\w.-]+)/);
+  return match ? `@${match[1]}` : null;
+}
+
+/**
+ * The player response only carries a truncated `short_description`; the full
+ * text lives in the watch page's secondary info, which YouTube.js exposes as a
+ * `Text` (runs joined, newlines included). Layouts without that block fall back
+ * to the truncated copy rather than dropping the description.
+ */
+function fullDescription(videoInfo: any): string | null {
+  const expanded = videoInfo?.secondary_info?.description?.toString?.();
+  if (typeof expanded === "string" && expanded.trim()) return expanded;
+
+  const short = videoInfo?.basic_info?.short_description;
+  return typeof short === "string" && short.trim() ? short : null;
+}
+
+/**
+ * The player response carries `publish_date` (an ISO timestamp), which feed
+ * nodes do not, so `normalizeVideo` cannot find a publish time here.
+ */
+function fullPublishDate(videoInfo: any): string | null {
+  const raw = videoInfo?.basic_info?.publish_date ?? videoInfo?.basic_info?.upload_date;
+  if (typeof raw !== "string") return null;
+  const date = new Date(raw);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 export function normalizeVideoDetails(videoInfo: any): NormalizedVideoDetails {
   const basic = videoInfo.basic_info || videoInfo;
   const video: NormalizedVideo = normalizeVideo(basic);
+
+  // `basic_info` is shaped like a player response, not a feed node: the channel
+  // lives in its own `channel` object, so `normalizeVideo` would have read the
+  // *video* id as the channel id. The watch page's owner block has the name,
+  // handle and avatar; prefer it and fall back to the player response.
+  const author = videoInfo?.secondary_info?.owner?.author;
+  const channel: NormalizedChannelSnippet = {
+    id: String(author?.id ?? basic.channel?.id ?? basic.channel_id ?? ""),
+    name: String(
+      videoInfo?.secondary_info?.owner?.title?.toString?.() ?? basic.channel?.name ?? "",
+    ),
+    handle: handleFromProfileUrl(author?.url),
+    thumbnails: normalizeThumbnails(author?.thumbnails ?? basic.channel?.thumbnails),
+  };
+
   return {
     ...video,
+    channel,
+    description: fullDescription(videoInfo),
+    publishedAt: fullPublishDate(videoInfo) ?? video.publishedAt,
     keywords: Array.isArray(basic.keywords) ? basic.keywords.map(String) : [],
     category: basic.category ? String(basic.category) : null,
     allowRatings: Boolean(basic.allow_ratings),
@@ -239,4 +310,53 @@ export function normalizeFeedVideo(node: any, channel?: NormalizedChannelSnippet
   }
   const video = normalizeVideo(node);
   return channel ? { ...video, channel } : video;
+}
+
+// ── Comments ───────────────────────────────────────────────
+
+/**
+ * A `CommentThread` wraps the comment in `comment`, and YouTube also sends
+ * threads without one (retired items, continuations), so drop those instead of
+ * emitting empty entries.
+ */
+export function normalizeComment(thread: any): NormalizedComment | null {
+  const comment = thread?.comment;
+  if (!comment?.comment_id) return null;
+
+  const author = comment.author;
+  return {
+    id: String(comment.comment_id),
+    author: {
+      id: author?.id ? String(author.id) : null,
+      name: String(author?.name ?? ""),
+      handle: handleFromProfileUrl(author?.url),
+      thumbnails: normalizeThumbnails(author?.thumbnails),
+      isChannelOwner: Boolean(comment.author_is_channel_owner),
+      isMember: Boolean(comment.is_member),
+    },
+    content: String(comment.content?.toString?.() ?? ""),
+    likeCount: parseCompactCount(comment.like_count),
+    replyCount: parseCompactCount(comment.reply_count),
+    publishedAt: parseRelativeDate(comment.published_time),
+    isPinned: Boolean(comment.is_pinned),
+    isHearted: Boolean(comment.is_hearted),
+  };
+}
+
+/**
+ * The comments header carries the total count, but only on a first page —
+ * continuation pages are just another batch of threads.
+ */
+export function normalizeCommentsPage(page: any): {
+  items: NormalizedComment[];
+  estimatedResults: number | null;
+} {
+  const items = (page?.contents ?? [])
+    .map((thread: any) => normalizeComment(thread))
+    .filter((comment: NormalizedComment | null): comment is NormalizedComment => comment !== null);
+
+  return {
+    items,
+    estimatedResults: parseCompactCount(page?.header?.comments_count?.toString?.()),
+  };
 }

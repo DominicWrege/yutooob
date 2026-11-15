@@ -1,8 +1,9 @@
 import { Hono } from "hono";
 import { zValidator } from "@hono/zod-validator";
 import { z } from "zod";
+import { Utils } from "youtubei.js";
 import { getChannelFeed, getChannelVideosPage, getInnertube } from "../services/youtube.js";
-import { normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
+import { normalizeCommentsPage, normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
 import { continueFeed, saveCursor } from "../services/cursors.js";
 
@@ -63,6 +64,60 @@ youtube.get("/video/:id", zValidator("param", z.object({ id: videoId })), async 
     return c.json({ error: "Video not found or unavailable" }, 404);
   }
 });
+
+// GET /api/youtube/comments/:videoId?continuation=...&sort=top|new
+youtube.get(
+  "/comments/:videoId",
+  zValidator("param", z.object({ videoId })),
+  zValidator(
+    "query",
+    z.object({
+      continuation: z.string().min(1).optional(),
+      sort: z.enum(["top", "new"]).default("top"),
+    }),
+  ),
+  async (c) => {
+    const videoIdParam = c.req.valid("param").videoId;
+    const { continuation, sort } = c.req.valid("query");
+    const yt = await getInnertube();
+
+    try {
+      let page: any;
+      // The total is a header on the first page only, so carry it in the cursor.
+      let total: number | null = null;
+
+      if (continuation) {
+        const resumed = await continueFeed(continuation);
+        if (!resumed) {
+          return c.json({ error: "Comments cursor expired", message: "Reload the comments" }, 410);
+        }
+        page = resumed.feed;
+        total = typeof resumed.data === "number" ? resumed.data : null;
+      } else {
+        page = await yt.getComments(videoIdParam, sort === "new" ? "NEWEST_FIRST" : "TOP_COMMENTS");
+      }
+
+      const normalized = normalizeCommentsPage(page);
+      const estimatedResults = normalized.estimatedResults ?? total;
+
+      return c.json({
+        items: normalized.items,
+        continuation: saveCursor(page, estimatedResults),
+        estimatedResults,
+      });
+    } catch (err) {
+      // YouTube answers a video with no readable comments (turned off, or the
+      // thread is gone) with a page that has no items; the library surfaces that
+      // as an error, but it is a result, not a failure.
+      if (err instanceof Utils.InnertubeError && /did not have any content/i.test(err.message)) {
+        return c.json({ items: [], continuation: null, estimatedResults: null });
+      }
+
+      logger.error({ err, videoId: videoIdParam }, "comments fetch failed");
+      return c.json({ error: "Comments unavailable" }, 502);
+    }
+  },
+);
 
 // GET /api/youtube/channel/:id
 youtube.get("/channel/:id", zValidator("param", z.object({ id: channelId })), async (c) => {

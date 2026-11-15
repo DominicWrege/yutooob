@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phases 1–2 complete — proxy, search, video metadata, and SABR playback. Sign-in is delegated to **Authelia** (OIDC); subscriptions are next.
+**Status:** Phases 1–6 complete — proxy, search, video metadata with descriptions, SABR playback, comments, sign-in delegated to **Authelia** (OIDC) and channel subscriptions.
 
 ## Quick Start
 
@@ -161,7 +161,8 @@ Current endpoints:
 | Method | Path | Description |
 |---|---|---|
 | `GET` | `/api/youtube/search?q=&continuation=` | Search YouTube (paged) |
-| `GET` | `/api/youtube/video/:id` | Video metadata |
+| `GET` | `/api/youtube/video/:id` | Video metadata, including the full description |
+| `GET` | `/api/youtube/comments/:videoId?continuation=&sort=top\|new` | Video comments (paged) |
 | `GET` | `/api/youtube/channel/:id` | Channel metadata |
 | `GET` | `/api/youtube/channel/:id/videos?continuation=` | Channel uploads (paged) |
 | `GET` | `/api/youtube/streaming/:id` | SABR streaming config |
@@ -176,8 +177,8 @@ Current endpoints:
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/health` | Health check |
 
-Pagination cursors are opaque: search and channel cursors are single-use and
-answer `410` once stale, while the feed's offset cursor answers `400` if it
+Pagination cursors are opaque: search, channel and comment cursors are single-use
+and answer `410` once stale, while the feed's offset cursor answers `400` if it
 cannot be decoded.
 API routes are rate limited per client (see `RATE_LIMIT_MAX`), and `429`
 responses carry `Retry-After`.

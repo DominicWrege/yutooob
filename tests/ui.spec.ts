@@ -56,6 +56,63 @@ test.describe("Frontend UI", () => {
     expect(containerError).toBeFalsy();
   });
 
+  test("watch page shows the description and comments", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/watch?v=J2aJlb-bmuM");
+
+    const description = page.getByTestId("video-description");
+    await expect(description).toBeVisible({ timeout: 20_000 });
+    expect((await description.innerText()).trim().length).toBeGreaterThan(0);
+
+    const comments = page.getByTestId("comments");
+    await expect(comments.getByRole("heading", { name: /Comments/ })).toBeVisible();
+    const items = comments.getByRole("listitem");
+    await expect(items.first()).toBeVisible({ timeout: 20_000 });
+
+    const initial = await items.count();
+    expect(initial).toBeGreaterThan(0);
+
+    await comments.getByRole("button", { name: "Load more comments" }).click();
+    await expect.poll(() => items.count(), { timeout: 30_000 }).toBeGreaterThan(initial);
+  });
+
+  test("watch page can switch comment sorting", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/watch?v=J2aJlb-bmuM");
+
+    const comments = page.getByTestId("comments");
+    await expect(comments.getByRole("listitem").first()).toBeVisible({ timeout: 20_000 });
+    const firstBefore = await comments.getByRole("listitem").first().innerText();
+
+    await comments.getByRole("button", { name: "Newest" }).click();
+
+    // Re-sorting refetches the first page; the top comment changes.
+    await expect
+      .poll(() => comments.getByRole("listitem").first().innerText(), { timeout: 30_000 })
+      .not.toBe(firstBefore);
+    await expect(comments.getByRole("button", { name: "Newest" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+  });
+
+  test("watch page expands a long description and links its URLs", async ({ page }) => {
+    test.setTimeout(60_000);
+    // This video's description is several paragraphs with links in it.
+    await page.goto("/watch?v=dQw4w9WgXcQ");
+
+    const description = page.getByTestId("video-description");
+    await expect(description).toBeVisible({ timeout: 20_000 });
+
+    // URLs become anchors rather than plain text, and never HTML.
+    const links = description.getByRole("link");
+    expect(await links.count()).toBeGreaterThan(0);
+    expect(await links.first().getAttribute("href")).toMatch(/^https?:\/\//);
+
+    await description.getByRole("button", { name: "Show more" }).click();
+    await expect(description.getByRole("button", { name: "Show less" })).toBeVisible();
+  });
+
   test("mobile navigation opens from the sidebar toggle", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");

@@ -8,6 +8,8 @@ import { formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import SubscribeButton from "@/components/channel/SubscribeButton.vue";
+import VideoDescription from "@/components/video/VideoDescription.vue";
+import CommentSection from "@/components/video/CommentSection.vue";
 
 const route = useRoute();
 const { getVideo } = useYouTube();
@@ -92,6 +94,10 @@ watch(() => route.query.v, loadVideo, { immediate: true });
       {{ formatViewCount(video.viewCount) }}
       <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
     </p>
+
+    <VideoDescription :description="video.description" />
+
+    <CommentSection :video-id="video.id" />
   </div>
 
   <div v-else class="p-4 text-muted-foreground">No video selected.</div>

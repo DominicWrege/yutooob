@@ -29,6 +29,26 @@ export interface NormalizedVideoDetails extends NormalizedVideo {
   allowRatings: boolean;
 }
 
+export interface NormalizedCommentAuthor {
+  id: string | null;
+  name: string;
+  handle: string | null;
+  thumbnails: NormalizedThumbnail[];
+  isChannelOwner: boolean;
+  isMember: boolean;
+}
+
+export interface NormalizedComment {
+  id: string;
+  author: NormalizedCommentAuthor;
+  content: string;
+  likeCount: number | null;
+  replyCount: number | null;
+  publishedAt: string | null;
+  isPinned: boolean;
+  isHearted: boolean;
+}
+
 export interface PaginatedResponse<T> {
   items: T[];
   continuation?: string | null;
