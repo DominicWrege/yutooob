@@ -244,8 +244,6 @@ mount.
 
 ```caddyfile
 yutooob.example.com {
-	encode zstd gzip
-
 	@api path /api/*
 	handle @api {
 		reverse_proxy 127.0.0.1:3001 {
@@ -261,7 +259,9 @@ yutooob.example.com {
 	}
 
 	handle {
-		root * ${config.services.yutooob.package}/share/yutooob/web
+		# nix build .#yutooob --print-out-paths, then append /share/yutooob/web
+		root * /nix/store/…-yutooob-0.1.0/share/yutooob/web
+		encode zstd gzip
 		@assets path /assets/*
 		header @assets Cache-Control "public, max-age=31536000, immutable"
 		try_files {path} /index.html
@@ -272,7 +272,9 @@ yutooob.example.com {
 
 Those `/api` settings are the Caddy spelling of the nginx vhost the module writes
 (`proxy_buffering off` and 300 s read/write): without them a video plays for a few
-seconds and then hangs.
+seconds and then hangs. `encode` sits inside the static handler on purpose — the
+API is either JSON (small) or video segments that are already compressed, and
+wrapping it would only put the encoder in the playback path.
 
 #### nginx front
 
