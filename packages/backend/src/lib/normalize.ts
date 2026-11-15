@@ -102,11 +102,22 @@ function normalizeThumbnails(thumbnails: unknown): NormalizedThumbnail[] {
 }
 
 function normalizeChannelSnippet(node: any): NormalizedChannelSnippet {
+  // A feed node's own `id` is the *video* id; the channel lives on `author`
+  // (search results, video renderers) or `channel` (player responses). Reading
+  // `node.id` here made every search result link to `/channel/<videoId>`.
+  const author = node?.author && typeof node.author === "object" ? node.author : undefined;
+  const channel = node?.channel && typeof node.channel === "object" ? node.channel : undefined;
+  const channelNode = author ?? channel ?? {};
+
   return {
-    id: String(node.id || ""),
-    name: String(node.name || node.author?.name || ""),
-    handle: node.handle ? String(node.handle) : null,
-    thumbnails: normalizeThumbnails(node.thumbnails || node.author?.thumbnails),
+    id: String(channelNode.id ?? node?.channel_id ?? node?.id ?? ""),
+    name: String(node?.name ?? channelNode.name ?? ""),
+    handle: channelNode.handle
+      ? String(channelNode.handle)
+      : node?.handle
+        ? String(node.handle)
+        : null,
+    thumbnails: normalizeThumbnails(channelNode.thumbnails ?? node?.thumbnails),
   };
 }
 

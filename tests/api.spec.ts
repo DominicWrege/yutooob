@@ -19,6 +19,22 @@ test.describe("API endpoints", () => {
     expect(body.items.length).toBeGreaterThan(0);
   });
 
+  test("search results point at the channel, not the video", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/search?q=lofi`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    const item = body.items.find((entry: any) => entry.channel?.id);
+    expect(item).toBeTruthy();
+    // YouTube channel ids start with "UC"; a video id here would make the
+    // channel page 404 when a search result's channel link is clicked.
+    expect(item.channel.id).toMatch(/^UC[\w-]{22}$/);
+    expect(item.channel.id).not.toBe(item.id);
+
+    const channel = await request.get(`${API_BASE}/youtube/channel/${item.channel.id}`);
+    expect(channel.status()).toBe(200);
+    expect(await channel.json()).toHaveProperty("id", item.channel.id);
+  });
+
   test("search pages through a continuation", async ({ request }) => {
     const first = await request.get(`${API_BASE}/youtube/search?q=lofi`);
     const page = await first.json();

@@ -20,6 +20,23 @@ test.describe("Frontend UI", () => {
     await expect(page.locator("h1")).toContainText("Results for");
   });
 
+  test("channel link in a search result opens that channel", async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto("/search?q=lofi");
+
+    const channelLinks = page.locator("a[href^='/channel/']");
+    await expect(channelLinks.first()).toBeVisible({ timeout: 20_000 });
+    const href = await channelLinks.first().getAttribute("href");
+    // Search results used to put the *video* id in the channel link, which the
+    // channel page then answered with "Channel not found or unavailable".
+    expect(href).toMatch(/^\/channel\/UC[\w-]{22}$/);
+
+    await channelLinks.first().click();
+    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page.locator(".text-destructive")).toHaveCount(0);
+    await expect(page.locator("h1")).not.toHaveText(/Channel not found/, { timeout: 20_000 });
+  });
+
   test("search loads more results when scrolled", async ({ page }) => {
     test.setTimeout(60_000);
     await page.goto("/search?q=lofi");
