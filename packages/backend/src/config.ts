@@ -4,6 +4,12 @@ const redirectUri = process.env.OIDC_REDIRECT_URI || "http://localhost:5173/api/
 
 export const config = {
   port: parseInt(process.env.PORT || "3001", 10),
+  /**
+   * Interface to bind. A reverse proxy on the same host only needs loopback;
+   * 0.0.0.0 is the container-friendly default, where nothing else can reach
+   * the port.
+   */
+  host: process.env.HOST || "0.0.0.0",
   corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
   databasePath: process.env.DATABASE_PATH || "./data/yutooob.db",
 

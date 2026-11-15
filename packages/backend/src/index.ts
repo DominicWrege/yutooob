@@ -59,7 +59,10 @@ app.get("/api/health", (c) => c.json({ status: "ok" }));
 
 // Start server
 async function start(): Promise<void> {
-  logger.info({ port: config.port, oidcIssuer: config.oidc.issuer }, "starting backend");
+  logger.info(
+    { host: config.host, port: config.port, oidcIssuer: config.oidc.issuer },
+    "starting backend",
+  );
 
   if (!config.oidc.clientSecret) {
     logger.warn("OIDC_CLIENT_SECRET is not set; sign-in will fail until the client is configured");
@@ -76,8 +79,8 @@ async function start(): Promise<void> {
     (err) => logger.error({ err }, "YouTube.js session init failed"),
   );
 
-  serve({ fetch: app.fetch, port: config.port }, (info) => {
-    logger.info({ port: info.port }, "listening");
+  serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
+    logger.info({ host: config.host, port: info.port }, "listening");
   });
 }
 
