@@ -66,18 +66,27 @@ function bestImage(images: { url: string }[] | undefined): string {
   <div v-else-if="error" class="p-4 text-destructive">{{ error }}</div>
 
   <div v-else-if="channel">
-    <div class="relative h-32 sm:h-40 bg-gradient-to-r from-muted to-muted/40 overflow-hidden">
+    <!-- The banner image is a wide strip (2560x424 from YouTube). Matching that
+         aspect ratio shows all of it; a fixed pixel height cropped the artwork
+         on wide viewports. -->
+    <div
+      data-testid="channel-banner"
+      class="relative aspect-[3/1] overflow-hidden bg-gradient-to-r from-muted to-muted/40 sm:aspect-[6/1]"
+    >
       <img
         v-if="channel.banner.length"
         :src="bestImage(channel.banner)"
         alt=""
-        class="w-full h-full object-cover"
+        class="h-full w-full object-cover"
       />
     </div>
 
-    <div class="px-4 pb-2">
+    <!-- Lift the header above the banner: the banner is positioned, so without
+         this the avatar's overlapping half was painted behind it and clipped. -->
+    <div class="relative z-10 px-4 pb-2">
       <div class="flex flex-col sm:flex-row sm:items-center gap-4 -mt-10">
         <img
+          data-testid="channel-avatar"
           :src="bestImage(channel.thumbnails)"
           :alt="channel.name"
           class="size-20 rounded-full border-4 border-background object-cover bg-muted"

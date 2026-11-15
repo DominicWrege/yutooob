@@ -61,6 +61,29 @@ test.describe("Frontend UI", () => {
     await expect.poll(() => cards.count(), { timeout: 45_000 }).toBeGreaterThan(initial);
   });
 
+  test("channel header shows the banner and paints the avatar over it", async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.goto("/channel/UCKOvOaJv4GK-oDqx-sj7VVg");
+    await expect(page.locator("h1")).toHaveText("Chubbyemu", { timeout: 45_000 });
+
+    // The banner uses the source image's wide aspect ratio (YouTube's strip is
+    // 2560x424), so object-cover does not crop the artwork on wide viewports.
+    const banner = page.getByTestId("channel-banner");
+    const box = (await banner.boundingBox())!;
+    expect(Math.abs(box.width / box.height - 2560 / 424)).toBeLessThan(0.15);
+
+    // The avatar overlaps the banner and must be painted above it: as a plain
+    // static image inside a relative banner it used to vanish behind the image.
+    const avatar = page.getByTestId("channel-avatar");
+    const avatarBox = (await avatar.boundingBox())!;
+    expect(avatarBox.y).toBeLessThan(box.y + box.height);
+    const topmost = await page.evaluate(
+      ({ x, y }) => document.elementFromPoint(x, y)?.tagName ?? null,
+      { x: avatarBox.x + avatarBox.width / 2, y: avatarBox.y + avatarBox.height / 2 },
+    );
+    expect(topmost).toBe("IMG");
+  });
+
   test("channel tabs switch to shorts and playlists", async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto("/channel/UCXuqSBlHAE6Xw-yeJA0Tunw");
