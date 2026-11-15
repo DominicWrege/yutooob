@@ -98,6 +98,23 @@ components:
           type: string
           format: uri
 
+    OpmlImportResult:
+      type: object
+      required: [imported, skipped, invalid, total]
+      properties:
+        imported:
+          type: integer
+          description: Channels that were not subscribed before.
+        skipped:
+          type: integer
+          description: Channels that were already subscribed.
+        invalid:
+          type: integer
+          description: Feed outlines that did not name a YouTube channel.
+        total:
+          type: integer
+          description: YouTube channels found in the document.
+
     # ── YouTube data ─────────────────────────────────────
 
     Video:
@@ -565,6 +582,56 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+
+  /subscriptions/opml:
+    get:
+      tags: [Subscriptions]
+      summary: Export subscriptions as OPML
+      description: |
+        Returns the signed-in user's channels as an OPML 2.0 document, with one
+        outline per channel and YouTube's RSS feed as `xmlUrl`. The same format
+        YouTube's takeout exports and other readers import.
+      responses:
+        "200":
+          description: OPML document.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              description: Attachment filename.
+          content:
+            text/x-opml:
+              schema:
+                type: string
+    post:
+      tags: [Subscriptions]
+      summary: Import subscriptions from OPML
+      description: |
+        Accepts an OPML document and subscribes to every YouTube channel it
+        names. Channel ids are read from `channel_id` query parameters and
+        `/channel/` URLs; outlines that do not point at a YouTube channel are
+        counted as invalid and skipped. Channels that are already subscribed are
+        reported as skipped, so re-importing the same document is harmless.
+      requestBody:
+        required: true
+        content:
+          text/x-opml:
+            schema:
+              type: string
+          application/xml:
+            schema:
+              type: string
+      responses:
+        "200":
+          description: Import summary.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OpmlImportResult"
+        "400":
+          description: The document is not valid OPML, or lists too many channels.
+        "413":
+          description: The document is larger than 1 MB.
 
   # ── YouTube data ───────────────────────────────────────
 

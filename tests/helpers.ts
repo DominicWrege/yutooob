@@ -30,6 +30,37 @@ export async function callApi(
   );
 }
 
+/**
+ * Call the API and keep the raw body, for endpoints that are not JSON (OPML
+ * exports) or that take a non-JSON request body (OPML imports).
+ */
+export async function callApiText(
+  page: Page,
+  path: string,
+  init?: { method?: string; body?: string; contentType?: string },
+): Promise<{ status: number; text: string; contentType: string; disposition: string }> {
+  return page.evaluate(
+    async ({ path, method, body, contentType }) => {
+      const headers: Record<string, string> = {};
+      if (contentType) headers["content-type"] = contentType;
+
+      const res = await fetch(`/api${path}`, { method, headers, body });
+      return {
+        status: res.status,
+        text: await res.text(),
+        contentType: res.headers.get("content-type") ?? "",
+        disposition: res.headers.get("content-disposition") ?? "",
+      };
+    },
+    {
+      path,
+      method: init?.method ?? "GET",
+      body: init?.body,
+      contentType: init?.contentType,
+    },
+  );
+}
+
 /** Sign in through the fixture provider started by playwright.config.ts. */
 export async function signIn(page: Page): Promise<void> {
   await page.goto("/");

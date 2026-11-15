@@ -57,4 +57,39 @@ test.describe("Subscriptions in the UI", () => {
 
     await callApi(page, `/subscriptions/${TEST_CHANNEL.channelId}`, { method: "DELETE" });
   });
+  test("imports and exports the subscription list as OPML", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+    await unsubscribeAll(page);
+
+    await page.goto("/subscriptions");
+    await expect(page.getByText("You are not subscribed to any channel yet.")).toBeVisible({
+      timeout: 30_000,
+    });
+
+    const imported = "UCzyxwvutsrqponmlkjihgfe"; // 22 characters after "UC"
+    const opml = `<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0"><body>
+  <outline text="Imported Channel" type="rss" xmlUrl="https://www.youtube.com/feeds/videos.xml?channel_id=${imported}" />
+</body></opml>`;
+
+    // The input is visually hidden behind the Import button, as usual.
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "subscriptions.opml",
+      mimeType: "text/x-opml",
+      buffer: Buffer.from(opml),
+    });
+
+    await expect(page.getByText("Imported 1 channel")).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByText("Imported Channel")).toBeVisible({ timeout: 15_000 });
+
+    const download = page.waitForEvent("download");
+    await page.getByRole("button", { name: "Export OPML" }).click();
+    expect((await download).suggestedFilename()).toBe("yutooob-subscriptions.opml");
+
+    await page.getByRole("button", { name: "Unsubscribe" }).first().click();
+    await expect(page.getByText("You are not subscribed to any channel yet.")).toBeVisible({
+      timeout: 15_000,
+    });
+  });
 });

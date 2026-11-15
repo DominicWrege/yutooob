@@ -8,6 +8,14 @@ interface FeedPage {
   continuation?: string | null;
 }
 
+/** Summary of an OPML import, as reported by the backend. */
+export interface OpmlImportResult {
+  imported: number;
+  skipped: number;
+  invalid: number;
+  total: number;
+}
+
 /** The minimum a channel needs to be subscribable. */
 export interface SubscribeTarget {
   id: string;
@@ -102,6 +110,24 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
     }
   }
 
+  /** Upload an OPML document and refresh the lists it changed. */
+  async function importOpml(document: string): Promise<OpmlImportResult> {
+    const result = await api.postText<OpmlImportResult>(
+      "/subscriptions/opml",
+      document,
+      "text/x-opml",
+    );
+
+    await fetchSubscriptions();
+    void fetchFeed();
+    return result;
+  }
+
+  /** Download the subscription list as an OPML document. */
+  function exportOpml(): Promise<Blob> {
+    return api.getBlob("/subscriptions/opml");
+  }
+
   /** Forget the signed-in user's subscriptions (on sign-out). */
   function reset(): void {
     channels.value = [];
@@ -124,6 +150,8 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
     unsubscribe,
     fetchFeed,
     loadMoreFeed,
+    importOpml,
+    exportOpml,
     reset,
   };
 });

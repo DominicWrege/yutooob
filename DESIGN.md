@@ -21,7 +21,7 @@ Inspiration: [kira](https://github.com/LuanRT/kira) — the official YouTube.js 
 | Video browsing | Search, channel pages, playlists, subscription feed |
 | Video playback | SABR/UMP streaming via googlevideo + Shaka Player, proxied through the backend |
 | User accounts | Authelia SSO (OIDC authorization code + PKCE) |
-| Channel subscriptions | Subscribe/unsubscribe to channels; the signed-in landing page |
+| Channel subscriptions | Subscribe/unsubscribe to channels; the signed-in landing page; OPML import/export |
 | Dark mode | Via Tailwind CSS 4 `dark:` variant + VueUse `useDark` |
 
 ---
@@ -385,6 +385,8 @@ refreshed on every sign-in. Groups are stored so later features can gate on them
 | `POST` | `/api/subscriptions` | required | Subscribe to a channel `{ channelId, channelName, channelThumbnail }` |
 | `DELETE` | `/api/subscriptions/:channelId` | required | Unsubscribe from a channel |
 | `GET` | `/api/subscriptions/feed` | required | Recent videos from all subscribed channels |
+| `GET` | `/api/subscriptions/opml` | required | Export the list as an OPML 2.0 document |
+| `POST` | `/api/subscriptions/opml` | required | Import channels from an OPML document |
 
 #### Subscription Feed Algorithm
 
@@ -412,6 +414,34 @@ pages; the client de-duplicates by video id.
   channel endpoints
 - Bound the merged list (300) so a large subscription list cannot grow a
   response without limit
+
+#### OPML import/export
+
+The subscription list moves between YouTube, podcast readers and this app as
+OPML. Export writes a flat OPML 2.0 document with one outline per channel:
+
+```xml
+<outline text="Linus Tech Tips" title="Linus Tech Tips" type="rss"
+         xmlUrl="https://www.youtube.com/feeds/videos.xml?channel_id=UC…"
+         htmlUrl="https://www.youtube.com/channel/UC…"/>
+```
+
+That is the same shape YouTube's takeout uses, so the file imports elsewhere
+(and back here) without conversion.
+
+Import is deliberately tolerant, because OPML from other tools varies: outlines
+may be nested under category folders, and the channel may only appear as an
+`htmlUrl`. A channel id is accepted from a `channel_id=` query parameter or a
+`/channel/UC…` path in any URL attribute; folder outlines are ignored and feed
+outlines that do not name a YouTube channel are counted as `invalid`. Duplicate
+channels collapse, and channels that are already subscribed count as `skipped`,
+so re-importing the same file is a no-op.
+
+Names come from the outline's `title`/`text`, falling back to the channel id.
+Import does not call YouTube: a large list stays one fast request instead of
+hundreds of browse calls, and a subscribed channel's thumbnail is optional.
+The document is capped at 1 MB and 2000 channels; both limits are checked by the
+route and mirrored in the UI before upload.
 
 **Alternative approach:** Instead of fetching all channel videos, we can use YouTube's "subscriptions" browse endpoint, which returns a unified feed. YouTube.js exposes this via `innertube.getSubscriptionsFeed()`. However, this requires an authenticated (logged-in) YouTube session with OAuth, which is more complex. For v1, the channel-by-channel approach is simpler and avoids YouTube OAuth entirely.
 
@@ -505,7 +535,7 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 | Tag | Endpoints |
 |---|---|
 | **Auth** | `GET /api/auth/login`, `GET /api/auth/callback`, `GET /api/auth/me`, `POST /api/auth/logout` |
-| **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed` |
+| **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed`, `GET/POST /api/subscriptions/opml` |
 | **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/home`, `/streaming/{videoId}`, `/po-token/{videoId}` |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 

@@ -32,9 +32,35 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+async function requestBlob(path: string): Promise<Blob> {
+  const res = await fetch(`${BASE_URL}${path}`);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, body.message || body.error || `HTTP ${res.status}`);
+  }
+  return res.blob();
+}
+
+/** POST a raw body (OPML, …) rather than JSON. */
+async function postText<T>(path: string, body: string, contentType: string): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": contentType },
+    body,
+  });
+  if (!res.ok) {
+    const parsed = await res.json().catch(() => ({}));
+    throw new ApiError(res.status, parsed.message || parsed.error || `HTTP ${res.status}`);
+  }
+  return res.json();
+}
+
 export const api = {
   get: <T>(path: string) => request<T>(path),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),
+  getBlob: (path: string) => requestBlob(path),
+  postText: <T>(path: string, body: string, contentType: string) =>
+    postText<T>(path, body, contentType),
 };

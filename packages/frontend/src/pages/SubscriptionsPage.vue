@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref, useTemplateRef } from "vue";
 import { useAuthStore } from "@/stores/auth";
-import { useSubscriptionsStore } from "@/stores/subscriptions";
+import { type OpmlImportResult, useSubscriptionsStore } from "@/stores/subscriptions";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import { useToast } from "@/composables/useToast";
 import { Button } from "@/components/ui/button";
@@ -12,7 +12,65 @@ const auth = useAuthStore();
 const subscriptions = useSubscriptionsStore();
 
 const pendingChannel = ref<string | null>(null);
+const importing = ref(false);
+const exporting = ref(false);
+const importInput = useTemplateRef<HTMLInputElement>("importInput");
 const toast = useToast();
+
+/** Matches the backend's limit, so an oversized file fails before uploading. */
+const MAX_OPML_BYTES = 1024 * 1024;
+
+function importSummary(result: OpmlImportResult): string {
+  const parts = [
+    result.imported
+      ? `Imported ${result.imported} channel${result.imported === 1 ? "" : "s"}`
+      : "No new channels",
+  ];
+  if (result.skipped) parts.push(`${result.skipped} already subscribed`);
+  if (result.invalid) parts.push(`${result.invalid} not a YouTube channel`);
+  return parts.join(", ");
+}
+
+async function importOpml(event: Event): Promise<void> {
+  const input = event.target as HTMLInputElement;
+  const file = input.files?.[0];
+  // Clearing the value lets the same file be picked again after a fix.
+  input.value = "";
+  if (!file) return;
+
+  if (file.size > MAX_OPML_BYTES) {
+    toast.show("OPML file is too large (max 1 MB)", "error");
+    return;
+  }
+
+  importing.value = true;
+  try {
+    toast.show(importSummary(await subscriptions.importOpml(await file.text())));
+  } catch (e: any) {
+    toast.show(e?.message ?? "Could not import the OPML file", "error");
+  } finally {
+    importing.value = false;
+  }
+}
+
+async function exportOpml(): Promise<void> {
+  exporting.value = true;
+  try {
+    const blob = await subscriptions.exportOpml();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "yutooob-subscriptions.opml";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  } catch (e: any) {
+    toast.show(e?.message ?? "Could not export subscriptions", "error");
+  } finally {
+    exporting.value = false;
+  }
+}
 
 onMounted(async () => {
   if (!auth.loaded) await auth.fetchMe();
@@ -72,9 +130,31 @@ async function unsubscribe(channelId: string): Promise<void> {
       </div>
     </section>
 
-    <section v-if="subscriptions.channels.length">
-      <h2 class="text-lg font-semibold mb-3">Channels</h2>
-      <ul class="divide-y rounded-lg border">
+    <section class="space-y-3">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Channels</h2>
+        <div class="flex items-center gap-2">
+          <input
+            ref="importInput"
+            type="file"
+            accept=".opml,.xml,text/x-opml,application/xml,text/xml"
+            class="hidden"
+            @change="importOpml"
+          />
+          <Button variant="outline" size="sm" :disabled="importing" @click="importInput?.click()">
+            Import OPML
+          </Button>
+          <Button variant="outline" size="sm" :disabled="exporting" @click="exportOpml">
+            Export OPML
+          </Button>
+        </div>
+      </div>
+
+      <p v-if="!subscriptions.channels.length" class="text-sm text-muted-foreground">
+        Import an OPML file to bring over a list from YouTube or another reader.
+      </p>
+
+      <ul v-else class="divide-y rounded-lg border">
         <li
           v-for="channel in subscriptions.channels"
           :key="channel.channelId"

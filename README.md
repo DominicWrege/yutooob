@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phases 1–8 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC) and channel subscriptions. Signing in is the only way to a subscription feed; anonymous visitors land on one very special video.
+**Status:** Phases 1–8 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC), channel subscriptions and OPML import/export. Signing in is the only way to a subscription feed; anonymous visitors land on one very special video.
 
 ## Quick Start
 
@@ -183,6 +183,8 @@ Current endpoints:
 | `POST` | `/api/subscriptions` | Subscribe (`409` if already subscribed) |
 | `DELETE` | `/api/subscriptions/:channelId` | Unsubscribe |
 | `GET` | `/api/subscriptions/feed?continuation=` | Recent uploads from those channels (paged) |
+| `GET` | `/api/subscriptions/opml` | Export subscriptions as an OPML document |
+| `POST` | `/api/subscriptions/opml` | Import channels from an OPML document |
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/health` | Health check |
 

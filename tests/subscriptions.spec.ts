@@ -1,5 +1,11 @@
 import { test, expect } from "@playwright/test";
-import { TEST_CHANNEL as CHANNEL, callApi, signIn, unsubscribeAll } from "./helpers";
+import {
+  TEST_CHANNEL as CHANNEL,
+  callApi,
+  callApiText,
+  signIn,
+  unsubscribeAll,
+} from "./helpers";
 
 test.describe("Subscriptions", () => {
   test("rejects unauthenticated requests", async ({ request }) => {
@@ -75,5 +81,115 @@ test.describe("Subscriptions", () => {
       method: "DELETE",
     });
     expect(missing.status).toBe(404);
+  });
+  test("exports subscriptions as OPML", async ({ page }) => {
+    test.setTimeout(60_000);
+    await signIn(page);
+    await unsubscribeAll(page);
+    await callApi(page, "/subscriptions", { method: "POST", body: CHANNEL });
+
+    const exported = await callApiText(page, "/subscriptions/opml");
+    expect(exported.status).toBe(200);
+    expect(exported.contentType).toContain("text/x-opml");
+    expect(exported.disposition).toContain("yutooob-subscriptions.opml");
+    expect(exported.text).toContain('<opml version="2.0">');
+    // YouTube's own feed URL shape, so other readers can import the file.
+    expect(exported.text).toContain(
+      `xmlUrl="https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL.channelId}"`,
+    );
+    expect(exported.text).toContain('title="Linus Tech Tips"');
+
+    // The document is importable back into the app (and elsewhere).
+    await callApi(page, `/subscriptions/${CHANNEL.channelId}`, { method: "DELETE" });
+    const reimported = await callApiText(page, "/subscriptions/opml", {
+      method: "POST",
+      body: exported.text,
+      contentType: "text/x-opml",
+    });
+    expect(reimported.status).toBe(200);
+    expect(JSON.parse(reimported.text)).toMatchObject({ imported: 1, skipped: 0 });
+
+    await unsubscribeAll(page);
+  });
+
+  test("imports YouTube channels from an OPML document", async ({ page }) => {
+    test.setTimeout(90_000);
+    await signIn(page);
+    await unsubscribeAll(page);
+
+    // 22 characters after "UC", like every YouTube channel id.
+    const SECOND = "UCabcdefghijklmnopqrstuv";
+    const opml = `<?xml version="1.0" encoding="UTF-8"?>
+<opml version="2.0">
+  <head><title>Subscriptions</title></head>
+  <body>
+    <outline text="Subscriptions" title="Subscriptions">
+      <outline text="Linus Tech Tips" title="Linus Tech Tips" type="rss" xmlUrl="https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL.channelId}" />
+      <outline text="A second channel" type="rss" xmlUrl="https://www.youtube.com/channel/${SECOND}" />
+      <outline text="Duplicate of Linus" type="rss" xmlUrl="https://www.youtube.com/feeds/videos.xml?channel_id=${CHANNEL.channelId}" />
+      <outline text="Some podcast" type="rss" xmlUrl="https://example.com/feed.xml" />
+      <outline text="A folder without a feed" />
+    </outline>
+  </body>
+</opml>`;
+
+    const first = await callApiText(page, "/subscriptions/opml", {
+      method: "POST",
+      body: opml,
+      contentType: "text/x-opml",
+    });
+    expect(first.status).toBe(200);
+    expect(JSON.parse(first.text)).toEqual({ imported: 2, skipped: 0, invalid: 1, total: 2 });
+
+    const list = await callApi(page, "/subscriptions");
+    const channels: any[] = (list.body as any).channels;
+    expect(channels).toHaveLength(2);
+    const names = new Map(channels.map((channel) => [channel.channelId, channel.channelName]));
+    expect(names.get(CHANNEL.channelId)).toBe("Linus Tech Tips");
+    expect(names.get(SECOND)).toBe("A second channel");
+
+    // Re-importing the same document changes nothing.
+    const second = await callApiText(page, "/subscriptions/opml", {
+      method: "POST",
+      body: opml,
+      contentType: "text/x-opml",
+    });
+    expect(second.status).toBe(200);
+    expect(JSON.parse(second.text)).toEqual({ imported: 0, skipped: 2, invalid: 1, total: 2 });
+
+    await unsubscribeAll(page);
+    const after = await callApi(page, "/subscriptions");
+    expect((after.body as any).channels).toHaveLength(0);
+  });
+
+  test("rejects documents that are not OPML", async ({ page }) => {
+    await signIn(page);
+
+    const truncated = await callApiText(page, "/subscriptions/opml", {
+      method: "POST",
+      body: "<opml><body><outline",
+      contentType: "text/x-opml",
+    });
+    expect(truncated.status).toBe(400);
+
+    const notOpml = await callApiText(page, "/subscriptions/opml", {
+      method: "POST",
+      body: "<html><body>hi</body></html>",
+      contentType: "application/xml",
+    });
+    expect(notOpml.status).toBe(400);
+  });
+
+  test("rejects unauthenticated OPML requests", async ({ request }) => {
+    const API_BASE = "http://localhost:3001/api";
+    expect((await request.get(`${API_BASE}/subscriptions/opml`)).status()).toBe(401);
+    expect(
+      (
+        await request.post(`${API_BASE}/subscriptions/opml`, {
+          data: '<opml version="2.0"><body/></opml>',
+          headers: { "content-type": "text/x-opml" },
+        })
+      ).status(),
+    ).toBe(401);
   });
 });

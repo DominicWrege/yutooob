@@ -6,6 +6,13 @@ import { logger } from "../lib/logger.js";
 import type { NormalizedVideo } from "../lib/normalize.js";
 import { requireAuth, type AppEnv } from "../middleware/auth.js";
 import {
+  buildSubscriptionsOpml,
+  OpmlParseError,
+  OPML_MAX_BYTES,
+  OPML_MAX_ENTRIES,
+  parseSubscriptionsOpml,
+} from "../services/opml.js";
+import {
   addSubscription,
   listSubscriptions,
   removeSubscription,
@@ -107,6 +114,73 @@ subscriptions.delete("/:channelId", async (c) => {
   }
 
   return c.body(null, 204);
+});
+
+// GET /api/subscriptions/opml — the subscription list as an OPML document.
+subscriptions.get("/opml", async (c) => {
+  const channels = await listSubscriptions(c.get("userId"));
+  const opml = buildSubscriptionsOpml(channels);
+
+  c.header("Content-Type", "text/x-opml; charset=utf-8");
+  c.header("Content-Disposition", 'attachment; filename="yutooob-subscriptions.opml"');
+  return c.body(opml);
+});
+
+// POST /api/subscriptions/opml — import channels from an OPML document.
+subscriptions.post("/opml", async (c) => {
+  const declaredLength = Number(c.req.header("content-length") ?? 0);
+  if (declaredLength > OPML_MAX_BYTES) {
+    throw new HttpError(413, "PayloadTooLarge", "OPML document is too large (max 1 MB)");
+  }
+
+  const document = await c.req.text();
+  if (Buffer.byteLength(document, "utf8") > OPML_MAX_BYTES) {
+    throw new HttpError(413, "PayloadTooLarge", "OPML document is too large (max 1 MB)");
+  }
+
+  let parsed;
+  try {
+    parsed = parseSubscriptionsOpml(document);
+  } catch (err) {
+    if (err instanceof OpmlParseError) {
+      throw new HttpError(400, "InvalidOpml", err.message);
+    }
+    throw err;
+  }
+
+  if (parsed.entries.length > OPML_MAX_ENTRIES) {
+    throw new HttpError(
+      400,
+      "TooManyChannels",
+      `OPML lists too many channels (max ${OPML_MAX_ENTRIES})`,
+    );
+  }
+
+  const userId = c.get("userId");
+  let imported = 0;
+  let skipped = 0;
+
+  for (const entry of parsed.entries) {
+    const { created } = await addSubscription(userId, {
+      channelId: entry.channelId,
+      channelName: entry.name,
+      channelThumbnail: null,
+    });
+    if (created) imported += 1;
+    else skipped += 1;
+  }
+
+  logger.info(
+    { userId, imported, skipped, invalid: parsed.invalid },
+    "subscriptions: imported OPML",
+  );
+
+  return c.json({
+    imported,
+    skipped,
+    invalid: parsed.invalid,
+    total: parsed.entries.length,
+  });
 });
 
 // GET /api/subscriptions/feed?continuation=...
