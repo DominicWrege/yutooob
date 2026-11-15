@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  googlevideo@5.0.1: 59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832
+
 importers:
 
   .:
@@ -11,6 +14,9 @@ importers:
       '@playwright/test':
         specifier: ^1.61.1
         version: 1.61.1
+      googlevideo:
+        specifier: 5.0.1
+        version: 5.0.1(patch_hash=59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832)
       playwright:
         specifier: ^1.61.1
         version: 1.61.1
@@ -126,7 +132,7 @@ importers:
         version: 2.1.1
       googlevideo:
         specifier: 5.0.1
-        version: 5.0.1
+        version: 5.0.1(patch_hash=59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832)
       lucide-vue-next:
         specifier: ^1.0.0
         version: 1.0.0(vue@3.5.40(typescript@6.0.3))
@@ -5561,7 +5567,7 @@ snapshots:
     dependencies:
       minimist: 1.2.8
 
-  googlevideo@5.0.1:
+  googlevideo@5.0.1(patch_hash=59777b382fbab4f64da0b220f9e86e25b5320afd557b4817829435340785a832):
     dependencies:
       '@bufbuild/protobuf': 2.17.0
 

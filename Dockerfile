@@ -12,6 +12,7 @@ WORKDIR /app
 # Copy only the manifests first so a source change does not reinstall.
 FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY patches patches
 COPY packages/backend/package.json packages/backend/package.json
 COPY packages/frontend/package.json packages/frontend/package.json
 COPY packages/dev-idp/package.json packages/dev-idp/package.json

@@ -56,6 +56,9 @@ stdenvNoCC.mkDerivation {
     # `.pnpm`. It is 70 MB instead of 1.1 GB.
     mkdir -p "$TMPDIR/prod/packages"
     cp package.json pnpm-lock.yaml pnpm-workspace.yaml "$TMPDIR/prod/"
+    # pnpm-workspace.yaml points at pnpm patches, so the scratch project needs
+    # them too or the offline install fails with ERR_PNPM_PATCH_NOT_FOUND.
+    cp -a patches "$TMPDIR/prod/"
     for manifest in packages/*/package.json; do
       mkdir -p "$TMPDIR/prod/$(dirname "$manifest")"
       cp "$manifest" "$TMPDIR/prod/$manifest"

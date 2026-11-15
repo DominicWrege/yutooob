@@ -475,7 +475,7 @@ Minting runs on the backend (`services/poToken.ts`) because BotGuard needs a
 browser-ish global scope; jsdom supplies one. The token is content-bound, not
 user-bound, so one minted token per video serves every visitor.
 
-Two server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
+Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
 
 1. **A request must not announce its own track as fully buffered.** The SABR
    adapter marks every *other* active track as "fully buffered" to signal it
@@ -486,6 +486,17 @@ Two server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
 2. **`nextRequestPolicy.backoffTimeMs` is a request to retry, not a failure.**
    The adapter resends the same ABR request after the requested delay instead of
    failing the segment.
+3. **One network chunk can hold several complete segments.** Shaka learns a
+   format's segment table by asking for its `indexRange` (the `sidx`/`Cues`
+   box). The SABR answer starts with the init segment — which carries that
+   index — and can continue with media segments in the same chunk.
+   `SabrUmpProcessor` used to keep the *last* terminal result of a chunk, so an
+   index request could return media bytes and Shaka failed with
+   `MP4_SIDX_WRONG_BOX_TYPE` (error 3004). It depends on network chunking, which
+   is why it appeared mid-video or after long seeks. The fix
+   ([googlevideo#69](https://github.com/LuanRT/googlevideo/pull/69)) is applied
+   as a pnpm patch (`patches/googlevideo@5.0.1.patch`); `tests/ump.spec.ts`
+   guards it with synthetic chunks.
 
 ### 4.6 API Specification
 

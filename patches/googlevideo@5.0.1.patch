@@ -1,0 +1,19 @@
+diff --git a/dist/src/core/SabrUmpProcessor.js b/dist/src/core/SabrUmpProcessor.js
+index 14ba491376774376543351ad16dd1f6517d8910e..4a6e9f1b5c9db6c0e475763077f57c3336399045 100644
+--- a/dist/src/core/SabrUmpProcessor.js
++++ b/dist/src/core/SabrUmpProcessor.js
+@@ -38,6 +38,14 @@ export class SabrUmpProcessor {
+         this.cacheManager = cacheManager;
+         this.umpReader = new UmpReader({
+             onPart: (type, data) => {
++                // Keep the first terminal result within a chunk. A single network
++                // chunk can carry several complete segments (e.g. an init/index
++                // segment followed by media); letting a later media segment
++                // overwrite the result makes an init/index request hand the player
++                // media bytes, which Shaka rejects with MP4_SIDX_WRONG_BOX_TYPE.
++                // Upstream fix: LuanRT/googlevideo#69.
++                if (this.returnData)
++                    return;
+                 const part = { type, size: data.getLength(), data };
+                 const handler = this.umpPartHandlers.get(part.type);
+                 const result = handler?.(part);
