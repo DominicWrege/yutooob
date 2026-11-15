@@ -9,6 +9,7 @@ import {
   getChannelVideosPage,
   getInnertube,
   getPlaylistPage,
+  getRelatedPage,
 } from "../services/youtube.js";
 import { normalizeCommentsPage, normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
@@ -72,6 +73,36 @@ youtube.get("/video/:id", zValidator("param", z.object({ id: videoId })), async 
     return c.json({ error: "Video not found or unavailable" }, 404);
   }
 });
+
+// GET /api/youtube/related/:videoId?continuation=...
+youtube.get(
+  "/related/:videoId",
+  zValidator("param", z.object({ videoId })),
+  zValidator("query", z.object({ continuation: z.string().min(1).optional() })),
+  async (c) => {
+    const videoIdParam = c.req.valid("param").videoId;
+    const { continuation } = c.req.valid("query");
+
+    try {
+      const page = await getRelatedPage(videoIdParam, continuation);
+      if (!page) {
+        return c.json(
+          { error: "Recommendations cursor expired", message: "Reload the video" },
+          410,
+        );
+      }
+
+      return c.json({
+        items: page.items,
+        continuation: page.continuation,
+        estimatedResults: null,
+      });
+    } catch (err) {
+      logger.error({ err, videoId: videoIdParam }, "related videos fetch failed");
+      return c.json({ error: "Video not found or unavailable" }, 404);
+    }
+  },
+);
 
 // GET /api/youtube/comments/:videoId?continuation=...&sort=top|new
 youtube.get(

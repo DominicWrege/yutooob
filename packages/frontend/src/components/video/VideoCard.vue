@@ -35,14 +35,22 @@ function bestThumbnail(thumbnails: { url: string }[]) {
           <h3 class="text-sm font-medium leading-snug line-clamp-2">{{ video.title }}</h3>
         </RouterLink>
         <!-- The channel link sits beside the video link rather than inside it:
-             nested anchors are invalid and would steal the card click. -->
+             nested anchors are invalid and would steal the card click. Watch-page
+             recommendations name their channel without exposing its id, so fall
+             back to plain text instead of linking to an empty channel page. -->
         <RouterLink
-          v-if="!hideChannel"
+          v-if="!hideChannel && video.channel.id"
           :to="`/channel/${video.channel.id}`"
           class="block text-xs text-muted-foreground mt-1 truncate hover:text-foreground"
         >
           {{ video.channel.name }}
         </RouterLink>
+        <p
+          v-else-if="!hideChannel && video.channel.name"
+          class="text-xs text-muted-foreground mt-1 truncate"
+        >
+          {{ video.channel.name }}
+        </p>
         <p class="text-xs text-muted-foreground">
           {{ formatViewCount(video.viewCount) }}
           <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>

@@ -105,6 +105,43 @@ test.describe("Frontend UI", () => {
     expect(containerError).toBeFalsy();
   });
 
+  test("watch page shows a full-width player and a scrollable recommendations shelf", async ({
+    page,
+  }) => {
+    test.setTimeout(90_000);
+    await page.goto("/watch?v=J2aJlb-bmuM");
+
+    const shelf = page.getByTestId("related-videos");
+    await expect(shelf.getByRole("heading", { name: "Related videos" })).toBeVisible({
+      timeout: 30_000,
+    });
+    const cards = shelf.locator("a[href^='/watch?v=']");
+    await expect(cards.first()).toBeVisible({ timeout: 30_000 });
+    expect(await cards.count()).toBeGreaterThan(3);
+
+    // Theater-style layout: the player fills the content width rather than
+    // sitting in the old 5xl column next to a sidebar.
+    const playerWidth = (await page.locator("#player-container").boundingBox())!.width;
+    const viewport = page.viewportSize()!;
+    expect(playerWidth).toBeGreaterThan(viewport.width * 0.9);
+
+    // The shelf scrolls sideways instead of making the page taller.
+    const scroller = shelf.getByTestId("related-scroller");
+    expect(await scroller.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeGreaterThan(0);
+    await scroller.evaluate((el) => {
+      el.scrollLeft = 600;
+    });
+    await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+    // A recommendation links to another watch page.
+    const href = await cards.first().getAttribute("href");
+    expect(href).toMatch(/^\/watch\?v=[A-Za-z0-9_-]{11}$/);
+    await cards.first().click();
+    // Escape the href before it becomes a pattern: it contains a "?".
+    await expect(page).toHaveURL(new RegExp(`${href!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`));
+    await expect(page.locator("h1")).toBeVisible({ timeout: 30_000 });
+  });
+
   test("watch page shows the description and comments", async ({ page }) => {
     test.setTimeout(90_000);
     await page.goto("/watch?v=J2aJlb-bmuM");

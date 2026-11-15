@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import SubscribeButton from "@/components/channel/SubscribeButton.vue";
 import VideoDescription from "@/components/video/VideoDescription.vue";
+import RelatedVideos from "@/components/video/RelatedVideos.vue";
 import CommentSection from "@/components/video/CommentSection.vue";
 
 const route = useRoute();
@@ -54,8 +55,10 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 
   <div v-else-if="error" class="p-4 text-destructive">{{ error }}</div>
 
-  <div v-else-if="video" class="p-4 max-w-5xl">
-    <!-- Player -->
+  <div v-else-if="video" class="px-4 py-4">
+    <!-- The player is the page, like YouTube's theater mode: the metadata,
+         the recommendation shelf and the comments flow underneath at the same
+         width instead of squeezing the video into a column. -->
     <div class="relative aspect-video rounded-lg overflow-hidden bg-black">
       <div id="player-container" ref="playerContainer" class="w-full h-full" />
       <div
@@ -96,6 +99,8 @@ watch(() => route.query.v, loadVideo, { immediate: true });
     </p>
 
     <VideoDescription :description="video.description" />
+
+    <RelatedVideos :video-id="video.id" />
 
     <CommentSection :video-id="video.id" />
   </div>

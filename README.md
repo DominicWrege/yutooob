@@ -168,6 +168,7 @@ Current endpoints:
 | `GET` | `/api/youtube/search?q=&continuation=` | Search YouTube (paged) |
 | `GET` | `/api/youtube/video/:id` | Video metadata, including the full description |
 | `GET` | `/api/youtube/comments/:videoId?continuation=&sort=top\|new` | Video comments (paged) |
+| `GET` | `/api/youtube/related/:videoId?continuation=` | Watch-page recommendations (paged) |
 | `GET` | `/api/youtube/channel/:id` | Channel metadata |
 | `GET` | `/api/youtube/channel/:id/videos?continuation=` | Channel uploads (paged) |
 | `GET` | `/api/youtube/channel/:id/shorts?continuation=` | Channel shorts (paged) |

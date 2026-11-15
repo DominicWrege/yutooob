@@ -238,26 +238,43 @@ export function parseDurationText(text: string | null | undefined): number {
 }
 
 const RELATIVE_UNITS: Record<string, number> = {
+  s: 1_000,
+  sec: 1_000,
   second: 1_000,
+  m: 60_000,
+  min: 60_000,
   minute: 60_000,
+  h: 3_600_000,
+  hr: 3_600_000,
   hour: 3_600_000,
+  d: 86_400_000,
   day: 86_400_000,
+  w: 604_800_000,
   week: 604_800_000,
+  mo: 2_592_000_000,
   month: 2_592_000_000,
+  y: 31_536_000_000,
+  yr: 31_536_000_000,
   year: 31_536_000_000,
 };
 
 /**
  * "23 hours ago" → ISO timestamp. YouTube's list surfaces only a relative age,
  * so this is an approximation of the publish time, not the real one.
+ *
+ * Lists spell ages out ("23 hours ago") while watch-page recommendation
+ * lockups abbreviate them ("23h ago", "11mo ago"); both are accepted. A bare
+ * "m" means minutes — months are "mo".
  */
 export function parseRelativeDate(text: string | null | undefined): string | null {
   if (!text) return null;
   const match = String(text)
     .toLowerCase()
-    .match(/(\d+)\s+(second|minute|hour|day|week|month|year)s?\s+ago/);
+    .match(
+      /(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|months?|mos?|mo|years?|yrs?|y)\s+ago/,
+    );
   if (!match) return null;
-  const unit = RELATIVE_UNITS[match[2]];
+  const unit = RELATIVE_UNITS[match[2].replace(/s$/, "")] ?? RELATIVE_UNITS[match[2]];
   if (!unit) return null;
   return new Date(Date.now() - Number(match[1]) * unit).toISOString();
 }
@@ -354,6 +371,69 @@ export function normalizeFeedVideo(node: any, channel?: NormalizedChannelSnippet
   }
   const video = normalizeVideo(node);
   return channel ? { ...video, channel } : video;
+}
+
+// ── Watch-page recommendations ────────────────────────────
+
+/**
+ * The watch page's "next" feed now answers `LockupView` nodes, which differ
+ * from the `Video`/`CompactVideo` renderers the listing endpoints parse:
+ *
+ * - the id is `content_id` and the duration a thumbnail badge (`duration`);
+ * - the channel is a plain text row, *without* a channel id, so the card can
+ *   name it but not link it (YouTube does the same on the watch page);
+ * - views and age are compact strings in the second metadata row ("2M",
+ *   "1y ago"), not the verbose "1,234 views"/"23 hours ago" of search results.
+ *
+ * Playlists, mixes and shorts use the same renderer with a different
+ * `content_type`; they are not videos, so they are dropped from the shelf.
+ */
+export function normalizeRelatedVideo(node: any): NormalizedVideo | null {
+  if (node?.type !== "LockupView") {
+    // Keep a fallback for clients YouTube still answers with classic renderers.
+    const video = normalizeVideo(node);
+    return video.id ? video : null;
+  }
+
+  if (node.content_type && node.content_type !== "VIDEO") return null;
+
+  const id = String(node.content_id ?? "");
+  if (!id) return null;
+
+  const rows: string[][] = (node.metadata?.metadata?.metadata_rows ?? []).map((row: any) =>
+    (row?.metadata_parts ?? [])
+      .map((part: any) => textOf(part?.text))
+      .filter((text: any): text is string => Boolean(text)),
+  );
+  // Row 1 is the channel; row 2 mixes the view count with the age.
+  const channelName = rows[0]?.[0] ?? "";
+  const stats = rows[1] ?? [];
+  const publishedText = stats.find((text) => /ago$/i.test(text)) ?? null;
+  const viewsText = stats.find((text) => !/ago$/i.test(text)) ?? null;
+  const overlayText = (node.content_image?.overlays ?? [])
+    .flatMap((overlay: any) => (overlay?.badges ?? []).map((badge: any) => textOf(badge)))
+    .filter(Boolean)
+    .join(" ");
+
+  return {
+    id,
+    title: String(node.metadata?.title?.toString?.() ?? ""),
+    description: null,
+    // Lockup thumbnails come largest first; cards pick the *last* entry as
+    // their best image, so store them smallest first like the listings do.
+    thumbnails: normalizeThumbnails(node.content_image?.image).sort((a, b) => a.width - b.width),
+    channel: {
+      id: "",
+      name: channelName,
+      handle: null,
+      thumbnails: normalizeThumbnails(node.metadata?.image?.avatar?.image),
+    },
+    duration: Number(node.duration?.seconds ?? 0),
+    viewCount: parseCompactCount(viewsText),
+    publishedAt: parseRelativeDate(publishedText),
+    isLive:
+      /\blive\b/i.test(overlayText) || rows.some((row) => row.some((text) => /^live$/i.test(text))),
+  };
 }
 
 // ── Shorts and playlists ───────────────────────────────────

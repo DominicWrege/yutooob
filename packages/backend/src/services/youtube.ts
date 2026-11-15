@@ -3,6 +3,7 @@ import {
   normalizeChannel,
   normalizeFeedPlaylist,
   normalizeFeedVideo,
+  normalizeRelatedVideo,
   normalizeShort,
   normalizePlaylistDetails,
   type NormalizedChannel,
@@ -211,4 +212,77 @@ export async function getPlaylistPage(
   );
 
   return { playlist: details, items, continuation: saveCursor(playlist, details) };
+}
+
+// ── Watch-page recommendations ────────────────────────────
+
+export interface RelatedPage {
+  items: NormalizedVideo[];
+  continuation: string | null;
+}
+
+/**
+ * `watch_next_feed` is not a page object with its own continuation: YouTube.js
+ * exposes the next page through `getWatchNextContinuation()`, which advances the
+ * `VideoInfo` in place. Wrap it in the feed shape the cursor service expects,
+ * and read the feed through the getter so every page sees the current state.
+ */
+interface RelatedFeed {
+  readonly has_continuation: boolean;
+  readonly watch_next_feed: any[];
+  getContinuation(): Promise<unknown>;
+}
+
+function relatedFeed(info: any): RelatedFeed {
+  return {
+    get has_continuation() {
+      return Boolean(info.wn_has_continuation);
+    },
+    get watch_next_feed() {
+      return (info.watch_next_feed ?? []) as any[];
+    },
+    async getContinuation() {
+      await info.getWatchNextContinuation();
+      return relatedFeed(info);
+    },
+  };
+}
+
+function relatedItems(nodes: any[], currentVideoId: string): NormalizedVideo[] {
+  const seen = new Set<string>([currentVideoId]);
+  const items: NormalizedVideo[] = [];
+
+  for (const node of nodes) {
+    const video = normalizeRelatedVideo(node);
+    if (!video || seen.has(video.id)) continue;
+    seen.add(video.id);
+    items.push(video);
+  }
+
+  return items;
+}
+
+/**
+ * The first page comes from the watch page's "next" feed; the playing video is
+ * filtered out because YouTube never recommends the video being watched.
+ */
+export async function getRelatedPage(
+  videoId: string,
+  cursor?: string,
+): Promise<RelatedPage | null> {
+  let feed: RelatedFeed;
+
+  if (cursor) {
+    const resumed = await continueFeed(cursor);
+    if (!resumed) return null;
+    feed = resumed.feed as RelatedFeed;
+  } else {
+    const yt = await getInnertube();
+    feed = relatedFeed(await yt.getInfo(videoId));
+  }
+
+  return {
+    items: relatedItems(feed.watch_next_feed, videoId),
+    continuation: saveCursor(feed),
+  };
 }

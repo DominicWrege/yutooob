@@ -79,6 +79,64 @@ test.describe("API endpoints", () => {
     expect(body.publishedAt).not.toBeNull();
   });
 
+  test("related videos return normalised recommendations", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/related/J2aJlb-bmuM`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(body.items.length).toBeGreaterThan(0);
+
+    for (const item of body.items) {
+      expect(item.id).toMatch(/^[A-Za-z0-9_-]{11}$/);
+      // The video being watched is never recommended back to itself.
+      expect(item.id).not.toBe("J2aJlb-bmuM");
+      expect(item.title.length).toBeGreaterThan(0);
+      expect(item.thumbnails.length).toBeGreaterThan(0);
+      expect(item.duration).toBeGreaterThan(0);
+      expect(typeof item.isLive).toBe("boolean");
+    }
+
+    // Watch-next lockups name the channel but expose no channel id, so the card
+    // can only show it as text; the SPA must not link to an empty channel.
+    const [first] = body.items;
+    expect(first.channel.name.length).toBeGreaterThan(0);
+    expect(first.channel.id).toBe("");
+    expect(first.thumbnails[0].width).toBeGreaterThan(0);
+  });
+
+  test("related videos page through a continuation", async ({ request }) => {
+    const first = await request.get(`${API_BASE}/youtube/related/J2aJlb-bmuM`);
+    const page = await first.json();
+    expect(typeof page.continuation).toBe("string");
+
+    const second = await request.get(
+      `${API_BASE}/youtube/related/J2aJlb-bmuM?continuation=${encodeURIComponent(page.continuation)}`,
+    );
+    expect(second.status()).toBe(200);
+    const next = await second.json();
+    expect(next.items.length).toBeGreaterThan(0);
+
+    const seen = new Set(page.items.map((item: any) => item.id));
+    expect(next.items.some((item: any) => !seen.has(item.id))).toBe(true);
+  });
+
+  test("related videos reject an unknown cursor", async ({ request }) => {
+    const res = await request.get(
+      `${API_BASE}/youtube/related/J2aJlb-bmuM?continuation=not-a-cursor`,
+    );
+    expect(res.status()).toBe(410);
+  });
+
+  test("related videos reject a malformed video id", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/related/bad`);
+    expect(res.status()).toBe(400);
+  });
+
+  test("related videos answer 404 for an unknown video", async ({ request }) => {
+    // A well-formed id that does not exist: the watch page itself is missing.
+    const res = await request.get(`${API_BASE}/youtube/related/aaaaaaaaaaa`);
+    expect(res.status()).toBe(404);
+  });
+
   test("video comments return normalised entries", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/comments/J2aJlb-bmuM`);
     expect(res.status()).toBe(200);

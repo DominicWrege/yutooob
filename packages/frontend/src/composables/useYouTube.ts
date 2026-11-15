@@ -26,6 +26,17 @@ export function useYouTube() {
     return api.get(`/youtube/video/${id}`);
   }
 
+  /** Watch-page recommendations: paged feed of videos YouTube suggests next. */
+  async function getRelated(
+    videoId: string,
+    continuation?: string,
+  ): Promise<PaginatedResponse<NormalizedVideo>> {
+    const params = new URLSearchParams();
+    if (continuation) params.set("continuation", continuation);
+    const query = params.size ? `?${params.toString()}` : "";
+    return api.get(`/youtube/related/${videoId}${query}`);
+  }
+
   async function getComments(
     videoId: string,
     options: { continuation?: string; sort?: CommentSort } = {},
@@ -82,6 +93,7 @@ export function useYouTube() {
   return {
     search,
     getVideo,
+    getRelated,
     getComments,
     getChannel,
     getChannelVideos,

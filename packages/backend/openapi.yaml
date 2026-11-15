@@ -680,6 +680,43 @@ paths:
         "404":
           description: Video not found or unavailable.
 
+  /youtube/related/{videoId}:
+    get:
+      tags: [YouTube]
+      summary: Get watch-page recommendations
+      description: |
+        Videos YouTube suggests after this one, taken from the watch page's
+        "next" feed. The current video is never included. Cards carry the
+        channel's name but not its id: the feed's lockup renderer does not
+        expose one.
+      security: []
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+          description: YouTube video ID.
+        - $ref: "#/components/parameters/continuationParam"
+      responses:
+        "200":
+          description: Recommended videos.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/PaginatedResponse"
+                  - type: object
+                    properties:
+                      items:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Video"
+        "410":
+          description: Recommendations cursor expired; reload the video.
+        "404":
+          description: Video not found or unavailable.
+
   /youtube/channel/{id}:
     get:
       tags: [YouTube]

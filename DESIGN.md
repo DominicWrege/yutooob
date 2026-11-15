@@ -277,6 +277,7 @@ export async function getInnertube(): Promise<Innertube> {
 | `GET /api/youtube/playlist/:id` | `innertube.getPlaylist(id)` | Playlist header + videos |
 | `GET /api/youtube/home` | `innertube.getHomeFeed()` | Home feed (recommendations, planned) |
 | `GET /api/youtube/comments/:videoId?sort=top\|new` | `innertube.getComments(videoId, sort)` | Video comments |
+| `GET /api/youtube/related/:videoId` | `innertube.getInfo(id)` → `watch_next_feed` | Watch-page recommendations |
 | `GET /api/youtube/streaming/:videoId` | `innertube.getInfo(id)` → extract SABR config | SABR streaming parameters (server URL, ustreamer config, formats, PO token) |
 
 **Response normalisation:** Each endpoint normalises the parsed YouTube.js response into a clean JSON structure that the frontend can consume directly. This avoids leaking InnerTube internals to the client and makes the frontend resilient to YouTube.js parser changes.
@@ -298,6 +299,22 @@ endpoints do not carry:
 
 A video whose comments are turned off answers `200` with an empty page rather
 than an error, so the SPA shows "no comments" instead of a failure.
+
+**Watch-page recommendations.** The watch page's "next" feed rides along with
+the video details call, so `/youtube/related/:videoId` re-reads the same watch
+page and normalises its `watch_next_feed`. That feed now answers `LockupView`
+nodes rather than the `Video` renderers listings use: the id lives in
+`content_id`, the duration in a thumbnail badge, views and age are compact
+strings in one metadata row ("2M", "1y ago" — which is why the date parser
+accepts abbreviated units), and the channel appears as text *without* an id.
+The card therefore names the channel but does not link it, exactly as YouTube's
+own watch page does. Playlists, mixes and shorts share the renderer but carry a
+different `content_type`, so they are dropped from the shelf. YouTube.js exposes
+the next page through `getWatchNextContinuation()`, which advances the
+`VideoInfo` in place; the service wraps it in the same feed shape the other
+cursors use, so paging works unchanged. The SPA renders the list as a
+horizontally scrollable shelf under a full-width player (theater-style layout),
+pulling the next page when the shelf is scrolled to its end.
 
 **Channel tabs and playlists.** A channel page browses one tab at a time. The
 cached `Channel` object is kept in the channel feed entry, so the shorts and
@@ -596,6 +613,7 @@ App.vue
     │   ├── Video title + metadata
     │   ├── Channel info + SubscribeButton.vue
     │   ├── VideoDescription.vue (collapsible, linkified)
+    │   ├── RelatedVideos.vue (horizontally scrollable shelf, paged)
     │   └── CommentSection.vue (sort toggle, "load more")
     │       └── CommentItem.vue × N
     │
@@ -1211,6 +1229,15 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Frontend: `/` redirects by session — subscriptions when signed in, the Rick Astley video otherwise
 - [x] Backend: Drop `/youtube/trending` from the API contract
 - [x] Test: anonymous and signed-in landing redirects
+
+### Phase 9: Watch-Page Recommendations ✅
+- [x] Backend: `GET /api/youtube/related/{videoId}` normalising the watch-next
+      feed (lockup videos only, current video filtered, compact dates parsed)
+- [x] Backend: cursor paging through `getWatchNextContinuation()`
+- [x] Frontend: full-width player with a horizontally scrollable
+      `RelatedVideos` shelf underneath, pulling more on scroll
+- [x] Test: related API contract (shape, current-video exclusion, paging, stale
+      cursor) and the watch-page shelf UI
 
 ---
 
