@@ -325,6 +325,16 @@ test.describe("API endpoints", () => {
     expect(body.serverAbrUrl.length).toBeGreaterThan(0);
   });
 
+  test("po token endpoint mints a video-bound token", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/po-token/J2aJlb-bmuM`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(typeof body.token).toBe("string");
+    // WebPO tokens are ~90 bytes; base64 makes that 120+ characters.
+    expect(body.token.length).toBeGreaterThan(100);
+    expect(body.token).toMatch(/^[\w+/=-]+$/);
+  });
+
   test.skip("manifest endpoint returns DASH XML", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/manifest/J2aJlb-bmuM.mpd`);
     expect(res.status()).toBe(200);

@@ -6,6 +6,7 @@
   outputs =
     { self, nixpkgs }:
     let
+      lib = nixpkgs.lib;
       systems = [
         "x86_64-linux"
         "aarch64-linux"
@@ -20,7 +21,7 @@
       #   nix build .#yutooob 2>&1 | grep 'got:'
       #
       # then paste the sha256-… value here.
-      pnpmDepsHash = "sha256-asJi45Gh5KpwcuDtrIa4E8zlFvqw5ACm/4R5rFnxk94=";
+      pnpmDepsHash = "sha256-hAli23kFm20zhVnrxpAppVf2v89slv+XoUar3wCpt1g=";
 
       # The dependency tree, fetched once and shared by the package, every check
       # and the CI test tree, so nothing installs twice.

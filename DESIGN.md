@@ -419,18 +419,22 @@ pages; the client de-duplicates by video id.
 
 YouTube's SABR (Server-Adaptive Bitrate) protocol streams video over UMP (Universal Media Protocol) — a binary format with content type `application/vnd.yt-ump`. Unlike DASH (which uses separate audio/video manifests with independent segment requests), SABR delivers audio+video interleaved in a single streaming response per segment, with the server selecting bitrates adaptively based on client-reported buffer state.
 
-**Backend's role — provide the SABR configuration:**
+**Backend's role — mint PO tokens:**
 
 ```
-1. Frontend calls GET /api/youtube/streaming/:videoId
-2. Backend calls innertube.getInfo(videoId)
-3. Backend extracts streaming data from the player response:
-   - serverAbrStreamingUrl  → the SABR endpoint on googlevideo
-   - ustreamerConfig         → encryption/streaming parameters
-   - formats (adaptive)      → available audio/video format list
-   - poToken                 → proof-of-origin token (if needed)
-4. Backend returns a JSON payload with these fields
+1. Frontend calls GET /api/youtube/po-token/:videoId
+2. Backend loads the video's watch page and reads the BotGuard challenge
+   (window.ytAtN) together with the page's ytcfg
+3. Backend runs the BotGuard VM in a jsdom realm, exchanges its snapshot for
+   an integrity token, and mints a token bound to the video id
+4. Backend returns { token }; tokens are cached per video for 30 minutes
 ```
+
+The challenge source matters: a challenge fetched from `/youtubei/v1/att/get`
+yields tokens the streaming server treats as cold-start forever, so
+`streamProtectionStatus` never leaves 2 and no media is served. A watch page's
+challenge, with its `ytcfg` installed as `yt.config_` before the VM runs, mints
+tokens the server accepts.
 
 **Frontend's role — run the SABR client:**
 
@@ -454,7 +458,34 @@ YouTube's SABR (Server-Adaptive Bitrate) protocol streams video over UMP (Univer
 
 **Proxy considerations for UMP:** The proxy must pass through the binary UMP response body unchanged. Since UMP uses `application/vnd.yt-ump` content type, the proxy only needs to add CORS headers — no transformation required. The streaming adapter also posts protobuf request bodies (`VideoPlaybackAbrRequest`) to the SABR endpoint, which the proxy forwards verbatim.
 
-**Key architectural insight:** The backend is *not* involved in the streaming data path — it only provides the initial SABR configuration. All segment requests go directly from the browser (through the proxy) to googlevideo's SABR endpoints. This keeps backend load minimal during playback.
+**Key architectural insight:** The backend is *not* involved in the streaming data path — it only provides the initial SABR configuration and PO tokens. All segment requests go directly from the browser (through the proxy) to googlevideo's SABR endpoints. This keeps backend load minimal during playback.
+
+#### 4.5.1 PO tokens and the SABR request shape
+
+YouTube gates some videos behind proof-of-origin attestation. Without a token
+the SABR server answers with a 58-byte policy-only frame
+(`streamProtectionStatus: 2`), the player sees "empty response with no redirect
+information", and playback dies. Two token placements matter:
+
+- `serviceIntegrityDimensions.poToken` on the YouTube.js player request, and
+- `streamerContext.poToken` (raw bytes, not base64) on every ABR request, fed by
+  `sabrAdapter.onMintPoToken()`.
+
+Minting runs on the backend (`services/poToken.ts`) because BotGuard needs a
+browser-ish global scope; jsdom supplies one. The token is content-bound, not
+user-bound, so one minted token per video serves every visitor.
+
+Two server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
+
+1. **A request must not announce its own track as fully buffered.** The SABR
+   adapter marks every *other* active track as "fully buffered" to signal it
+   should be dropped; if the requested format is resolved to a lookalike entry
+   (same itag, different `xtags`), the requested track itself is marked that
+   way and the server sends no media for it. The active formats therefore keep
+   the requested format as-is instead of re-resolving it through the manifest.
+2. **`nextRequestPolicy.backoffTimeMs` is a request to retry, not a failure.**
+   The adapter resends the same ABR request after the requested delay instead of
+   failing the segment.
 
 ### 4.6 API Specification
 
@@ -464,7 +495,7 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 |---|---|
 | **Auth** | `GET /api/auth/login`, `GET /api/auth/callback`, `GET /api/auth/me`, `POST /api/auth/logout` |
 | **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed` |
-| **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/home`, `/streaming/{videoId}` |
+| **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/home`, `/streaming/{videoId}`, `/po-token/{videoId}` |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
 The document is the contract for the finished app, so it also specifies
@@ -697,9 +728,13 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       })
     }
 
-    // 2. Fetch SABR streaming config from backend
-    const { serverAbrUrl, ustreamerConfig, formats, poToken, clientInfo } =
-      await api.get(`/youtube/streaming/${videoId}`)
+    // 2. Mint the PO token, then fetch the player response directly through
+    //    the proxy with the token in serviceIntegrityDimensions
+    const poToken = await getContentPoToken(videoId)
+    const info = await innertube.getInfo(videoId, { po_token: poToken })
+    const { server_abr_streaming_url, adaptive_formats } = info.streaming_data
+    const ustreamerConfig = info.player_config.media_common_config
+      .media_ustreamer_request_config.video_playback_ustreamer_config
 
     // 3. Create and wire adapters
     playerAdapter.value = new ShakaPlayerAdapter()
@@ -709,10 +744,10 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       caching: { enabled: true },
     })
 
-    sabrAdapter.value.setStreamingURL(serverAbrUrl)
+    sabrAdapter.value.setStreamingURL(server_abr_streaming_url)
     sabrAdapter.value.setUstreamerConfig(ustreamerConfig)
-    sabrAdapter.value.setServerAbrFormats(formats)
-    if (poToken) sabrAdapter.value.setPoToken(poToken)
+    sabrAdapter.value.setServerAbrFormats(adaptive_formats.map(buildSabrFormat))
+    sabrAdapter.value.onMintPoToken(async () => poToken)
 
     // 4. Attach — this registers interceptors and starts the SABR handshake
     await sabrAdapter.value.attach(player.value)
@@ -792,12 +827,17 @@ WatchPage.vue → useYoutubePlayer().loadVideo("dQw4w9WgXcQ")
        │
        ├─────────────────────────────────────────────────────┐
        ▼                                                     ▼
-GET /api/youtube/video/dQw4w9WgXcQ              GET /api/youtube/streaming/dQw4w9WgXcQ
-  → innertube.getInfo(id)                          → extract SABR config from player response
-  → return { title, channel,                       → return { serverAbrUrl, ustreamerConfig,
-              description, ... }                              formats, poToken, clientInfo }
+GET /api/youtube/po-token/dQw4w9WgXcQ           GET /api/youtube/video/dQw4w9WgXcQ
+  → load the watch page's BotGuard                 → innertube.getInfo(id)
+    challenge, mint a video-bound token            → return { title, channel,
+  → return { token }                                            description, ... }
        │                                                     │
        └────────────── merged in WatchPage ◄─────────────────┘
+                              │
+                              ▼
+       innertube.getInfo(id, { po_token }) → serverAbrStreamingUrl,
+         ustreamerConfig and formats (the browser talks to InnerTube directly
+         through /api/proxy)
                               │
                               ▼
               SabrStreamingAdapter.attach(shakaPlayer)

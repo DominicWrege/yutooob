@@ -1,9 +1,10 @@
 import { ref, shallowRef, type Ref } from "vue";
 import shaka from "shaka-player/dist/shaka-player.compiled";
-import { SabrStreamingAdapter } from "googlevideo/sabr-streaming-adapter";
 import { buildSabrFormat } from "googlevideo/utils";
+import { SabrStreamingAdapter } from "googlevideo/sabr-streaming-adapter";
 import { ShakaPlayerAdapter } from "@/streaming/ShakaPlayerAdapter";
 import { getInnertube } from "@/composables/useInnertube";
+import { getContentPoToken } from "@/streaming/poToken";
 import { checkExtension } from "@/utils/helpers";
 import { Constants } from "youtubei.js/web";
 
@@ -41,8 +42,18 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       // 1. Get video info directly from YouTube.js (client-side)
       console.log("[Player] Initializing Innertube...");
       const innertube = await getInnertube();
+
+      // SABR refuses to stream protected videos without a PO token. It has to
+      // be present on the player request too: that is what marks the resulting
+      // stream as attested, not just the ABR body.
+      console.log("[Player] Fetching PO token for", videoId);
+      const poToken = await getContentPoToken(videoId).catch((error) => {
+        console.warn("[Player] PO token unavailable:", error);
+        return null;
+      });
+
       console.log("[Player] Innertube ready, fetching video info for", videoId);
-      const info = await innertube.getInfo(videoId);
+      const info = await innertube.getInfo(videoId, poToken ? { po_token: poToken } : undefined);
       console.log(
         "[Player] Video info fetched, has SABR:",
         !!info.streaming_data?.server_abr_streaming_url,
@@ -109,6 +120,15 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         clientInfo: clientInfo as any,
         enableCaching: true,
       } as any);
+
+      // Every ABR request carries a content-bound token; asking for it each
+      // time lets a long playback pick up a renewed one. Without a token,
+      // unprotected videos still play, so a missing token is only a warning.
+      if (poToken) {
+        sabrAdapter.onMintPoToken(() => getContentPoToken(videoId));
+      } else {
+        console.warn("[Player] No PO token; protected videos will not play");
+      }
 
       // 5. Decipher the streaming URL (YouTube obfuscates the `n` param).
       // decipher() is a Player method that reads `this.data`: it must be

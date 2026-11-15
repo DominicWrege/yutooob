@@ -362,6 +362,16 @@ components:
             clientVersion:
               type: string
 
+    PoToken:
+      type: object
+      properties:
+        token:
+          type: string
+          description: >-
+            Base64-encoded proof-of-origin token bound to the video, sent as
+            `streamerContext.poToken` on SABR requests.
+      required: [token]
+
     # ── Pagination ───────────────────────────────────────
 
     PaginatedResponse:
@@ -807,6 +817,30 @@ paths:
                           $ref: "#/components/schemas/Comment"
         "410":
           description: Comments cursor expired; reload the comments.
+
+  /youtube/po-token/{videoId}:
+    get:
+      tags: [YouTube]
+      summary: Mint a PO token for SABR playback
+      description: >-
+        Mints a proof-of-origin token for one video. Protected videos stream
+        nothing but a policy response without one.
+      security: []
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The token for this video.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PoToken"
+        "502":
+          description: YouTube's watch page or BotGuard challenge could not be used.
 
   /youtube/streaming/{videoId}:
     get:

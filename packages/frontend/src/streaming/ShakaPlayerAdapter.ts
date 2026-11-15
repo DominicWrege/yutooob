@@ -56,6 +56,20 @@ function isGoogleVideoURL(url: string): boolean {
   return false;
 }
 
+/**
+ * Maximum number of times a SABR request is resent after the server asks for a
+ * backoff. Protected streams answer the first requests with policy only, then
+ * serve media once the playback session has been established.
+ */
+const MAX_BACKOFF_ATTEMPTS = 4;
+
+/** The SABR server asked us to retry this request after a pause. */
+class SabrBackoff extends Error {
+  constructor(readonly delayMs: number) {
+    super("SABR server asked for a backoff");
+  }
+}
+
 interface ShakaResponseArgs {
   uri: string;
   request: shaka.extern.Request;
@@ -276,7 +290,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         });
       }
 
-      throw createRecoverableError("Empty response with no redirect information", requestMetadata);
+      throw this.emptyResponseError(requestMetadata);
     } else {
       const reader = response.body.getReader();
 
@@ -307,10 +321,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
               arrayBuffer: undefined,
             });
           }
-          throw createRecoverableError(
-            "Empty response with no redirect information",
-            requestMetadata,
-          );
+          throw this.emptyResponseError(requestMetadata);
         }
 
         const result = await sabrUmpReader.processChunk(value);
@@ -368,6 +379,17 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     }
   }
 
+  /**
+   * A response that carried no segment. Servers ask clients to come back later
+   * with `nextRequestPolicy.backoffTimeMs` until the playback session is ready,
+   * so treat that as a retryable backoff instead of a failed segment.
+   */
+  private emptyResponseError(requestMetadata: SabrRequestMetadata): Error {
+    const backoffMs = requestMetadata.streamInfo?.nextRequestPolicy?.backoffTimeMs;
+    if (backoffMs && backoffMs > 0) return new SabrBackoff(backoffMs);
+    return createRecoverableError("Empty response with no redirect information", requestMetadata);
+  }
+
   private async request(
     uri: string,
     request: shaka.extern.Request,
@@ -401,41 +423,60 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       const fetchFn =
         uri.includes("get_drm_license") && checkExtension() ? getInjectedProxyFunction() : fetch;
 
-      const response = await fetchFn(uri, init);
-      headersReceived(headersToGenericObject(response.headers));
+      // A SABR server that is not ready to serve media yet answers with policy
+      // only and a backoff delay. Resend the same request after that delay
+      // instead of failing the segment.
+      for (let attempt = 0; ; attempt += 1) {
+        try {
+          const response = await fetchFn(uri, init);
+          headersReceived(headersToGenericObject(response.headers));
 
-      if (
-        requestMetadata &&
-        init.method !== "HEAD" &&
-        response.headers.get("content-type") === "application/vnd.yt-ump"
-      ) {
-        return this.handleUmpResponse(
-          response,
-          requestMetadata,
-          uri,
-          request,
-          requestType,
-          progressUpdated,
-          abortController,
-          minBytes,
-        );
+          if (
+            requestMetadata &&
+            init.method !== "HEAD" &&
+            response.headers.get("content-type") === "application/vnd.yt-ump"
+          ) {
+            return await this.handleUmpResponse(
+              response,
+              requestMetadata,
+              uri,
+              request,
+              requestType,
+              progressUpdated,
+              abortController,
+              minBytes,
+            );
+          }
+
+          // Handle other requests normally.
+          const lastTime = Date.now();
+
+          const arrayBuffer = await response.arrayBuffer();
+          const currentTime = Date.now();
+
+          progressUpdated(currentTime - lastTime, arrayBuffer.byteLength, 0);
+
+          return this.createShakaResponse({
+            uri,
+            request,
+            requestType,
+            response,
+            arrayBuffer,
+          });
+        } catch (error) {
+          if (error instanceof SabrBackoff && attempt < MAX_BACKOFF_ATTEMPTS - 1) {
+            console.log(
+              "[ShakaPlayerAdapter] Server asked for a",
+              error.delayMs,
+              "ms backoff; retrying",
+              uri.slice(0, 100),
+            );
+            await new Promise((resolve) => setTimeout(resolve, error.delayMs));
+            continue;
+          }
+          throw error;
+        }
       }
-
-      // Handle other requests normally.
-      const lastTime = Date.now();
-
-      const arrayBuffer = await response.arrayBuffer();
-      const currentTime = Date.now();
-
-      progressUpdated(currentTime - lastTime, arrayBuffer.byteLength, 0);
-
-      return this.createShakaResponse({
-        uri,
-        request,
-        requestType,
-        response,
-        arrayBuffer,
-      });
     } catch (error) {
       if (abortStatus.canceled) {
         throw new shaka.util.Error(
@@ -508,14 +549,21 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     }
 
     const formatMap = new Map(sabrFormats.map((format) => [getUniqueFormatId(format), format]));
+    const videoFormat = activeVariant.originalVideoId
+      ? formatMap.get(activeVariant.originalVideoId)
+      : undefined;
+    const audioFormat = activeVariant.originalAudioId
+      ? formatMap.get(activeVariant.originalAudioId)
+      : undefined;
 
     return {
-      videoFormat: activeVariant.originalVideoId
-        ? formatMap.get(activeVariant.originalVideoId)
-        : undefined,
-      audioFormat: activeVariant.originalAudioId
-        ? formatMap.get(activeVariant.originalAudioId)
-        : undefined,
+      // The requested format is by definition the active track of its own type.
+      // Resolving it through the manifest can pick a lookalike (same itag,
+      // different xtags), which the SABR adapter then treats as a *different*
+      // track and announces as fully buffered — so the server sends no media
+      // for the track we actually asked for.
+      videoFormat: activeFormat.width ? activeFormat : videoFormat,
+      audioFormat: activeFormat.width ? audioFormat : activeFormat,
     };
   }
 

@@ -13,6 +13,7 @@ import {
 import { normalizeCommentsPage, normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
 import { continueFeed, saveCursor } from "../services/cursors.js";
+import { getPoToken } from "../services/poToken.js";
 
 const youtube = new Hono();
 
@@ -250,6 +251,22 @@ youtube.get(
     }
   },
 );
+
+// GET /api/youtube/po-token/:videoId
+youtube.get("/po-token/:videoId", zValidator("param", z.object({ videoId })), async (c) => {
+  const videoIdParam = c.req.valid("param").videoId;
+
+  try {
+    const token = await getPoToken(videoIdParam);
+    if (!token) {
+      return c.json({ error: "Could not mint a PO token" }, 502);
+    }
+    return c.json({ token });
+  } catch (err) {
+    logger.error({ err, videoId: videoIdParam }, "PO token fetch failed");
+    return c.json({ error: "Could not mint a PO token" }, 502);
+  }
+});
 
 // GET /api/youtube/streaming/:videoId
 youtube.get("/streaming/:videoId", zValidator("param", z.object({ videoId })), async (c) => {

@@ -174,6 +174,7 @@ Current endpoints:
 | `GET` | `/api/youtube/channel/:id/playlists?continuation=` | Channel playlists (paged) |
 | `GET` | `/api/youtube/playlist/:id?continuation=` | Playlist header and videos (paged) |
 | `GET` | `/api/youtube/streaming/:id` | SABR streaming config |
+| `GET` | `/api/youtube/po-token/:videoId` | Proof-of-origin token for SABR playback |
 | `GET` | `/api/auth/login` | Start Authelia sign-in (302) |
 | `GET` | `/api/auth/callback` | OIDC redirect URI |
 | `GET` | `/api/auth/me` | Current user |
