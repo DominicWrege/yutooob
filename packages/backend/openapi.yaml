@@ -745,26 +745,6 @@ paths:
         "404":
           description: Playlist not found or unavailable.
 
-  /youtube/trending:
-    get:
-      tags: [YouTube]
-      summary: Get trending videos
-      security: []
-      responses:
-        "200":
-          description: Trending feed.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: "#/components/schemas/PaginatedResponse"
-                  - type: object
-                    properties:
-                      items:
-                        type: array
-                        items:
-                          $ref: "#/components/schemas/Video"
-
   /youtube/home:
     get:
       tags: [YouTube]

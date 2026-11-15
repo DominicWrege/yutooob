@@ -18,10 +18,10 @@ Inspiration: [kira](https://github.com/LuanRT/kira) — the official YouTube.js 
 | Feature | Description |
 |---|---|
 | YouTube proxy | CORS bypass so the browser can reach InnerTube and googlevideo CDN endpoints |
-| Video browsing | Trending, search, channel pages |
+| Video browsing | Search, channel pages, playlists, subscription feed |
 | Video playback | SABR/UMP streaming via googlevideo + Shaka Player, proxied through the backend |
 | User accounts | Authelia SSO (OIDC authorization code + PKCE) |
-| Channel subscriptions | Subscribe/unsubscribe to channels; subscription-only video feed |
+| Channel subscriptions | Subscribe/unsubscribe to channels; the signed-in landing page |
 | Dark mode | Via Tailwind CSS 4 `dark:` variant + VueUse `useDark` |
 
 ---
@@ -88,7 +88,6 @@ yutooob/
 │       │   │   ├── ui/         ← shadcn-vue components (auto-generated)
 │       │   │   ├── layout/
 │       │   │   │   ├── Navbar.vue
-│       │   │   │   ├── Sidebar.vue
 │       │   │   │   └── PageLayout.vue
 │       │   │   ├── video/
 │       │   │   │   ├── VideoCard.vue
@@ -106,7 +105,6 @@ yutooob/
 │       │   │   │   ├── PlaylistCard.vue
 │       │   │   │   └── SubscribeButton.vue
 │       │   ├── pages/
-│       │   │   ├── HomePage.vue
 │       │   │   ├── SearchPage.vue
 │       │   │   ├── WatchPage.vue
 │       │   │   ├── ChannelPage.vue
@@ -277,8 +275,7 @@ export async function getInnertube(): Promise<Innertube> {
 | `GET /api/youtube/channel/:id/shorts` | `innertube.getChannel(id).getShorts()` | Channel shorts |
 | `GET /api/youtube/channel/:id/playlists` | `innertube.getChannel(id).getPlaylists()` | Channel playlists |
 | `GET /api/youtube/playlist/:id` | `innertube.getPlaylist(id)` | Playlist header + videos |
-| `GET /api/youtube/trending` | `innertube.getTrending()` | Trending feed |
-| `GET /api/youtube/home` | `innertube.getHomeFeed()` | Home feed (recommendations) |
+| `GET /api/youtube/home` | `innertube.getHomeFeed()` | Home feed (recommendations, planned) |
 | `GET /api/youtube/comments/:videoId?sort=top\|new` | `innertube.getComments(videoId, sort)` | Video comments |
 | `GET /api/youtube/streaming/:videoId` | `innertube.getInfo(id)` → extract SABR config | SABR streaming parameters (server URL, ustreamer config, formats, PO token) |
 
@@ -467,11 +464,11 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 |---|---|
 | **Auth** | `GET /api/auth/login`, `GET /api/auth/callback`, `GET /api/auth/me`, `POST /api/auth/logout` |
 | **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed` |
-| **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/trending`, `/home`, `/streaming/{videoId}` |
+| **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/home`, `/streaming/{videoId}` |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
 The document is the contract for the finished app, so it also specifies
-endpoints that are still to be built: `/youtube/trending` and `/youtube/home`.
+one endpoint that is still to be built: `/youtube/home`.
 Implemented today are the auth group, the subscriptions group,
 `/youtube/search`, `/youtube/video/{id}`, `/youtube/comments/{videoId}`,
 `/youtube/channel/{id}`, `/youtube/channel/{id}/videos`,
@@ -498,7 +495,7 @@ endpoints use the `yutooob_session` HttpOnly cookie.
 
 | Path | Page | Auth | Description |
 |---|---|---|---|
-| `/` | `HomePage` | optional | Trending feed (or subscription feed if logged in) |
+| `/` | — (redirect) | optional | Subscriptions when signed in, the Rick Astley video otherwise |
 | `/search` | `SearchPage` | no | Search results (`?q=...`) |
 | `/watch` | `WatchPage` | no | Video player (`?v=videoId`) |
 | `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and Videos/Shorts/Playlists tabs |
@@ -521,22 +518,7 @@ App.vue
 │       ├── "Settings" link
 │       └── "Logout" button
 │
-├── Sidebar.vue (collapsible)
-│   ├── Home link
-│   ├── Trending link
-│   ├── Subscriptions link (if logged in)
-│   └── Subscribed channel list (compact)
-│
 └── <RouterView>
-    ├── HomePage.vue
-    │   └── VideoGrid.vue
-    │       └── VideoCard.vue × N
-    │           ├── Thumbnail (shadcn AspectRatio)
-    │           ├── Duration badge
-    │           ├── Title
-    │           ├── Channel name + avatar
-    │           └── View count + publish date
-    │
     ├── WatchPage.vue
     │   ├── VideoPlayer.vue (Shaka Player container)
     │   ├── Video title + metadata
@@ -755,13 +737,11 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
 | `Card` | VideoCard, ChannelHeader | Content containers |
 | `Dialog` | Auth modals, confirmation dialogs | Overlays |
 | `DropdownMenu` | UserMenu, video actions | Context menus |
-| `Sheet` | Mobile sidebar | Slide-out navigation |
 | `Tabs` | SubscriptionsPage, SearchPage | Tab navigation |
 | `Skeleton` | VideoCard (loading state) | Loading placeholders |
 | `Avatar` | Channel avatars, user menu | Circular images |
 | `Badge` | Video duration, LIVE indicator | Inline labels |
 | `Command` | Search suggestions | Search autocomplete |
-| `ScrollArea` | Sidebar, comment section | Scrollable containers |
 | `Separator` | Layout dividers | Visual separation |
 | `Tooltip` | Icon buttons | Hover labels |
 | `Toast` (Sonner) | Subscribe/unsubscribe confirmations | Notifications |
@@ -1082,8 +1062,8 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Backend: YouTube.js session management + cache
 - [x] Backend: `/api/youtube/search`, `/api/youtube/video/:id` endpoints
 - [x] Frontend: Vite + Vue 3 + Tailwind + shadcn-vue scaffold
-- [x] Frontend: Navbar + Sidebar layout
-- [x] Frontend: HomePage with VideoGrid + VideoCard (search-driven)
+- [x] Frontend: Navbar layout
+- [x] Frontend: VideoGrid + VideoCard (search-driven)
 
 ### Phase 2: Video Playback (Week 1-2) ✅
 - [x] Frontend: ShakaPlayerAdapter class (implementing `SabrPlayerAdapter` interface)
@@ -1118,8 +1098,8 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Frontend: Dark mode toggle with persistence (VueUse `useDark`)
 - [x] Frontend: Shared loading skeletons
 - [x] Frontend: Error states inline, toasts for failed actions
-- [x] Frontend: Infinite scroll on the home and search grids
-- [x] Frontend: Responsive layout, mobile sidebar as a drawer
+- [x] Frontend: Infinite scroll on the search and subscription grids
+- [x] Frontend: Responsive layout down to a phone
 - [x] Backend: Rate limiting per client and per API group
 - [x] Backend: Zod validation on every route, including path parameters
 - [x] Production build + deployment docs (Dockerfile, compose, nginx)
@@ -1143,6 +1123,13 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Frontend: ShortCard and PlaylistCard grids
 - [x] Frontend: PlaylistPage and `/playlist/:id` route
 - [x] Test: tab and playlist API contracts, channel tab switching and playlist navigation
+
+### Phase 8: Landing Page, No Sidebar (Week 4) ✅
+- [x] Frontend: Remove the sidebar; the navbar is the only chrome
+- [x] Frontend: Remove the trending page and its `trending` search stand-in
+- [x] Frontend: `/` redirects by session — subscriptions when signed in, the Rick Astley video otherwise
+- [x] Backend: Drop `/youtube/trending` from the API contract
+- [x] Test: anonymous and signed-in landing redirects
 
 ---
 

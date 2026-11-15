@@ -1,19 +1,18 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Frontend UI", () => {
-  test("homepage loads and shows trending videos", async ({ page }) => {
+  test("anonymous landing opens the Rick Astley video", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("h1")).toContainText("Trending");
+    await expect(page).toHaveURL(/\/watch\?v=dQw4w9WgXcQ/);
+    await expect(page.locator("#player-container")).toBeVisible({ timeout: 15_000 });
+    await expect(page.locator("h1")).toContainText("Never Gonna Give You Up", { timeout: 20_000 });
 
-    // Wait for video cards to load
-    const cards = page.locator("a[href^='/watch?v=']");
-    await expect(cards.first()).toBeVisible({ timeout: 10_000 });
-    const count = await cards.count();
-    expect(count).toBeGreaterThan(0);
+    // The sidebar and its Trending entry are gone.
+    await expect(page.getByRole("link", { name: "Trending" })).toHaveCount(0);
   });
 
   test("search navigates and shows results", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/subscriptions");
     await page.fill('input[placeholder="Search"]', "never gonna give you up");
     await page.click('button[type="submit"]');
 
@@ -146,27 +145,10 @@ test.describe("Frontend UI", () => {
     await expect(description.getByRole("button", { name: "Show less" })).toBeVisible();
   });
 
-  test("mobile navigation opens from the sidebar toggle", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto("/");
-
-    const subscriptions = page.getByRole("link", { name: "Subscriptions" });
-    // Closed drawer is translated off-screen rather than unmounted.
-    await expect(subscriptions).not.toBeInViewport();
-
-    await page.getByRole("button", { name: "Toggle navigation" }).click();
-    await expect(subscriptions).toBeInViewport();
-
-    await subscriptions.click();
-    await expect(page).toHaveURL(/\/subscriptions/);
-    // Navigating closes the drawer instead of leaving it over the page.
-    await expect(subscriptions).not.toBeInViewport();
-  });
-
   test("theme toggle flips and survives a reload", async ({ page }) => {
     const isDark = () => page.evaluate(() => document.documentElement.classList.contains("dark"));
 
-    await page.goto("/");
+    await page.goto("/subscriptions");
     const before = await isDark();
 
     await page.getByRole("button", { name: /Switch to (dark|light) theme/ }).click();
@@ -176,9 +158,9 @@ test.describe("Frontend UI", () => {
     expect(await isDark()).toBe(!before);
   });
 
-  test("navbar logo navigates home", async ({ page }) => {
+  test("navbar logo lands on the Rick Astley video for anonymous visitors", async ({ page }) => {
     await page.goto("/search?q=test");
     await page.click("text=Yutooob");
-    await expect(page).toHaveURL("/");
+    await expect(page).toHaveURL(/\/watch\?v=dQw4w9WgXcQ/);
   });
 });

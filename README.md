@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phases 1–7 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC) and channel subscriptions.
+**Status:** Phases 1–8 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC) and channel subscriptions. Signing in is the only way to a subscription feed; anonymous visitors land on one very special video.
 
 ## Quick Start
 
@@ -18,6 +18,11 @@ pnpm dev
 - **Frontend** → http://localhost:5173 (Vue SPA)
 
 The frontend's Vite dev server proxies `/api` requests to the backend automatically.
+
+There is no home page or sidebar: opening the app takes a signed-in user to
+their subscription feed, and everyone else to the Rick Astley video. Search,
+channels, playlists and comments are reachable from the navbar and from each
+other.
 
 Browsing and playback work without auth configuration. To enable sign-in,
 register an OIDC client in Authelia and copy `packages/backend/.env.example` to
@@ -82,13 +87,13 @@ yutooob/
 │   │
 │   └── frontend/         Vue 3 + Vite + shadcn-vue SPA
 │       └── src/
-│           ├── components/   layout/ (Navbar, Sidebar, UserMenu), video/,
-│           │                 channel/, ui/ (shadcn)
-│           ├── pages/        HomePage, SearchPage, WatchPage, ChannelPage,
+│           ├── components/   layout/ (Navbar, UserMenu), video/, channel/,
+│           │                 ui/ (shadcn)
+│           ├── pages/        SearchPage, WatchPage, ChannelPage, PlaylistPage,
 │           │                 SubscriptionsPage
 │           ├── composables/  useYouTube, useInnertube, useYoutubePlayer,
-│           │                 useInfiniteScroll, useTheme, useToast
-│           ├── stores/       auth.ts, subscriptions.ts, ui.ts (sidebar)
+│           │                 useInfiniteScroll, usePagedList, useTheme, useToast
+│           ├── stores/       auth.ts, subscriptions.ts
 │           ├── streaming/    ShakaPlayerAdapter.ts (SABR ⇄ Shaka bridge)
 │           └── lib/          api.ts, utils.ts
 │

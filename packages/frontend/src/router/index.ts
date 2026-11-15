@@ -1,4 +1,11 @@
 import { createRouter, createWebHistory } from "vue-router";
+import { useAuthStore } from "@/stores/auth";
+
+/**
+ * "/" has no view of its own: a signed-in user belongs on the subscription
+ * feed, and everyone else gets the video that never gets old.
+ */
+const LANDING_VIDEO = "dQw4w9WgXcQ";
 
 const router = createRouter({
   history: createWebHistory(),
@@ -6,7 +13,9 @@ const router = createRouter({
     {
       path: "/",
       name: "home",
-      component: () => import("@/pages/HomePage.vue"),
+      // Never rendered: the guard below always redirects. A route still needs a
+      // component, and a stub keeps the landing decision in one place.
+      component: { render: () => null },
     },
     {
       path: "/search",
@@ -34,6 +43,18 @@ const router = createRouter({
       component: () => import("@/pages/SubscriptionsPage.vue"),
     },
   ],
+});
+
+router.beforeEach(async (to) => {
+  if (to.path !== "/") return true;
+
+  const auth = useAuthStore();
+  // The first navigation happens before the app has asked who is signed in.
+  if (!auth.loaded) await auth.fetchMe();
+
+  return auth.isAuthenticated
+    ? { name: "subscriptions", replace: true }
+    : { name: "watch", query: { v: LANDING_VIDEO }, replace: true };
 });
 
 export default router;

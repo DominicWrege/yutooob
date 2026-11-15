@@ -2,6 +2,15 @@ import { test, expect } from "@playwright/test";
 import { TEST_CHANNEL, callApi, signIn, unsubscribeAll } from "./helpers";
 
 test.describe("Subscriptions in the UI", () => {
+  test("signed-in landing opens the subscription feed", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+
+    await page.goto("/");
+    await expect(page).toHaveURL(/\/subscriptions/);
+    await expect(page.getByRole("heading", { name: "Latest" })).toBeVisible({ timeout: 30_000 });
+  });
+
   test("subscribes from a channel page and lists it on the subscriptions page", async ({
     page,
   }) => {

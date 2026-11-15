@@ -3,13 +3,11 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, Moon, Search, Sun } from "@lucide/vue";
+import { Moon, Search, Sun } from "@lucide/vue";
 import UserMenu from "@/components/layout/UserMenu.vue";
-import { useUiStore } from "@/stores/ui";
 import { useTheme } from "@/composables/useTheme";
 
 const router = useRouter();
-const ui = useUiStore();
 const { isDark, toggleDark } = useTheme();
 const query = ref("");
 
@@ -25,16 +23,6 @@ function handleSearch() {
     class="fixed top-0 left-0 right-0 z-50 h-16 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60"
   >
     <div class="flex h-full items-center gap-2 px-4 sm:gap-4 sm:px-6">
-      <Button
-        variant="ghost"
-        size="icon"
-        class="lg:hidden shrink-0"
-        aria-label="Toggle navigation"
-        @click="ui.toggleSidebar()"
-      >
-        <Menu :size="20" />
-      </Button>
-
       <!-- Logo -->
       <RouterLink to="/" class="flex items-center gap-2 font-bold text-xl shrink-0">
         <span class="text-primary">▶</span>

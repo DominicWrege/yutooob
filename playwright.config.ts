@@ -25,6 +25,10 @@ const launchOptions = {
 
 const idpEnv = {
   DATABASE_PATH: testDatabasePath,
+  // The suite drives far more requests than a person does, from one client
+  // address: the per-client budgets would answer 429 mid-run. Gate on the
+  // limits themselves elsewhere; here the app is what is under test.
+  RATE_LIMIT_MAX: "10000",
   OIDC_ISSUER: "http://localhost:9091",
   OIDC_CLIENT_ID: "yutooob-dev",
   OIDC_CLIENT_SECRET: "dev-secret",
