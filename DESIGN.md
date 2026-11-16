@@ -1083,6 +1083,17 @@ link), and the step buttons move to the previous/next entry by pushing a new
 `/watch?v=…&list=…` location. A video opened without `list` has no queue and the
 buttons are disabled.
 
+The queue is also **shown** (`components/video/PlaylistPanel.vue`): a list of the
+playlist's videos with the current one marked, its position ("4 / 143") and the
+playlist's own title, linked back to `/playlist/:id`. On wide screens the panel
+takes a 360 px column to the right of the player — the player shrinks to make
+room, like YouTube's playlist column — and below 1280 px it moves under the
+player, capped at 24 rem and scrolling internally. Its list keeps its own scroll
+and nudges itself so the current row stays visible without ever scrolling the
+page; reaching the bottom of the list pulls the next playlist page. A chip beside
+Subscribe (`playlist-toggle`) shows the playlist title and position and
+collapses or reopens the panel; the state is per visit, not a stored preference.
+
 ### 5.6 Key shadcn-vue Components Used
 
 | Component | Where | Purpose |
@@ -1580,6 +1591,17 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Backend: channels without a videos tab (`has_videos`) are cached as empty
       instead of erroring on every feed load
 - [x] Test: existing feed paging/ordering contract still passes
+
+### Phase 14: Playlist View ✅
+- [x] Frontend: `PlaylistPanel` lists the active playlist beside the player on
+      wide screens and under it otherwise, marking the current video
+- [x] Frontend: position ("4 / 143"), playlist title linked to `/playlist/:id`,
+      duration badges, lazy thumbnails
+- [x] Frontend: clicking a row steps the watch page to that video and keeps the
+      `?list=` context; the list follows the current video and pages in more
+- [x] Frontend: a chip beside Subscribe collapses/reopens the panel
+- [x] Test: panel appears for a playlist video, follows a click, hides and
+      reopens, and is absent for a video watched on its own
 
 ---
 

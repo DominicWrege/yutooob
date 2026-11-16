@@ -94,7 +94,8 @@ yutooob/
 │           ├── pages/        SearchPage, WatchPage, ChannelPage, PlaylistPage,
 │           │                 SubscriptionsPage
 │           ├── composables/  useYouTube, useInnertube, useYoutubePlayer,
-│           │                 useInfiniteScroll, usePagedList, useTheme, useToast
+│           │                 useInfiniteScroll, usePagedList, usePlayerShortcuts,
+│           │                 useTheme, useToast
 │           ├── stores/       auth.ts, subscriptions.ts
 │           ├── streaming/    ShakaPlayerAdapter.ts (SABR ⇄ Shaka bridge)
 │           └── lib/          api.ts, utils.ts
