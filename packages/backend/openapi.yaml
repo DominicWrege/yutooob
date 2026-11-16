@@ -189,6 +189,41 @@ components:
               type: boolean
               description: Start playing as soon as the video is ready.
 
+    WatchProgress:
+      type: object
+      description: |
+        How far a signed-in viewer got in one video. Kept per account so a
+        half-watched video resumes on any device; a position within ten seconds
+        of the end (or back at the start) is dropped instead of stored, so a
+        finished video starts from the beginning next time.
+      required: [positionSeconds, durationSeconds, updatedAt]
+      properties:
+        positionSeconds:
+          type: integer
+          minimum: 0
+          description: Whole seconds from the start of the video.
+        durationSeconds:
+          type: integer
+          minimum: 0
+          description: The video duration the position belongs to.
+        updatedAt:
+          type: string
+          format: date-time
+
+    WatchProgressUpdate:
+      type: object
+      description: The player's current position, reported every ten seconds of playback.
+      required: [position, duration]
+      properties:
+        position:
+          type: number
+          minimum: 0
+          description: Seconds from the start; fractions are rounded to whole seconds.
+        duration:
+          type: number
+          minimum: 0
+          description: The video's duration in seconds, or 0 when it is not known yet.
+
     Error:
       type: object
       properties:
@@ -1227,6 +1262,92 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ClientConfig"
+
+  /progress/{videoId}:
+    get:
+      tags: [Progress]
+      summary: The account's saved position for a video
+      description: |
+        Requires a session. The watch page reads this before playing so a
+        half-watched video resumes where it stopped; signed-out viewers have no
+        row to hang a position on and get no resume.
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{11}$"
+      responses:
+        "200":
+          description: The saved position, or `null` when there is nothing to resume.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [progress]
+                properties:
+                  progress:
+                    allOf:
+                      - $ref: "#/components/schemas/WatchProgress"
+                    nullable: true
+        "400":
+          description: Not a YouTube video id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      tags: [Progress]
+      summary: Save the account's position in a video
+      description: |
+        Requires a session. Positions within ten seconds of the start or of the
+        end clear the row instead of storing it, so the next open starts at the
+        beginning; callers may report a position every few seconds.
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{11}$"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WatchProgressUpdate"
+      responses:
+        "200":
+          description: The stored position, or `null` when the position was cleared.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [progress]
+                properties:
+                  progress:
+                    allOf:
+                      - $ref: "#/components/schemas/WatchProgress"
+                    nullable: true
+        "400":
+          description: Not a YouTube video id, or a negative position/duration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /sponsorblock/{videoId}:
     get:

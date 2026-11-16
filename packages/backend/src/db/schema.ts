@@ -132,3 +132,26 @@ export const userSettings = sqliteTable("user_settings", {
 
 export type UserSettingsRow = typeof userSettings.$inferSelect;
 export type NewUserSettings = typeof userSettings.$inferInsert;
+
+/**
+ * How far each viewer got in a video, one row per (user, video). The row is
+ * deleted when playback reaches the end, so a finished video starts from the
+ * beginning next time; because it hangs off the account, a position survives a
+ * reload, another device and the container restarting.
+ */
+export const watchProgress = sqliteTable(
+  "watch_progress",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    videoId: text("video_id").notNull(),
+    positionSeconds: integer("position_seconds").notNull(),
+    durationSeconds: integer("duration_seconds").notNull(),
+    updatedAt: text("updated_at").notNull().default(isoNow),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.videoId] })],
+);
+
+export type WatchProgressRow = typeof watchProgress.$inferSelect;
+export type NewWatchProgress = typeof watchProgress.$inferInsert;

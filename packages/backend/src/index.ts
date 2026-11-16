@@ -8,6 +8,7 @@ import { proxy } from "./routes/proxy.js";
 import { subscriptions } from "./routes/subscriptions.js";
 import { sponsorblock } from "./routes/sponsorblock.js";
 import { settings } from "./routes/settings.js";
+import { progress } from "./routes/progress.js";
 import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
 import { warmChannelUploads } from "./services/channelUploads.js";
@@ -39,6 +40,8 @@ app.use("/api/youtube/*", limit());
 app.use("/api/subscriptions/*", limit());
 app.use("/api/sponsorblock/*", limit());
 app.use("/api/settings/*", limit());
+// Saving every ten seconds of playback is normal here, not abuse.
+app.use("/api/progress/*", limit());
 app.use("/api/auth/*", limit(Math.max(10, Math.floor(config.rateLimit.max / 4))));
 
 app.onError((err, c) => {
@@ -63,6 +66,9 @@ app.route("/api/sponsorblock", sponsorblock);
 
 // Per-user preferences (session cookie required)
 app.route("/api/settings", settings);
+
+// Per-user playback positions (session cookie required)
+app.route("/api/progress", progress);
 
 // Same-origin CORS proxy for YouTube CDNs (googlevideo, ytimg, youtubei)
 app.route("/api/proxy", proxy);
