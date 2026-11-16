@@ -1,0 +1,232 @@
+import { expect, test } from "@playwright/test";
+
+/**
+ * The custom player chrome: control bar, menus, and the playback defaults the
+ * settings page stores. Playback is real; only the video's own data is what
+ * makes these tests slow, so each one waits for the bar to switch to playing.
+ */
+
+const VIDEO_ID = "dQw4w9WgXcQ";
+
+/** Wait until the media element exists and the custom bar is mounted. */
+async function waitForBar(page: import("@playwright/test").Page): Promise<void> {
+  await expect(page.locator("#player-container")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: "Player settings" })).toBeVisible({
+    timeout: 30_000,
+  });
+  // The bar fades out while playing; a pointer move brings it back.
+  await page.mouse.move(640, 500);
+}
+
+async function openPlayer(page: import("@playwright/test").Page): Promise<void> {
+  await page.goto(`/watch?v=${VIDEO_ID}`);
+  await waitForBar(page);
+
+  const paused = await page.evaluate(() => document.querySelector("video")?.paused ?? true);
+  if (paused) await page.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible({
+    timeout: 20_000,
+  });
+}
+
+test.describe("Player controls", () => {
+  test("the bar carries transport, time, quality, speed and settings", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    // Playlist neighbours exist but stay disabled without a playlist.
+    await expect(page.getByRole("button", { name: "Previous video" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Next video" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: /^Quality: / })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Speed: / })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Subtitles: / })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Mute" })).toBeVisible();
+    await expect(page.locator("span.font-mono").first()).toHaveText(/\d+:\d{2} \/ \d+:\d{2}/);
+
+    // Speed quick entry opens the list; picking 1.5× changes the element.
+    await page.getByRole("button", { name: /^Speed: / }).click();
+    const dialog = page.getByRole("dialog", { name: "Playback settings" });
+    await expect(dialog.getByRole("button", { name: "2.0×", exact: true })).toBeVisible();
+    await dialog.getByRole("button", { name: "1.5×", exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.playbackRate))
+      .toBe(1.5);
+
+    // Quality pins a rendition and keeps playing.
+    await page.getByRole("button", { name: /^Quality: / }).click();
+    await dialog.getByRole("button", { name: "360p", exact: true }).click();
+    await expect
+      .poll(() =>
+        page.evaluate(() => window.__yutooobPlaybackDebug?.tracks?.().autoQuality),
+      )
+      .toBe(false);
+
+    const before = await page.evaluate(() => document.querySelector("video")?.currentTime ?? 0);
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.currentTime ?? 0), {
+        timeout: 20_000,
+      })
+      .toBeGreaterThan(before + 1);
+  });
+
+  test("seeking scrubs the video", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    // Bring the bar back before measuring it: it fades after three seconds.
+    await page.mouse.move(640, 500);
+    await expect(page.getByTestId("player-seek")).toBeVisible();
+
+    const track = page.getByTestId("player-seek");
+    const box = await track.boundingBox();
+    expect(box).not.toBeNull();
+    await track.click({ position: { x: (box?.width ?? 0) * 0.5, y: 10 } });
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.currentTime ?? 0), {
+        timeout: 20_000,
+      })
+      .toBeGreaterThan(60);
+  });
+
+  test("the gear applies and remembers mirror, loop and autoplay", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    await page.getByRole("button", { name: "Player settings" }).click();
+    const dialog = page.getByRole("dialog", { name: "Player settings" });
+    await expect(dialog.getByRole("switch", { name: "Mirror video" })).toBeVisible();
+
+    await dialog.getByRole("switch", { name: "Mirror video" }).click();
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.style.transform))
+      .toBe("scaleX(-1)");
+
+    await dialog.getByRole("switch", { name: "Loop video" }).click();
+    await expect.poll(() => page.evaluate(() => document.querySelector("video")?.loop)).toBe(true);
+
+    const stored = await page.evaluate(
+      () => JSON.parse(localStorage.getItem("yutooob.settings.v1") ?? "null"),
+    );
+    expect(stored.player.mirror).toBe(true);
+    expect(stored.player.loop).toBe(true);
+    expect(stored.player.autoplay).toBe(true);
+  });
+
+  test("subtitles can be turned on and off from the menu", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    const showing = () =>
+      page.evaluate(() =>
+        Array.from(document.querySelector("video")?.textTracks ?? []).some(
+          (track) => track.mode === "showing",
+        ),
+      );
+
+    // The bar has a subtitle shortcut of its own.
+    await page.getByRole("button", { name: /^Subtitles: / }).click();
+    const dialog = page.getByRole("dialog", { name: "Playback settings" });
+
+    const options = await dialog.getByRole("button").allInnerTexts();
+    const language = options.map((text) => text.trim()).find((text) => text === "English");
+    expect(language).toBeTruthy();
+
+    await dialog.getByRole("button", { name: "English", exact: true }).click();
+    await expect.poll(showing, { timeout: 20_000 }).toBe(true);
+    expect(await page.evaluate(() => document.querySelector("video")?.playbackRate)).toBe(1);
+
+    // Off again, from the same shortcut.
+    await page.getByRole("button", { name: /^Subtitles: / }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Off", exact: true }).click();
+    await expect.poll(showing).toBe(false);
+  });
+
+  test("playback defaults from the settings page apply to the next video", async ({ page }) => {
+    test.setTimeout(150_000);
+
+    await page.goto("/settings");
+    await page.selectOption("#player-speed", "1.5");
+    await page.selectOption("#player-quality", "720p");
+    await page.selectOption("#player-subtitles", "en");
+
+    await openPlayer(page);
+
+    // The settings are read per video load: speed, the ABR ceiling, and the
+    // English track shown when the video has one.
+    await expect
+      .poll(() => page.evaluate(() => window.__yutooobPlaybackDebug?.tracks?.().qualityCap), {
+        timeout: 30_000,
+      })
+      .toBe(720);
+    await expect
+      .poll(() => page.evaluate(() => window.__yutooobPlaybackDebug?.tracks?.().playbackRate))
+      .toBe(1.5);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Array.from(document.querySelector("video")?.textTracks ?? []).some(
+            (track) => track.mode === "showing" && track.language?.startsWith("en"),
+          ),
+        ),
+      )
+      .toBe(true);
+  });
+
+  test("previous/next walk the playlist the video was opened from", async ({ page }) => {
+    test.setTimeout(120_000);
+
+    const item = (id: string, title: string) => ({
+      id,
+      title,
+      description: null,
+      thumbnails: [],
+      channel: { id: "UCTest", name: "Test", handle: null, thumbnails: [] },
+      duration: 100,
+      viewCount: 1,
+      publishedAt: null,
+      isLive: false,
+    });
+
+    // The queue is the only thing stubbed: the videos themselves are real, but
+    // the playlist fixture makes which one comes next deterministic.
+    await page.route("**/api/youtube/playlist/**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          playlist: {
+            id: "PLTEST123",
+            title: "Test playlist",
+            thumbnails: [],
+            videoCount: 2,
+            channel: { id: "UCTest", name: "Test", handle: null, thumbnails: [] },
+            description: null,
+            viewCount: null,
+            lastUpdated: null,
+          },
+          items: [item("J2aJlb-bmuM", "First"), item(VIDEO_ID, "Second")],
+          continuation: null,
+          estimatedResults: 2,
+        }),
+      }),
+    );
+
+    await page.goto("/watch?v=J2aJlb-bmuM&list=PLTEST123");
+    await waitForBar(page);
+
+    const previous = page.getByRole("button", { name: "Previous video" });
+    const next = page.getByRole("button", { name: "Next video" });
+    await expect(previous).toBeDisabled();
+    await expect(next).toBeEnabled();
+
+    await next.click();
+    await expect(page).toHaveURL(/v=dQw4w9WgXcQ/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/list=PLTEST123/);
+
+    await waitForBar(page);
+    await expect(page.getByRole("button", { name: "Previous video" })).toBeEnabled({
+      timeout: 20_000,
+    });
+    await expect(page.getByRole("button", { name: "Next video" })).toBeDisabled();
+  });
+});
