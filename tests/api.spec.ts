@@ -102,8 +102,11 @@ test.describe("API endpoints", () => {
       expect(item.id).not.toBe("J2aJlb-bmuM");
       expect(item.title.length).toBeGreaterThan(0);
       expect(item.thumbnails.length).toBeGreaterThan(0);
-      expect(item.duration).toBeGreaterThan(0);
       expect(typeof item.isLive).toBe("boolean");
+      // A live stream has no length; anything else must have one. (YouTube
+      // sometimes recommends a live stream here, which is why this is not
+      // unconditional.)
+      if (!item.isLive) expect(item.duration).toBeGreaterThan(0);
     }
 
     // Watch-next lockups name the channel but expose no channel id, so the card
