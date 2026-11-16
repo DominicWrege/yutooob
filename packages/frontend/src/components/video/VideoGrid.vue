@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { computed, useTemplateRef } from "vue";
+import { useElementSize } from "@vueuse/core";
 import type { NormalizedVideo } from "@/types";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import VideoCard from "./VideoCard.vue";
@@ -10,10 +12,37 @@ defineProps<{
   /** Playlist these cards belong to, for previous/next on the watch page. */
   listId?: string;
 }>();
+
+/**
+ * Rows are sized from the width they are given rather than from breakpoints: a
+ * card is never narrower than 280 px and a row never holds more than five, so a
+ * wider window makes the cards bigger instead of adding a sixth column, and a
+ * narrow one drops columns instead of shrinking cards into slivers. The floor
+ * is what keeps the 16:9 thumbnails readable at every count.
+ */
+const GAP_PX = 16;
+const MIN_CARD_WIDTH = 280;
+const MAX_COLUMNS = 5;
+
+const grid = useTemplateRef<HTMLElement>("grid");
+// `useElementSize` reports the content box, i.e. the width inside the grid's own
+// padding — exactly the space the tracks divide up.
+const { width } = useElementSize(grid);
+const columns = computed(() =>
+  Math.max(
+    1,
+    Math.min(MAX_COLUMNS, Math.floor((width.value + GAP_PX) / (MIN_CARD_WIDTH + GAP_PX))),
+  ),
+);
+const gridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`,
+  columnGap: `${GAP_PX}px`,
+  rowGap: `${GAP_PX}px`,
+}));
 </script>
 
 <template>
-  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-4">
+  <div ref="grid" class="grid p-4" :style="gridStyle">
     <template v-if="loading">
       <div v-for="i in 12" :key="i" class="space-y-2">
         <Skeleton class="aspect-video rounded-lg" />
