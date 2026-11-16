@@ -283,6 +283,13 @@ it toggles fullscreen.
 | Subtitles | Opens the subtitle list: off, or any track the video carries; the word is tinted while subtitles are on |
 | Volume | Opens a vertical fader (0–100%) with a mute toggle under it |
 | Gear | **Mirror video**, **Loop video**, **Autoplay**, and the audio tracks |
+| Theater | Last button on the right: switches between the centred watch column (playlist beside the video) and the wide layout, where the player fills the page and the playlist becomes a strip underneath |
+
+The watch page is a centred column by default, with an active playlist in a
+360 px column to the right of the video. Theater mode (the last button in the
+bar) widens the player to the page and moves the playlist into a horizontal
+strip below it. Hovering a row in the playlist panel or strip follows the
+current video, and a chip beside Subscribe shows where you are in the list.
 
 Once the player scrolls out of view it docks to the bottom-right corner as a
 compact 360 px mini player, still playing; scrolling back returns it to the page

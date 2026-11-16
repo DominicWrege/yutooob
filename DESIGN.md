@@ -1087,6 +1087,28 @@ link), and the step buttons move to the previous/next entry by pushing a new
 possible: a video opened without `list` shows neither, and the first and last
 entries of a playlist show only the one that leads somewhere.
 
+**Two layouts.** The watch page has a standard layout and a theater layout,
+toggled by the last button in the bar (`theater` prop/emit on `PlayerControls`,
+state owned by the page):
+
+- **Standard (default):** a centred column (`mx-auto max-w-7xl`) holding the
+  player, metadata, description, related shelf and comments. An active playlist
+  takes a 360 px column to the right of the player (`lg:grid` two columns); on
+  narrow screens, and whenever the page is narrower than `lg`, it falls under
+  the player instead.
+- **Theater:** the page container drops the max width, so the player fills the
+  window — except that its width is capped at
+  `calc((100dvh - 6rem) * 16 / 9)` (navbar plus page padding) and it centres
+  itself, so a wide screen letterboxes the player rather than cutting its bottom
+  off. The playlist renders under it as `PlaylistPanel`'s `horizontal`
+  orientation — a sideways-scrolling strip of cards. A column has nowhere to go
+  once the video is full width, which is why the panel changes shape rather than
+  position.
+
+The panel is one component with two orientations; only one instance is mounted
+at a time (`useMediaQuery("(min-width: 1024px)")` picks the side column, theater
+mode or a narrow window picks the strip), so the visible list is never doubled.
+
 **Docking.** The player follows the reader: once the player slot has scrolled
 past the fixed navbar (`rect.bottom <= header bottom`), the same shell element
 is pinned with `fixed` to the bottom-right (16 px inset, `min(360px, 100vw-2rem)`
