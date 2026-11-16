@@ -68,6 +68,65 @@ components:
             Comes from `LANDING_URL`; defaults to `/watch?v=dQw4w9WgXcQ`, and
             falls back to it when the configured value is not an in-app path.
           example: /watch?v=dQw4w9WgXcQ
+        sponsorBlock:
+          type: object
+          description: Whether the SPA should fetch SponsorBlock segments at all.
+          required: [enabled]
+          properties:
+            enabled:
+              type: boolean
+              description: |
+                False when `SPONSORBLOCK_ENABLED=false`. The player then skips
+                nothing and never asks `/sponsorblock/{videoId}`.
+
+    SponsorSegment:
+      type: object
+      description: |
+        One skippable range, normalised from SponsorBlock. The server keeps only
+        these fields and drops malformed ranges, unknown categories and
+        non-skip action types.
+      required: [uuid, category, start, end, votes, locked]
+      properties:
+        uuid:
+          type: string
+          description: SponsorBlock's segment identifier.
+        category:
+          type: string
+          enum: [sponsor, selfpromo, interaction, intro, outro]
+        start:
+          type: number
+          description: Start offset in seconds from the beginning of the video.
+          example: 42.5
+        end:
+          type: number
+          description: End offset in seconds from the beginning of the video.
+          example: 78.25
+        votes:
+          type: integer
+          description: Upvotes minus downvotes at fetch time; a low count means a less certain segment.
+        locked:
+          type: boolean
+          description: Protected from edits, e.g. by the channel owner.
+
+    SponsorBlockSegments:
+      type: object
+      description: |
+        Cached SponsorBlock data for one video. Shared by every viewer and kept
+        across restarts; `fetchedAt` is when upstream last confirmed the list.
+      required: [segments, fetchedAt, stale]
+      properties:
+        segments:
+          type: array
+          items:
+            $ref: "#/components/schemas/SponsorSegment"
+        fetchedAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When SponsorBlock last confirmed this list; null when upstream was never reached.
+        stale:
+          type: boolean
+          description: The list is past its TTL and is being served while it revalidates.
 
     Error:
       type: object
@@ -1005,3 +1064,42 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ClientConfig"
+
+  /sponsorblock/{videoId}:
+    get:
+      tags: [SponsorBlock]
+      summary: Cached SponsorBlock segments for a video
+      description: |
+        The browser asks Yutooob; only Yutooob asks SponsorBlock. One SQLite row
+        per video is shared by every viewer, device and restart: fresh for
+        `SPONSORBLOCK_TTL_HOURS`, served while it revalidates with
+        `If-None-Match` until `SPONSORBLOCK_STALE_HOURS`, and an upstream `404`
+        is cached as an empty list so a re-watch does not ask again. With
+        `SPONSORBLOCK_ENABLED=false` the endpoint answers with an empty list
+        instead of an error.
+      security: []
+      parameters:
+        - name: videoId
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: "^[A-Za-z0-9_-]{11}$"
+      responses:
+        "200":
+          description: Skippable segments, possibly none. `stale` marks a list served while it revalidates.
+          headers:
+            Cache-Control:
+              description: Private and short-lived; the server-side cache stays authoritative.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SponsorBlockSegments"
+        "400":
+          description: Not a YouTube video id.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"

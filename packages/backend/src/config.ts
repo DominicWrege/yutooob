@@ -3,6 +3,12 @@ import { resolveLandingUrl } from "./lib/landingUrl.js";
 
 const redirectUri = process.env.OIDC_REDIRECT_URI || "http://localhost:5173/api/auth/callback";
 
+/** Positive integer from the environment, or the fallback when unset/invalid. */
+function positiveInt(raw: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(raw ?? "", 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
+}
+
 export const config = {
   port: parseInt(process.env.PORT || "3001", 10),
   /**
@@ -38,6 +44,18 @@ export const config = {
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || "60000", 10),
     max: parseInt(process.env.RATE_LIMIT_MAX || "120", 10),
+  },
+
+  /**
+   * SponsorBlock segments are fetched by the server, so every viewer, device
+   * and restart shares one cache. `staleHours` is an absolute age from the last
+   * confirmation, not an extra window on top of the TTL.
+   */
+  sponsorBlock: {
+    enabled: process.env.SPONSORBLOCK_ENABLED !== "false",
+    apiUrl: (process.env.SPONSORBLOCK_API_URL || "https://sponsor.ajay.app").replace(/\/+$/, ""),
+    ttlHours: positiveInt(process.env.SPONSORBLOCK_TTL_HOURS, 24),
+    staleHours: positiveInt(process.env.SPONSORBLOCK_STALE_HOURS, 168),
   },
 
   session: {

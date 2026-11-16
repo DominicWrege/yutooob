@@ -6,6 +6,7 @@ import { auth } from "./routes/auth.js";
 import { youtube } from "./routes/youtube.js";
 import { proxy } from "./routes/proxy.js";
 import { subscriptions } from "./routes/subscriptions.js";
+import { sponsorblock } from "./routes/sponsorblock.js";
 import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
@@ -33,6 +34,7 @@ const limit = (max = config.rateLimit.max) =>
 // Separate buckets: a burst of sign-ins must not eat the YouTube budget.
 app.use("/api/youtube/*", limit());
 app.use("/api/subscriptions/*", limit());
+app.use("/api/sponsorblock/*", limit());
 app.use("/api/auth/*", limit(Math.max(10, Math.floor(config.rateLimit.max / 4))));
 
 app.onError((err, c) => {
@@ -52,12 +54,21 @@ app.route("/api/youtube", youtube);
 // Mount subscription routes (session cookie required)
 app.route("/api/subscriptions", subscriptions);
 
+// SponsorBlock segments, served from a server-side cache shared by all viewers
+app.route("/api/sponsorblock", sponsorblock);
+
 // Same-origin CORS proxy for YouTube CDNs (googlevideo, ytimg, youtubei)
 app.route("/api/proxy", proxy);
 
 // Public client configuration. Fetched before sign-in, so it must stay
 // unauthenticated; it only exposes values the browser renders anyway.
-app.get("/api/config", (c) => c.json({ landingUrl: config.landingUrl }));
+app.get("/api/config", (c) =>
+  c.json({
+    landingUrl: config.landingUrl,
+    // The client skips the segment fetch entirely when this is off.
+    sponsorBlock: { enabled: config.sponsorBlock.enabled },
+  }),
+);
 
 // Health check
 app.get("/api/health", (c) => c.json({ status: "ok" }));

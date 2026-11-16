@@ -179,6 +179,40 @@ in
       };
     };
 
+    sponsorBlock = {
+      enable = mkOption {
+        type = types.bool;
+        default = true;
+        description = ''
+          Skip sponsor segments using SponsorBlock data. The backend fetches and
+          caches the segments, so the browser never talks to SponsorBlock and a
+          household shares one fetch per video.
+        '';
+      };
+
+      apiUrl = mkOption {
+        type = types.str;
+        default = "https://sponsor.ajay.app";
+        description = "Base URL of a SponsorBlock-compatible API instance.";
+      };
+
+      ttlHours = mkOption {
+        type = types.ints.positive;
+        default = 24;
+        description = "How long a cached segment list stays fresh before it is revalidated.";
+      };
+
+      staleHours = mkOption {
+        type = types.ints.positive;
+        default = 168;
+        description = ''
+          Absolute age at which a cached list is revalidated before it is served
+          again. Values below <literal>ttlHours</literal> are treated as
+          <literal>ttlHours</literal>.
+        '';
+      };
+    };
+
     web = {
       enable = mkOption {
         type = types.bool;
@@ -335,6 +369,10 @@ in
         SESSION_TTL = cfg.session.ttl;
         RATE_LIMIT_WINDOW_MS = toString cfg.rateLimit.windowMs;
         RATE_LIMIT_MAX = toString cfg.rateLimit.max;
+        SPONSORBLOCK_ENABLED = lib.boolToString cfg.sponsorBlock.enable;
+        SPONSORBLOCK_API_URL = cfg.sponsorBlock.apiUrl;
+        SPONSORBLOCK_TTL_HOURS = toString cfg.sponsorBlock.ttlHours;
+        SPONSORBLOCK_STALE_HOURS = toString cfg.sponsorBlock.staleHours;
       }
       // lib.optionalAttrs (cfg.landingUrl != null) { LANDING_URL = cfg.landingUrl; }
       // cfg.extraEnvironment;

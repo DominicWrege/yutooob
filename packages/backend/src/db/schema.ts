@@ -53,3 +53,20 @@ export const subscriptions = sqliteTable(
 
 export type SubscriptionRow = typeof subscriptions.$inferSelect;
 export type NewSubscription = typeof subscriptions.$inferInsert;
+
+/**
+ * SponsorBlock segments for one video, shared by every viewer and kept across
+ * restarts. `segments` holds the normalised JSON array; `[]` is a cached "this
+ * video has none", so a re-watch does not ask upstream again. `fetchedAt` is the
+ * last time upstream *confirmed* the row, so a `304` revalidation refreshes it
+ * just like a `200`; `etag` is the validator for the next conditional request.
+ */
+export const sponsorSegments = sqliteTable("sponsor_segments", {
+  videoId: text("video_id").primaryKey(),
+  segments: text("segments").notNull(),
+  etag: text("etag"),
+  fetchedAt: text("fetched_at").notNull().default(isoNow),
+});
+
+export type SponsorSegmentsRow = typeof sponsorSegments.$inferSelect;
+export type NewSponsorSegments = typeof sponsorSegments.$inferInsert;
