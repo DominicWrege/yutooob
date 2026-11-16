@@ -845,9 +845,12 @@ channel videos and playlist pages. It sizes its rows from the width it is given
 rather than from a breakpoint table: `useElementSize` reads the grid's content
 width, the column count is `floor((width + 16) / (280 + 16))` clamped to 1–5, and
 every track is `1fr` with 16 px gaps. A 16:9 card therefore never gets narrower
-than 280 px and a row never grows past five cards — a wider window makes the
-cards bigger instead of adding a sixth column (the bilibili-style layout) — and
-a narrower one drops columns instead of shrinking the thumbnails.
+than 280 px and a row never grows past five cards (the bilibili-style layout) —
+a narrower window drops columns instead of shrinking the thumbnails. Wide
+windows stop growing cards at 400 px: the grid is capped at five of those plus
+the gaps and its own padding (2096 px) and centres that block, so the surplus
+becomes space on both sides rather than a sixth column or a wall of oversized
+thumbnails.
 
 ### 5.3 State Management (Pinia)
 
