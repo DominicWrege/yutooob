@@ -445,8 +445,10 @@ Measured on a 131-channel OPML import (the sandbox's own list):
 
 | Path | Before | After |
 |---|---|---|
-| Page load, warm cache | 14.4 s (in-memory cache thrashed at 24 entries) | **3–4 ms** |
-| Page load, cold cache | 16.2 s | 9.6 s, once |
+| Feed request, warm cache | 14.4 s (in-memory cache thrashed at 24 entries) | **6 ms** |
+| Feed request, cold cache | 16.2 s | 10–19 s, once, in the background |
+| Browser: `/subscriptions` reload → first card | ~14–16 s | **123 ms** |
+| Browser: first visit right after a 131-channel import | ~16 s blank | 1.9 s to first card, then fills in |
 
 The remaining cold cost is paid where nobody waits for it:
 
@@ -457,8 +459,14 @@ The remaining cold cost is paid where nobody waits for it:
 
 A warm feed request is two indexed queries plus a small payload parse. A stale
 channel does not block: the page renders from what is stored (stale-while-
-revalidate) and the refresh lands before the next visit. Only a channel that has
-never been fetched blocks, and only once.
+revalidate) and the refresh lands before the next visit.
+
+A channel that has never been fetched normally blocks — there is nothing to show
+for it — but a big cold list (more than 24 missing channels, e.g. the first visit
+after importing a large OPML) does not hold the page for the whole sweep. The
+route waits 1.5 s, answers with whatever has landed and sets `refreshing: true`;
+the store re-asks every 1.5 s (up to twelve times) until the flag clears, so the
+grid fills in progressively instead of staying blank for ten seconds.
 
 Failures are cached too: a channel that errors is remembered with its message
 and backed off for six hours, so a Shorts-only or deleted channel is not
@@ -1564,6 +1572,9 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Backend: stale-while-revalidate refresh at concurrency 12, in-flight
       dedupe per channel, and a six-hour backoff that records failed channels
 - [x] Backend: warm the cache on import, on subscribe and at start-up
+- [x] Backend + frontend: a large cold list answers `refreshing: true` after
+      1.5 s and the store re-asks until the cache is full, so the first visit
+      after an import shows cards immediately
 - [x] Backend: bulk OPML insert (one query for existing ids, one insert) instead
       of a lookup and insert per channel
 - [x] Backend: channels without a videos tab (`has_videos`) are cached as empty

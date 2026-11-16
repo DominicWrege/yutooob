@@ -719,6 +719,12 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+                      refreshing:
+                        type: boolean
+                        description: |
+                          True when the backend is still fetching channels for a
+                          cold cache. The page is a valid newest-first subset;
+                          asking again in a second or two returns more.
 
   /subscriptions/opml:
     get:
@@ -794,6 +800,12 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+                      refreshing:
+                        type: boolean
+                        description: |
+                          True when the backend is still fetching channels for a
+                          cold cache. The page is a valid newest-first subset;
+                          asking again in a second or two returns more.
 
   /youtube/video/{id}:
     get:
@@ -849,6 +861,12 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+                      refreshing:
+                        type: boolean
+                        description: |
+                          True when the backend is still fetching channels for a
+                          cold cache. The page is a valid newest-first subset;
+                          asking again in a second or two returns more.
         "410":
           description: Recommendations cursor expired; reload the video.
         "404":
@@ -900,6 +918,12 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+                      refreshing:
+                        type: boolean
+                        description: |
+                          True when the backend is still fetching channels for a
+                          cold cache. The page is a valid newest-first subset;
+                          asking again in a second or two returns more.
 
   /youtube/channel/{id}/shorts:
     get:
@@ -991,6 +1015,12 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+                      refreshing:
+                        type: boolean
+                        description: |
+                          True when the backend is still fetching channels for a
+                          cold cache. The page is a valid newest-first subset;
+                          asking again in a second or two returns more.
         "410":
           description: Playlist cursor expired; reload the playlist.
         "404":
@@ -1017,6 +1047,12 @@ paths:
                         type: array
                         items:
                           $ref: "#/components/schemas/Video"
+                      refreshing:
+                        type: boolean
+                        description: |
+                          True when the backend is still fetching channels for a
+                          cold cache. The page is a valid newest-first subset;
+                          asking again in a second or two returns more.
 
   /youtube/comments/{videoId}:
     get:

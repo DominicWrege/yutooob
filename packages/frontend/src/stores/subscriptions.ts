@@ -6,7 +6,13 @@ import type { NormalizedVideo, Subscription } from "@/types";
 interface FeedPage {
   items: NormalizedVideo[];
   continuation?: string | null;
+  /** The backend is still filling a cold cache; ask again shortly for the rest. */
+  refreshing?: boolean;
 }
+
+/** While a cold feed fills up, re-ask this often — and give up after this many tries. */
+const FEED_REFRESH_INTERVAL_MS = 1500;
+const FEED_REFRESH_ATTEMPTS = 12;
 
 /** Summary of an OPML import, as reported by the backend. */
 export interface OpmlImportResult {
@@ -37,6 +43,25 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
   const error = ref<string | null>(null);
 
   const channelIds = computed(() => new Set(channels.value.map((channel) => channel.channelId)));
+
+  /** Pending re-ask while the backend fills a cold feed cache. */
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+  let refreshAttempts = 0;
+
+  function clearFeedRefresh(): void {
+    if (refreshTimer) clearTimeout(refreshTimer);
+    refreshTimer = null;
+    refreshAttempts = 0;
+  }
+
+  function scheduleFeedRefresh(): void {
+    if (refreshTimer || refreshAttempts >= FEED_REFRESH_ATTEMPTS) return;
+    refreshAttempts += 1;
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null;
+      void fetchFeed();
+    }, FEED_REFRESH_INTERVAL_MS);
+  }
 
   function isSubscribed(channelId: string): boolean {
     return channelIds.value.has(channelId);
@@ -76,14 +101,16 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
   }
 
   async function fetchFeed(): Promise<void> {
+    const firstLoad = feed.value.length === 0;
     feedLoading.value = true;
     error.value = null;
-    feed.value = [];
-    feedContinuation.value = null;
+    if (firstLoad) feedContinuation.value = null;
     try {
       const data = await api.get<FeedPage>("/subscriptions/feed");
       feed.value = data.items;
       feedContinuation.value = data.continuation ?? null;
+      if (data.refreshing) scheduleFeedRefresh();
+      else clearFeedRefresh();
     } catch (e: any) {
       error.value = e.message;
     } finally {
@@ -130,6 +157,7 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
 
   /** Forget the signed-in user's subscriptions (on sign-out). */
   function reset(): void {
+    clearFeedRefresh();
     channels.value = [];
     feed.value = [];
     feedContinuation.value = null;

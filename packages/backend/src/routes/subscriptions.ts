@@ -38,6 +38,14 @@ const FEED_PAGE_SIZE = 24;
  */
 const FEED_MAX_ITEMS = 120;
 /**
+ * A cold import can have a hundred channels to fetch. Rather than block the
+ * first page for the whole fetch, wait this long, answer with what has landed,
+ * and let the client ask again (`refreshing: true`) while the rest arrives.
+ */
+const COLD_PARTIAL_WAIT_MS = 1500;
+/** Below this many missing channels a first load simply waits; the fetch is quick. */
+const COLD_PARTIAL_MIN_CHANNELS = 24;
+/**
  * The feed is an offset into the cached ordering rather than a YouTube
  * continuation. It is opaque to the client and unsigned: tampering can only
  * produce a page of the same public feed.
@@ -62,15 +70,33 @@ function decodeOffset(cursor: string | undefined): number {
  * to show for them); channels that are merely stale are refreshed in the
  * background and the page renders from what is already stored.
  */
-async function collectRecent(subs: SubscriptionView[]): Promise<NormalizedVideo[]> {
+interface FeedSnapshot {
+  items: NormalizedVideo[];
+  /** More channels are still being fetched; ask again shortly for the rest. */
+  refreshing: boolean;
+}
+
+async function collectRecent(subs: SubscriptionView[]): Promise<FeedSnapshot> {
   const channelIds = subs.map((sub) => sub.channelId);
-  if (channelIds.length === 0) return [];
+  if (channelIds.length === 0) return { items: [], refreshing: false };
 
   const cached = await readChannelUploads(channelIds);
   const now = Date.now();
 
   const missing = channelIds.filter((channelId) => !cached.has(channelId));
-  if (missing.length > 0) {
+  let refreshing = false;
+  if (missing.length > COLD_PARTIAL_MIN_CHANNELS) {
+    // A big cold list: start the fetch, wait a moment, then answer with what is
+    // already stored instead of keeping the page blank for the whole sweep.
+    const refresh = refreshChannelUploads(missing).catch((err) => {
+      logger.warn({ err }, "subscription feed: cold refresh failed");
+      return new Map<string, NormalizedVideo[]>();
+    });
+    refreshing = !(await Promise.race([
+      refresh.then(() => true),
+      new Promise<boolean>((resolve) => setTimeout(() => resolve(false), COLD_PARTIAL_WAIT_MS)),
+    ]));
+  } else if (missing.length > 0) {
     await refreshChannelUploads(missing);
   }
 
@@ -86,7 +112,7 @@ async function collectRecent(subs: SubscriptionView[]): Promise<NormalizedVideo[
     );
   }
 
-  return readRecentVideos(channelIds, FEED_MAX_ITEMS);
+  return { items: await readRecentVideos(channelIds, FEED_MAX_ITEMS), refreshing };
 }
 
 const subscribeSchema = z.object({
@@ -232,13 +258,14 @@ subscriptions.get(
     }
 
     const merged = await collectRecent(await listSubscriptions(c.get("userId")));
-    const items = merged.slice(offset, offset + FEED_PAGE_SIZE);
+    const items = merged.items.slice(offset, offset + FEED_PAGE_SIZE);
     const nextOffset = offset + items.length;
 
     return c.json({
       items,
-      continuation: nextOffset < merged.length ? encodeOffset(nextOffset) : null,
-      estimatedResults: merged.length,
+      continuation: nextOffset < merged.items.length ? encodeOffset(nextOffset) : null,
+      estimatedResults: merged.items.length,
+      refreshing: merged.refreshing,
     });
   },
 );
