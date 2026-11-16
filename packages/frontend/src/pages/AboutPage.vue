@@ -23,7 +23,7 @@ interface Credit {
 const credits: Credit[] = [
   {
     name: "SponsorBlock",
-    role: "Crowd-sourced skip segments for sponsor reads, intros and the like",
+    role: "Crowd-sourced skip segments; this server fetches and caches them, the browser never asks",
     licence: "CC BY-NC-SA 4.0 (data)",
     href: "https://sponsor.ajay.app",
   },
@@ -146,8 +146,9 @@ const credits: Credit[] = [
       </ul>
       <p class="mt-4 text-xs leading-relaxed text-muted-foreground">
         SponsorBlock's API and database are licensed CC BY-NC-SA 4.0 by their authors, separately
-        from SponsorBlock's own code. Segment data is fetched at runtime and credited here; running
-        an instance commercially would need a separate arrangement.
+        from SponsorBlock's own code. Segment data is fetched by this instance's server, cached and
+        served to its viewers, and credited here. The NonCommercial clause matters if an instance is
+        ever run commercially.
       </p>
     </section>
 

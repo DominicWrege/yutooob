@@ -111,3 +111,23 @@ export interface AuthUser {
   groups: string[];
   createdAt: string;
 }
+
+/** A skippable SponsorBlock range, normalised by the backend. */
+export interface SponsorSegment {
+  uuid: string;
+  category: string;
+  /** Seconds from the start of the video. */
+  start: number;
+  end: number;
+  votes: number;
+  locked: boolean;
+}
+
+/** `GET /api/sponsorblock/:videoId`; the server caches the upstream fetch. */
+export interface SponsorBlockResponse {
+  segments: SponsorSegment[];
+  /** When SponsorBlock last confirmed the list; null when never reached. */
+  fetchedAt: string | null;
+  /** The list is past its TTL and is being served while it revalidates. */
+  stale: boolean;
+}

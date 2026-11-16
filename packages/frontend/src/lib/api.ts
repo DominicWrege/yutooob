@@ -1,3 +1,5 @@
+import type { SponsorBlockResponse } from "@/types";
+
 const BASE_URL = "/api";
 
 /** An HTTP failure that keeps the status, so callers can react to 410/400. */
@@ -57,6 +59,12 @@ async function postText<T>(path: string, body: string, contentType: string): Pro
 
 export const api = {
   get: <T>(path: string) => request<T>(path),
+  /**
+   * SponsorBlock segments for one video. The backend caches the upstream fetch,
+   * so calling this per watch is cheap; the browser never asks SponsorBlock.
+   */
+  getSponsorSegments: (videoId: string) =>
+    request<SponsorBlockResponse>(`/sponsorblock/${encodeURIComponent(videoId)}`),
   post: <T>(path: string, body?: unknown) =>
     request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined }),
   delete: <T>(path: string) => request<T>(path, { method: "DELETE" }),

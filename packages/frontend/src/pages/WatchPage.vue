@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { ref, watch, useTemplateRef, nextTick } from "vue";
+import { ref, computed, watch, useTemplateRef, nextTick, onBeforeUnmount } from "vue";
 import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
+import { useSponsorBlock } from "@/composables/useSponsorBlock";
+import { useToast } from "@/composables/useToast";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
+import { segmentLabel } from "@/lib/sponsorBlock";
 import type { NormalizedVideoDetails } from "@/types";
 import { formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -28,8 +31,59 @@ const {
   error: playerError,
   errorReport: playerErrorReport,
   state: playerState,
+  mediaElement,
   loadVideo: loadPlayer,
 } = useYoutubePlayer(playerContainer);
+
+const videoId = computed(() => (route.query.v as string | undefined) ?? null);
+const { findSkip, watchThrough } = useSponsorBlock(videoId);
+const toast = useToast();
+
+let undoToastId: number | null = null;
+
+/**
+ * SponsorBlock skip loop. Driven by the media element's own progress events:
+ * when playback enters a segment the player jumps past it and offers an undo,
+ * which also opts the viewer out of that segment for the rest of the video.
+ */
+function handleTimeUpdate(): void {
+  const element = mediaElement.value;
+  // Skipping while paused would move the picture under someone who is not
+  // watching it move; wait until playback is actually running.
+  if (!element || element.paused || element.ended) return;
+
+  const segment = findSkip(element.currentTime);
+  if (!segment) return;
+
+  const from = element.currentTime;
+  element.currentTime = segment.end;
+
+  // One undo affordance at a time: back-to-back segments must not stack toasts.
+  if (undoToastId !== null) toast.dismiss(undoToastId);
+  undoToastId = toast.show(`Skipped ${segmentLabel(segment)}`, "info", {
+    durationMs: 10_000,
+    action: {
+      label: "Undo",
+      run: () => {
+        watchThrough(segment);
+        element.currentTime = from;
+      },
+    },
+  });
+}
+
+watch(
+  mediaElement,
+  (element, previous) => {
+    previous?.removeEventListener("timeupdate", handleTimeUpdate);
+    element?.addEventListener("timeupdate", handleTimeUpdate);
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  mediaElement.value?.removeEventListener("timeupdate", handleTimeUpdate);
+});
 
 async function loadVideo() {
   const id = route.query.v as string;

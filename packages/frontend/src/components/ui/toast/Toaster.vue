@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { X } from "@lucide/vue";
-import { useToast } from "@/composables/useToast";
+import { useToast, type ToastItem } from "@/composables/useToast";
 
 const { toasts, dismiss } = useToast();
+
+/** Run an action (e.g. undo a skip), then close its toast. */
+function runAction(toast: ToastItem): void {
+  toast.action?.run();
+  dismiss(toast.id);
+}
 </script>
 
 <template>
@@ -28,6 +34,14 @@ const { toasts, dismiss } = useToast();
         ]"
       >
         <span class="flex-1 break-words">{{ toast.message }}</span>
+        <button
+          v-if="toast.action"
+          type="button"
+          class="shrink-0 rounded px-1.5 py-0.5 text-xs font-medium hover:bg-foreground/10"
+          @click="runAction(toast)"
+        >
+          {{ toast.action.label }}
+        </button>
         <button
           type="button"
           class="shrink-0 rounded p-0.5 hover:bg-foreground/10"

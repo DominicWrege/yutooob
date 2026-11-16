@@ -55,6 +55,12 @@ function summarizeAudioTrack(track: shaka.extern.Track): PlaybackFormat {
 
 export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
   const player = shallowRef<shaka.Player | null>(null);
+  /**
+   * The media element Shaka drives. Exposed so callers can add playback
+   * listeners (SponsorBlock skips, progress reporting) without reaching
+   * through the player object.
+   */
+  const mediaElement = shallowRef<HTMLVideoElement | null>(null);
   const error = ref<string | null>(null);
   const state = ref<PlayerState>("idle");
   /**
@@ -99,18 +105,18 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
     };
 
     try {
-      const mediaElement = player.value?.getMediaElement() as HTMLVideoElement | null | undefined;
-      if (mediaElement) {
-        snapshot.duration = mediaElement.duration;
-        snapshot.currentTime = mediaElement.currentTime;
-        snapshot.paused = mediaElement.paused;
-        snapshot.readyState = mediaElement.readyState;
-        snapshot.networkState = mediaElement.networkState;
+      const element = player.value?.getMediaElement() as HTMLVideoElement | null | undefined;
+      if (element) {
+        snapshot.duration = element.duration;
+        snapshot.currentTime = element.currentTime;
+        snapshot.paused = element.paused;
+        snapshot.readyState = element.readyState;
+        snapshot.networkState = element.networkState;
         const ranges: PlaybackBufferedRange[] = [];
-        for (let index = 0; index < mediaElement.buffered.length && index < 6; index += 1) {
+        for (let index = 0; index < element.buffered.length && index < 6; index += 1) {
           ranges.push({
-            start: mediaElement.buffered.start(index),
-            end: mediaElement.buffered.end(index),
+            start: element.buffered.start(index),
+            end: element.buffered.end(index),
           });
         }
         snapshot.buffered = ranges;
@@ -217,6 +223,7 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         videoEl.style.width = "100%";
         videoEl.style.height = "100%";
         container.appendChild(videoEl);
+        mediaElement.value = videoEl;
 
         console.log("[Player] Video element created, creating Shaka player...");
         player.value = new shaka.Player();
@@ -411,5 +418,20 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
     });
   }
 
-  return { player, error, errorReport, state, loadVideo, play, pause, seek, setVolume };
+  onBeforeUnmount(() => {
+    mediaElement.value = null;
+  });
+
+  return {
+    player,
+    mediaElement,
+    error,
+    errorReport,
+    state,
+    loadVideo,
+    play,
+    pause,
+    seek,
+    setVolume,
+  };
 }

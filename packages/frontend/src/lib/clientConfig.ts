@@ -10,9 +10,16 @@ export const DEFAULT_LANDING_URL = "/watch?v=dQw4w9WgXcQ";
 export interface ClientConfig {
   /** In-app path a signed-out visitor is sent to when they open "/". */
   landingUrl: string;
+  /** Public switches the player consults; sponsorBlock.enabled gates skipping. */
+  sponsorBlock?: { enabled: boolean };
 }
 
-const FALLBACK: ClientConfig = { landingUrl: DEFAULT_LANDING_URL };
+const FALLBACK: ClientConfig = {
+  landingUrl: DEFAULT_LANDING_URL,
+  // An unreachable config means unknown, not disabled: the endpoint answers
+  // with an empty list when the server has skipping turned off anyway.
+  sponsorBlock: { enabled: true },
+};
 
 let pending: Promise<ClientConfig> | null = null;
 
