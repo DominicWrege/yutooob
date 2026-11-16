@@ -281,7 +281,7 @@ it toggles fullscreen.
 | Auto / *height* | Opens the quality list: the manifest's renditions (`2160p 4K`, `1080p FHD`, `720p HD`, …) plus **Auto** at the bottom, which hands the choice back to the adaptive ladder |
 | Speed | Opens the speed list, 2.0× down to 0.25× in 0.25 steps |
 | Subtitles | Opens the subtitle list: off, or any track the video carries; the word is tinted while subtitles are on |
-| Volume | Mute toggle, with a slider on hover |
+| Volume | Opens a vertical fader (0–100%) with a mute toggle under it |
 | Gear | **Mirror video**, **Loop video**, **Autoplay**, and the audio tracks |
 
 Keyboard shortcuts work wherever focus is, except while typing in the search

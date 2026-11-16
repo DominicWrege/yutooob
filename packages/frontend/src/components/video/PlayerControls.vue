@@ -12,8 +12,9 @@ import { SETTINGS_LANGUAGES } from "@/lib/settings";
  * the transport, the time and the volume, and adds the shortcuts and the gear.
  *
  * Menus have no back button: each one opens centred above the button it belongs
- * to (Auto → quality, Speed → speed, Subtitles → subtitles, gear → settings),
- * so where it came from is visible, and a click anywhere else dismisses it.
+ * to (Auto → quality, Speed → speed, Subtitles → subtitles, speaker → volume,
+ * gear → settings), so where it came from is visible, and a click anywhere else
+ * dismisses it.
  */
 const props = defineProps<{
   paused: boolean;
@@ -59,7 +60,7 @@ const emit = defineEmits<{
 /** Playback speeds, in the 0.25 steps the settings page also offers, fastest first. */
 const SPEEDS = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.5, 0.25];
 
-type MenuView = "settings" | "quality" | "subtitles" | "speed";
+type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume";
 
 const menu = ref<MenuView | null>(null);
 /** Panel position inside the bar: centred on its button, above the seek track. */
@@ -111,6 +112,8 @@ const speedLabel = computed(() =>
   props.playbackRate === 1 ? "Speed" : speedText(props.playbackRate),
 );
 
+const volumePercent = computed(() => Math.round((props.muted ? 0 : props.volume) * 100));
+
 /** Each menu is only as wide as its entries need to be. */
 const panelWidth = computed(() => {
   switch (menu.value) {
@@ -122,6 +125,8 @@ const panelWidth = computed(() => {
       return "w-max min-w-44";
     case "quality":
       return "w-max min-w-36";
+    case "volume":
+      return "w-16";
     default:
       return "w-max";
   }
@@ -528,6 +533,36 @@ onBeforeUnmount(() => {
           </li>
         </ul>
 
+        <!-- Volume: a vertical fader, anchored like every other panel. -->
+        <div
+          v-else-if="menu === 'volume'"
+          class="flex flex-col items-center gap-1 px-2 py-2"
+          data-testid="volume-panel"
+        >
+          <span class="text-[11px] tabular-nums text-neutral-300">{{ volumePercent }}%</span>
+          <div class="relative h-24 w-5">
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              class="absolute top-1/2 left-1/2 h-5 w-24 -translate-x-1/2 -translate-y-1/2 -rotate-90 cursor-pointer appearance-none bg-transparent [&::-moz-range-thumb]:size-3 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-moz-range-track]:h-1 [&::-moz-range-track]:rounded-full [&::-moz-range-track]:bg-white/35 [&::-webkit-slider-runnable-track]:h-1 [&::-webkit-slider-runnable-track]:rounded-full [&::-webkit-slider-runnable-track]:bg-white/35 [&::-webkit-slider-thumb]:mt-[-4px] [&::-webkit-slider-thumb]:size-3 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+              :value="muted ? 0 : volume"
+              aria-label="Volume"
+              @input="emit('volume', Number(($event.target as HTMLInputElement).value))"
+            />
+          </div>
+          <button
+            type="button"
+            class="flex size-7 items-center justify-center rounded-full hover:bg-white/15"
+            :aria-label="muted ? 'Unmute' : 'Mute'"
+            @click="emit('mute', !muted)"
+          >
+            <VolumeX v-if="muted || volume === 0" :size="16" />
+            <Volume2 v-else :size="16" />
+          </button>
+        </div>
+
         <!-- Speed -->
         <ul v-else class="py-1">
           <li v-for="speed in SPEEDS" :key="speed">
@@ -656,27 +691,16 @@ onBeforeUnmount(() => {
             Subtitles
           </button>
 
-          <div class="group/volume ml-1 flex items-center">
-            <button
-              type="button"
-              class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
-              :aria-label="muted ? 'Unmute' : 'Mute'"
-              @click="emit('mute', !muted)"
-            >
-              <VolumeX v-if="muted || volume === 0" :size="19" />
-              <Volume2 v-else :size="19" />
-            </button>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              class="h-1 w-0 cursor-pointer appearance-none rounded-full bg-white/40 opacity-0 transition-all group-hover/volume:w-20 group-hover/volume:opacity-100 focus-visible:w-20 focus-visible:opacity-100"
-              :value="muted ? 0 : volume"
-              aria-label="Volume"
-              @input="emit('volume', Number(($event.target as HTMLInputElement).value))"
-            />
-          </div>
+          <button
+            type="button"
+            class="ml-1 flex size-9 items-center justify-center rounded-full hover:bg-white/15"
+            aria-label="Volume"
+            :aria-expanded="menu === 'volume'"
+            @click="toggleMenu('volume', $event.currentTarget)"
+          >
+            <VolumeX v-if="muted || volume === 0" :size="19" />
+            <Volume2 v-else :size="19" />
+          </button>
 
           <button
             type="button"

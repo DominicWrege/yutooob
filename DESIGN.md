@@ -1047,8 +1047,11 @@ has the transport, the time, the seek track, the quality, speed and subtitle
 shortcuts, volume and a gear.
 
 Each menu is a single panel anchored to the button that opens it: Auto → quality,
-Speed → speed, Subtitles → subtitles, gear → the Mirror/Loop/Autoplay toggles and
-the audio tracks. The panel is centred on its button (clamped to the player so a
+Speed → speed, Subtitles → subtitles, the speaker → volume, gear → the
+Mirror/Loop/Autoplay toggles and the audio tracks. The volume panel is the one
+vertical control in the bar: a fader (a rotated range input, so it works in every
+engine without `writing-mode` support) with the percentage above it and a mute
+toggle beneath, sized to its contents like the others and anchored the same way. The panel is centred on its button (clamped to the player so a
 button near the right edge cannot push it off-screen), sits flush with the top of
 the progress line so the playtime stays visible, and is only as wide as its
 entries. There is

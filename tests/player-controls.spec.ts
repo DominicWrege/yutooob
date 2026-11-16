@@ -40,7 +40,7 @@ test.describe("Player controls", () => {
     await expect(page.getByRole("button", { name: /^Quality: / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Speed: / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Subtitles: / })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Mute" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Volume" })).toBeVisible();
     await expect(page.locator("span.font-mono").first()).toHaveText(/\d+:\d{2} \/ \d+:\d{2}/);
 
     // Speed quick entry opens the list; picking 1.5× changes the element.
@@ -170,6 +170,29 @@ test.describe("Player controls", () => {
         ),
       )
       .toBe(true);
+  });
+
+  test("volume opens a vertical fader above the bar", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    await page.getByRole("button", { name: "Volume" }).click();
+    const panel = page.getByTestId("volume-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText("100%");
+
+    // The fader is taller than it is wide: the one control that reads vertically.
+    const slider = page.getByRole("slider", { name: "Volume" });
+    const box = await slider.boundingBox();
+    expect(box?.height ?? 0).toBeGreaterThan(box?.width ?? 0);
+
+    await slider.press("ArrowDown");
+    await expect(panel).toContainText("95%");
+
+    await panel.getByRole("button", { name: "Mute" }).click();
+    await expect(panel).toContainText("0%");
+    await panel.getByRole("button", { name: "Unmute" }).click();
+    await expect(panel).toContainText("95%");
   });
 
   test("previous/next walk the playlist the video was opened from", async ({ page }) => {
