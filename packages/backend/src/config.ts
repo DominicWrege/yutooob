@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { resolveLandingUrl } from "./lib/landingUrl.js";
 
 const redirectUri = process.env.OIDC_REDIRECT_URI || "http://localhost:5173/api/auth/callback";
 
@@ -27,6 +28,12 @@ export const config = {
 
   /** Trust X-Forwarded-For; only enable behind a proxy that sets it. */
   trustProxy: process.env.TRUST_PROXY === "true",
+
+  /**
+   * In-app path a signed-out visitor is sent to when they open "/". Set with
+   * `LANDING_URL`; invalid values fall back to the default video.
+   */
+  landingUrl: resolveLandingUrl(process.env.LANDING_URL),
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || "60000", 10),

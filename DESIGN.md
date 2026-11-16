@@ -619,7 +619,7 @@ endpoints use the `yutooob_session` HttpOnly cookie.
 
 | Path | Page | Auth | Description |
 |---|---|---|---|
-| `/` | — (redirect) | optional | Subscriptions when signed in, the Rick Astley video otherwise |
+| `/` | — (redirect) | optional | Subscriptions when signed in, the configured landing path otherwise (`LANDING_URL`, the Rick Astley video by default) |
 | `/search` | `SearchPage` | no | Search results (`?q=...`) |
 | `/watch` | `WatchPage` | no | Video player (`?v=videoId`) |
 | `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and Videos/Shorts/Playlists tabs |
@@ -629,6 +629,12 @@ endpoints use the `yutooob_session` HttpOnly cookie.
 
 There is no sign-in page: the UserMenu links straight to `GET /api/auth/login`,
 which 302s to Authelia. Rows marked *(planned)* do not exist in the router yet.
+
+The anonymous landing target is server configuration: `LANDING_URL` holds an
+in-app path, `GET /api/config` exposes it, and the router fetches that once on
+the first navigation. Only paths are accepted (an absolute URL would turn the
+redirect into an open redirect); an unknown path or an unreachable config
+endpoint falls back to the built-in `/watch?v=dQw4w9WgXcQ`.
 
 Browser tab titles follow the page through `useDocumentTitle`: a watch page
 shows the video's title, channel and playlist pages their name, search its
@@ -1292,7 +1298,7 @@ never reachable around the front and the rate limiter sees real clients.
 ### Phase 8: Landing Page, No Sidebar (Week 4) ✅
 - [x] Frontend: Remove the sidebar; the navbar is the only chrome
 - [x] Frontend: Remove the trending page and its `trending` search stand-in
-- [x] Frontend: `/` redirects by session — subscriptions when signed in, the Rick Astley video otherwise
+- [x] Frontend: `/` redirects by session — subscriptions when signed in, the configured landing path otherwise
 - [x] Backend: Drop `/youtube/trending` from the API contract
 - [x] Test: anonymous and signed-in landing redirects
 

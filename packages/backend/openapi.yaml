@@ -56,6 +56,19 @@ components:
           type: string
           format: date-time
 
+    ClientConfig:
+      type: object
+      description: Public configuration the SPA fetches before sign-in.
+      required: [landingUrl]
+      properties:
+        landingUrl:
+          type: string
+          description: |
+            In-app path an anonymous visitor is sent to when they open `/`.
+            Comes from `LANDING_URL`; defaults to `/watch?v=dQw4w9WgXcQ`, and
+            falls back to it when the configured value is not an in-app path.
+          example: /watch?v=dQw4w9WgXcQ
+
     Error:
       type: object
       properties:
@@ -976,3 +989,19 @@ paths:
         "404":
           description: Video not found or no streaming data available.
 
+  /config:
+    get:
+      tags: [Config]
+      summary: Public client configuration
+      description: |
+        Values the SPA needs before it knows whether anyone is signed in. Only
+        banner-safe configuration lives here, and the endpoint is unauthenticated
+        on purpose: it answers the very first navigation.
+      security: []
+      responses:
+        "200":
+          description: Client configuration.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientConfig"

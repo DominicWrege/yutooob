@@ -65,6 +65,18 @@ in
       '';
     };
 
+    landingUrl = mkOption {
+      type = types.nullOr types.str;
+      default = null;
+      example = "/channel/UCuAXFkgsw1L7xaCfnd5JJOw";
+      description = ''
+        Page an anonymous visitor is sent to when they open <literal>/</literal>.
+        An in-app path, query string included — the backend rejects absolute
+        URLs so the landing redirect cannot become an open redirect. Defaults to
+        the built-in Rick Astley video.
+      '';
+    };
+
     port = mkOption {
       type = types.port;
       default = 3001;
@@ -324,6 +336,7 @@ in
         RATE_LIMIT_WINDOW_MS = toString cfg.rateLimit.windowMs;
         RATE_LIMIT_MAX = toString cfg.rateLimit.max;
       }
+      // lib.optionalAttrs (cfg.landingUrl != null) { LANDING_URL = cfg.landingUrl; }
       // cfg.extraEnvironment;
 
       serviceConfig = {

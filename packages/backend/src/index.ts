@@ -10,6 +10,7 @@ import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
 import { HttpError } from "./lib/errors.js";
+import { isValidLandingUrl } from "./lib/landingUrl.js";
 import { rateLimit } from "./middleware/rateLimit.js";
 
 const app = new Hono();
@@ -54,6 +55,10 @@ app.route("/api/subscriptions", subscriptions);
 // Same-origin CORS proxy for YouTube CDNs (googlevideo, ytimg, youtubei)
 app.route("/api/proxy", proxy);
 
+// Public client configuration. Fetched before sign-in, so it must stay
+// unauthenticated; it only exposes values the browser renders anyway.
+app.get("/api/config", (c) => c.json({ landingUrl: config.landingUrl }));
+
 // Health check
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 
@@ -66,6 +71,14 @@ async function start(): Promise<void> {
 
   if (!config.oidc.clientSecret) {
     logger.warn("OIDC_CLIENT_SECRET is not set; sign-in will fail until the client is configured");
+  }
+
+  const configuredLanding = process.env.LANDING_URL?.trim();
+  if (configuredLanding && !isValidLandingUrl(configuredLanding)) {
+    logger.warn(
+      { landingUrl: configuredLanding, fallback: config.landingUrl },
+      "LANDING_URL must be an in-app path; using the default instead",
+    );
   }
 
   if (config.runMigrations) {

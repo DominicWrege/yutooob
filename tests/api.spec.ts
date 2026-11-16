@@ -9,6 +9,13 @@ test.describe("API endpoints", () => {
     expect(await res.json()).toEqual({ status: "ok" });
   });
 
+  test("client config exposes the anonymous landing path", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/config`);
+    expect(res.status()).toBe(200);
+    // Defaults to the Rick Astley video; LANDING_URL overrides it.
+    expect(await res.json()).toEqual({ landingUrl: "/watch?v=dQw4w9WgXcQ" });
+  });
+
   test("search returns results", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/search?q=never+gonna+give+you+up`);
     expect(res.status()).toBe(200);

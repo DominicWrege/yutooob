@@ -20,9 +20,10 @@ pnpm dev
 The frontend's Vite dev server proxies `/api` requests to the backend automatically.
 
 There is no home page or sidebar: opening the app takes a signed-in user to
-their subscription feed, and everyone else to the Rick Astley video. Search,
-channels, playlists and comments are reachable from the navbar and from each
-other.
+their subscription feed, and everyone else to the Rick Astley video. That
+landing page is configurable with `LANDING_URL` (an in-app path such as
+`/channel/UC…` or `/search?q=…`). Search, channels, playlists and comments are
+reachable from the navbar and from each other.
 
 Browsing and playback work without auth configuration. To enable sign-in,
 register an OIDC client in Authelia and copy `packages/backend/.env.example` to
@@ -228,6 +229,7 @@ Current endpoints:
 | `GET` | `/api/subscriptions/opml` | Export subscriptions as an OPML document |
 | `POST` | `/api/subscriptions/opml` | Import channels from an OPML document |
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
+| `GET` | `/api/config` | Public client configuration (landing path) |
 | `GET` | `/api/health` | Health check |
 
 Pagination cursors are opaque: search, channel, playlist and comment cursors are
@@ -275,6 +277,10 @@ needs no nginx.
     # clients instead of one global bucket.
     bindAddress = "127.0.0.1";
     trustProxy = true;
+
+    # Optional: where anonymous visitors land on "/" (the backend's default is
+    # the Rick Astley video).
+    landingUrl = "/channel/UCuAXFkgsw1L7xaCfnd5JJOw";
 
     oidc = {
       issuer = "https://auth.example.com";

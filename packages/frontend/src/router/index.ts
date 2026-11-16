@@ -1,20 +1,17 @@
-import { createRouter, createWebHistory } from "vue-router";
+import { createRouter, createWebHistory, type RouteLocationRaw } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
+import { DEFAULT_LANDING_URL, loadClientConfig } from "@/lib/clientConfig";
 
 /**
- * "/" has no view of its own: a signed-in user belongs on the subscription
- * feed, and everyone else gets the video that never gets old.
+ * "/" has no view of its own: the guard below always redirects. A route still
+ * needs a component, and a stub keeps the landing decision in one place.
  */
-const LANDING_VIDEO = "dQw4w9WgXcQ";
-
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     {
       path: "/",
       name: "home",
-      // Never rendered: the guard below always redirects. A route still needs a
-      // component, and a stub keeps the landing decision in one place.
       component: { render: () => null },
     },
     {
@@ -45,16 +42,32 @@ const router = createRouter({
   ],
 });
 
+/**
+ * Turn the configured landing path into a router location. An unknown path (the
+ * operator configured a page that no longer exists) falls back to the built-in
+ * default instead of leaving the visitor on a dead route.
+ */
+function landingLocation(landingUrl: string): RouteLocationRaw {
+  const configured = router.resolve(landingUrl);
+  const target = configured.matched.length > 0 ? configured : router.resolve(DEFAULT_LANDING_URL);
+
+  return { path: target.path, query: target.query, hash: target.hash, replace: true };
+}
+
 router.beforeEach(async (to) => {
   if (to.path !== "/") return true;
 
   const auth = useAuthStore();
-  // The first navigation happens before the app has asked who is signed in.
-  if (!auth.loaded) await auth.fetchMe();
+  // The first navigation happens before the app has asked who is signed in, and
+  // the landing path is server configuration: fetch both in parallel.
+  const [, clientConfig] = await Promise.all([
+    auth.loaded ? Promise.resolve() : auth.fetchMe(),
+    loadClientConfig(),
+  ]);
 
   return auth.isAuthenticated
     ? { name: "subscriptions", replace: true }
-    : { name: "watch", query: { v: LANDING_VIDEO }, replace: true };
+    : landingLocation(clientConfig.landingUrl);
 });
 
 export default router;
