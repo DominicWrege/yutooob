@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phases 1–8 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC), channel subscriptions and OPML import/export, SponsorBlock skipping with a server-side cache, and a settings page. Signing in is the only way to a subscription feed; anonymous visitors land on one very special video.
+**Status:** Phases 1–8 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC), channel subscriptions and OPML import/export, SponsorBlock skipping with a server-side cache, a custom player with quality, subtitle, audio and speed controls, and a settings page. Signing in is the only way to a subscription feed; anonymous visitors land on one very special video.
 
 ## Quick Start
 
@@ -244,8 +244,12 @@ responses carry `Retry-After`.
 ## Settings
 
 The settings page (`/settings`, the gear in the navbar) holds viewer
-preferences. Today that is SponsorBlock: a master switch and one switch per
-segment category.
+preferences:
+
+- **SponsorBlock** — a master switch and one switch per segment category.
+- **Playback defaults** — the quality ceiling, subtitle language, audio
+  language and speed a video starts with. The in-player menu changes these for
+  the current video only.
 
 Settings are stored one of two ways, because the app works signed out:
 
@@ -259,6 +263,34 @@ rejected on save and dropped on read, so a tampered `localStorage` entry can
 only ever choose a subset of the real categories. Signing in adopts the
 account's document; signing out returns to the copy this browser kept. A failed
 account read falls back to the browser copy rather than to nothing.
+
+## Player
+
+The watch page uses its own control bar instead of the browser's: native
+controls cannot offer a quality menu, and their caption and speed entries
+differ between browsers. Clicking the picture toggles playback; double-clicking
+it toggles fullscreen.
+
+| Control | What it does |
+|---|---|
+| Step back / step forward | Previous / next video in the playlist the video was opened from; both stay disabled for a video opened on its own |
+| Play / pause | Toggles playback (also by clicking the picture) |
+| Time | Elapsed and total, with the seek bar above it: buffered behind, played in front, drag to scrub |
+| Auto / *height* | Opens the quality list: the manifest's renditions (`2160p 4K`, `1080p FHD`, `720p HD`, …) plus **Auto** at the bottom, which hands the choice back to the adaptive ladder |
+| Speed | Opens the speed list, 2.0× down to 0.25× in 0.25 steps |
+| Subtitles | Opens the subtitle list: off, or any track the video carries; the word is tinted while subtitles are on |
+| Volume | Mute toggle, with a slider on hover |
+| Gear | **Mirror video**, **Loop video**, **Autoplay**, and **More playback settings** |
+
+"More playback settings" is the track picker: quality, subtitles (off, or any
+track the video carries), audio (the original track or a dub the video offers)
+and speed. The gear's three toggles are preferences, not per-video state: they
+are stored with the rest of the settings and take effect immediately.
+
+Playlists are the only source of a play queue. Cards on a playlist page link to
+`/watch?v=…&list=…`, and the watch page fetches that playlist to know what
+comes before and after; related videos and search links have no queue, so the
+step buttons stay disabled there.
 
 ## SponsorBlock
 

@@ -693,6 +693,24 @@ filters with the viewer's list, so only the master switch changes what is
 requested. `PUT` replaces the document rather than merging fields — two open
 tabs toggling different switches should not interleave partial writes.
 
+The document has two groups. `sponsorBlock` is the master switch and the
+categories to skip. `player` holds the defaults a video starts with and the
+player's sticky toggles:
+
+| Field | Values | Applied |
+|---|---|---|
+| `quality` | `auto`, `1080p`, `720p`, `480p`, `360p` | An ABR **ceiling** (`abr.restrictions.maxHeight`), so playback still drops lower; the in-player menu can pin a rendition for one video |
+| `subtitles` | `off`, `auto` (the manifest's first track), or a language tag | Matching track shown on load, if the video has it |
+| `audio` | `original`, or a language tag | Matching dub selected on load, if the video has it |
+| `playbackRate` | 0.25–2 in 0.25 steps | Media element rate on load |
+| `mirror`, `loop` | booleans | Live: the watch page applies them as they change |
+| `autoplay` | boolean | Start playing when the video is ready; otherwise the first frame waits |
+
+The server validates the same fields (a bad speed or an unknown quality answers
+`400`), so a tampered `localStorage` document can only choose from the real
+menus. The gear menu writes the three toggles through the same store, which is
+why they survive a reload and follow the account.
+
 ---
 
 ## 5. Frontend Architecture
@@ -703,7 +721,7 @@ tabs toggling different switches should not interleave partial writes.
 |---|---|---|---|
 | `/` | — (redirect) | optional | Subscriptions when signed in, the configured landing path otherwise (`LANDING_URL`, the Rick Astley video by default) |
 | `/search` | `SearchPage` | no | Search results (`?q=...`) |
-| `/watch` | `WatchPage` | no | Video player (`?v=videoId`) |
+| `/watch` | `WatchPage` | no | Video player (`?v=videoId`, plus `?list=playlistId` when opened from a playlist) |
 | `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and Videos/Shorts/Playlists tabs |
 | `/playlist/:id` | `PlaylistPage` | no | Playlist header and its videos |
 | `/subscriptions` | `SubscriptionsPage` | required | Subscription feed + manage list |
@@ -833,7 +851,7 @@ interface PlayerState {
 | `useApi()` | Custom (fetch wrapper) | Typed API calls to backend, sends the session cookie |
 | `useYouTube()` | Custom | Wraps `/api/youtube/*` endpoints |
 | `useInfiniteScroll()` | VueUse `useInfiniteScroll` | Load more videos on scroll |
-| `useYoutubePlayer()` | Custom (Shaka + googlevideo wrapper) | Initialise Shaka, wire ShakaPlayerAdapter + SabrStreamingAdapter, handle playback events |
+| `useYoutubePlayer()` | Custom (Shaka + googlevideo wrapper) | Initialise Shaka, wire ShakaPlayerAdapter + SabrStreamingAdapter, expose transport/track state for the control bar and apply the playback defaults |
 | `useSponsorBlock()` | Custom | Fetch the current video's segments, answer "has playback entered a segment?", track undos |
 | `useToast()` | Custom | Shared toast queue; action toasts (e.g. "Undo") live long enough to click |
 | `useDark()` | VueUse `useDark` | Dark mode toggle, synced to localStorage + `<html>` class |
@@ -991,6 +1009,37 @@ The commit is a compile-time constant: `vite.config.ts` defines
 `dirtyShortRev`, and by Docker's build arg) or `git rev-parse` in a normal
 checkout, degrading to `"unknown"`. The flake source is a git-filtered copy, so
 the env var is the only way a Nix build can know its revision.
+
+### 5.5.1 Control bar, menus and the playlist queue
+
+The player draws its own chrome (`components/video/PlayerControls.vue`) over the
+video element; the native controls are switched off in the composable. The bar
+has the transport, the time, the seek track, the quality, speed and subtitle
+shortcuts, volume and a gear. Menus are two-level: the gear opens Mirror / Loop / Autoplay
+and "More playback settings", which opens the quality, subtitle, audio and speed
+pickers. Everything reads reactive state from `useYoutubePlayer`, which mirrors
+Shaka's variant, text and audio tracks after every load and on `variantchanged`,
+`texttrackvisibility` and `audiotrackchanged`.
+
+Two details matter for SABR:
+
+- **Quality pinning keeps the buffer.** `selectVariantTrack(track, true)` clears
+  the buffer and makes Shaka re-initialise the stream, which the SABR server does
+  not take kindly to (the next segment request comes back empty and surfaces as
+  `Shaka Error 1002`). With `false`, the new rendition is fetched at the next
+  segment boundary, exactly like an ABR switch.
+- **The proxy filter is re-registered last on every load.** Playwright-style
+  Shaka request filters run in registration order, and the SABR adapter
+  re-registers its own filter on every `attach()`; the googlevideo→`/api/proxy`
+  rewrite must therefore be unregistered and appended after each attach, or a
+  second video in the same SPA session fetches googlevideo directly and dies on
+  CORS.
+
+The playlist queue lives in the watch page: cards inside a playlist carry
+`?list=`, the page fetches that playlist (walking continuations to find a deep
+link), and the step buttons move to the previous/next entry by pushing a new
+`/watch?v=…&list=…` location. A video opened without `list` has no queue and the
+buttons are disabled.
 
 ### 5.6 Key shadcn-vue Components Used
 
@@ -1453,6 +1502,24 @@ never reachable around the front and the rate limiter sees real clients.
       filters fetched segments by the chosen categories
 - [x] Test: API auth/round-trip/validation, UI persistence for anonymous and
       signed-in viewers, and a category that is turned off not being skipped
+
+### Phase 12: Player controls ✅
+- [x] Frontend: custom control bar — transport, time, seek track, volume,
+      Auto/Speed shortcuts, gear; native controls disabled
+- [x] Frontend: quality menu (renditions plus Auto at the bottom), speed menu in
+      0.25 steps, subtitle on/off/language, audio track picker
+- [x] Frontend: gear toggles for Mirror, Loop and Autoplay, persisted with the
+      rest of the settings
+- [x] Frontend: playlist previous/next via `?list=`, with a continuation walk
+      for deep links
+- [x] Settings: playback defaults (quality ceiling, subtitle language, audio
+      language, speed) applied on load; server-validated with the rest of the
+      preference document
+- [x] Fix: re-register the proxy filter after each SABR attach, and pin quality
+      without clearing the buffer, so changing videos no longer fails with
+      `Shaka Error 1002`
+- [x] Test: bar/menus, seeking, mirror/loop persistence, subtitles, defaults and
+      playlist stepping
 
 ---
 
