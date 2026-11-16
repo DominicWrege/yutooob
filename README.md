@@ -238,6 +238,72 @@ single-use and answer `410` once stale, while the feed's offset cursor answers
 API routes are rate limited per client (see `RATE_LIMIT_MAX`), and `429`
 responses carry `Retry-After`.
 
+## SponsorBlock
+
+> **Status: planned.** This is the design and the work list; none of it is in
+> the tree yet. The About page already credits the data source.
+
+[SponsorBlock](https://sponsor.ajay.app) is a crowd-sourced map of YouTube
+segments — sponsor reads, self-promos, intros, outros, interaction reminders.
+Yutooob will fetch the segments for the video you are watching and seek past
+them.
+
+### Only the server talks to SponsorBlock
+
+The browser asks Yutooob; Yutooob asks `sponsor.ajay.app`. Fetching from the
+browser would be simpler — the API sends `Access-Control-Allow-Origin: *` — but
+then every viewer on every device makes its own request, repeat views included,
+and each viewer's IP plus the exact video they are watching goes to a third
+party. The server is the only layer that can share a cache between users,
+devices and restarts.
+
+Request budget, roughly: one fetch per video per cache window. A household
+watching 30 new videos a day makes about 30 requests a day — one every ~48
+minutes — and re-watches, reloads and second devices cost nothing.
+
+| Piece | Decision |
+|---|---|
+| Endpoint | `GET /api/sponsorblock/:videoId` → `{ segments, fetchedAt, stale }` |
+| Cache | SQLite table, one row per video, shared by all users and kept across restarts |
+| Freshness | fresh for 24 h; served stale for up to 7 days while revalidating with `If-None-Match` (a `304` costs nothing) |
+| No segments | the `404` is cached too, so a re-watch does not ask again |
+| Concurrency | in-flight requests for the same video are coalesced |
+| Upstream budget | token bucket (~1 request/s, burst 3); a `429` pauses upstream calls for 60 s and serves stale data |
+| Prefetch | none — segments are fetched only for the video about to play, never for the recommendation shelf |
+| Categories | one fixed set on the server, filtered in the browser |
+
+Fetches go to `sponsor.ajay.app` with a descriptive `User-Agent`, and only for
+videos that are about to play. That combination is what keeps the instance far
+below the API's rate limits; the cache is what keeps it there when three people
+watch the same link.
+
+### Configuration (planned)
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `SPONSORBLOCK_ENABLED` | `true` | Turn skipping off entirely |
+| `SPONSORBLOCK_API_URL` | `https://sponsor.ajay.app` | Another instance, or a stub in tests |
+| `SPONSORBLOCK_TTL_HOURS` | `24` | How long a fetch counts as fresh |
+| `SPONSORBLOCK_STALE_HOURS` | `168` | How long stale segments may still be served |
+
+### Attribution and licence
+
+SponsorBlock's **API and database are licensed CC BY-NC-SA 4.0**, separately
+from its GPL-3.0 code ([licence page](https://github.com/ajayyy/SponsorBlock/wiki/Database-and-API-License)).
+Yutooob fetches the data at runtime rather than redistributing it, and credits
+SponsorBlock on the `/about` page. The NonCommercial clause matters if an
+instance is ever run as a paid service.
+
+### Work list
+
+- [ ] `sponsor_segments` table (drizzle schema + migration)
+- [ ] service: cache read/write, TTL and stale-while-revalidate, single-flight, token bucket, `429` backoff
+- [ ] `GET /api/sponsorblock/:videoId`, with video-id validation and the per-client limit
+- [ ] config, `.env.example`, `docker.env.example`, OpenAPI entry
+- [ ] client: `api.getSponsorSegments`, skip loop in the player, "Skipped · Undo" toast
+- [ ] tests: unit (cache decisions, skip selection), API against a stub upstream (`hit`, `404`, `429`, coalescing), UI with route interception
+- [ ] README/API docs once it ships
+
 ## Deployment
 
 `docker-compose.yml` builds two images from the same Dockerfile:
