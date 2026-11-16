@@ -2,7 +2,7 @@
 
 Alternative YouTube frontend — browse, search, and watch videos without the bloat.
 
-**Status:** Phases 1–8 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC), channel subscriptions and OPML import/export. Signing in is the only way to a subscription feed; anonymous visitors land on one very special video.
+**Status:** Phases 1–8 complete — proxy, search, video metadata with descriptions, SABR playback, comments, channel tabs (videos, shorts, playlists), playlists, sign-in delegated to **Authelia** (OIDC), channel subscriptions and OPML import/export, SponsorBlock skipping with a server-side cache, and a settings page. Signing in is the only way to a subscription feed; anonymous visitors land on one very special video.
 
 ## Quick Start
 
@@ -231,6 +231,8 @@ Current endpoints:
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
 | `GET` | `/api/config` | Public client configuration (landing path, SponsorBlock switch) |
 | `GET` | `/api/sponsorblock/:videoId` | Cached SponsorBlock segments (empty when disabled) |
+| `GET` | `/api/settings` | The signed-in account's preferences (401 when signed out) |
+| `PUT` | `/api/settings` | Replace the account's preferences |
 | `GET` | `/api/health` | Health check |
 
 Pagination cursors are opaque: search, channel, playlist and comment cursors are
@@ -238,6 +240,25 @@ single-use and answer `410` once stale, while the feed's offset cursor answers
 `400` if it cannot be decoded.
 API routes are rate limited per client (see `RATE_LIMIT_MAX`), and `429`
 responses carry `Retry-After`.
+
+## Settings
+
+The settings page (`/settings`, the gear in the navbar) holds viewer
+preferences. Today that is SponsorBlock: a master switch and one switch per
+segment category.
+
+Settings are stored one of two ways, because the app works signed out:
+
+| Viewer | Storage | Survives |
+|---|---|---|
+| Signed out | `localStorage` (`yutooob.settings.v1`) | This browser and profile |
+| Signed in | `user_settings` row in SQLite, via `GET`/`PUT /api/settings` | Every device they sign in on |
+
+The backend validates the document on write and on read: unknown categories are
+rejected on save and dropped on read, so a tampered `localStorage` entry can
+only ever choose a subset of the real categories. Signing in adopts the
+account's document; signing out returns to the copy this browser kept. A failed
+account read falls back to the browser copy rather than to nothing.
 
 ## SponsorBlock
 
@@ -269,7 +290,7 @@ minutes — and re-watches, reloads and second devices cost nothing.
 | Concurrency | in-flight requests for the same video are coalesced into one upstream call |
 | Upstream budget | token bucket (~1 request/s, burst 3); a `429` pauses all upstream calls for 60 s and serves stale data |
 | Prefetch | none — segments are fetched only for the video about to play, never for the recommendation shelf |
-| Categories | one fixed set on the server (`sponsor`, `selfpromo`, `interaction`, `intro`, `outro`), filtered again in the browser |
+| Categories | one fixed set on the server (`sponsor`, `selfpromo`, `interaction`, `intro`, `outro`), filtered by the viewer's settings in the browser |
 
 Fetches go to `sponsor.ajay.app` with a descriptive `User-Agent`, and only for
 videos that are about to play. That combination is what keeps the instance far
@@ -289,6 +310,11 @@ end and shows a **Skipped *category* · Undo** toast for ten seconds. Undo seeks
 back to where the skip began and opts that segment out for the rest of the
 video. Nothing is skipped while paused, and the loop runs off the media
 element's own progress events — no timers, no polling.
+
+Which categories get skipped is the viewer's choice on the [settings
+page](#settings). The server caches every supported category in one response,
+so switching a category on or off is a client-side filter and never a refetch;
+turning skipping off entirely means the player does not even ask for segments.
 
 The server does not know who is watching: the endpoint is public, keyed by video
 id only, and the response is cacheable for five minutes per browser. There are no

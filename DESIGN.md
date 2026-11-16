@@ -54,16 +54,19 @@ yutooob/
 │   │   │   │   ├── subscriptions.ts ← /api/subscriptions/*
 │   │   │   │   ├── youtube.ts     ← /api/youtube/* (curated YouTube data)
 │   │   │   │   ├── sponsorblock.ts ← /api/sponsorblock/* (cached segments)
+│   │   │   │   ├── settings.ts    ← /api/settings/* (account preferences)
 │   │   │   │   └── proxy.ts       ← /api/proxy/* (CORS bypass)
 │   │   │   ├── services/
 │   │   │   │   ├── youtube.ts     ← YouTube.js session management
 │   │   │   │   ├── sponsorBlock.ts ← cache + upstream fetch + request budget
+│   │   │   │   ├── settings.ts    ← validated per-user preference document
 │   │   │   │   └── feed.ts        ← subscription feed builder
 │   │   │   ├── middleware/
 │   │   │   │   └── auth.ts        ← session-cookie middleware
 │   │   │   └── lib/
 │   │   │       ├── oidc.ts        ← Authelia discovery, PKCE, callback
 │   │   │       ├── session.ts     ← session + login-state cookies
+│   │   │       ├── settings.ts     ← preference schema, defaults, validation
 │   │   │       └── sponsorBlock/   ← payload, cache-band and token-bucket logic
 │   │   └── drizzle.config.ts
 │   │
@@ -81,6 +84,7 @@ yutooob/
 │       │   │   └── index.ts    ← Vue Router routes
 │       │   ├── stores/         ← Pinia stores
 │       │   │   ├── auth.ts
+│       │   │   ├── settings.ts  ← local vs account preference storage
 │       │   │   ├── subscriptions.ts
 │       │   │   └── player.ts
 │       │   ├── composables/    ← VueUse + custom composables
@@ -121,6 +125,7 @@ yutooob/
 │       │   │   └── AboutPage.vue
 │       │   ├── lib/
 │       │   │   ├── api.ts          ← typed fetch wrapper
+│       │   │   ├── settings.ts      ← preference shape, defaults, localStorage
 │       │   │   ├── sponsorBlock.ts ← pure skip-selection rules
 │       │   │   └── utils.ts        ← formatting helpers (duration, views, etc.)
 │       │   └── types/
@@ -132,8 +137,8 @@ yutooob/
 ```
 
 The tree above is the target layout. `packages/` currently holds `backend`,
-`frontend` and `dev-idp`; the subscription store, channel page, settings page
-and infinite-scroll composable are still to be written.
+`frontend` and `dev-idp`; the player store is still a sketch, the rest of the
+tree is written.
 
 ---
 
@@ -594,7 +599,7 @@ Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
 
 ### 4.6 API Specification
 
-The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/openapi.yaml`](packages/backend/openapi.yaml). It covers all endpoints across five tag groups:
+The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/openapi.yaml`](packages/backend/openapi.yaml). It covers all endpoints across six tag groups:
 
 | Tag | Endpoints |
 |---|---|
@@ -602,6 +607,7 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 | **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed`, `GET/POST /api/subscriptions/opml` |
 | **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/home`, `/streaming/{videoId}`, `/po-token/{videoId}` |
 | **SponsorBlock** | `GET /api/sponsorblock/{videoId}` — cached skip segments |
+| **Settings** | `GET/PUT /api/settings` — the signed-in account's preferences |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
 The document is the contract for the finished app, so it also specifies
@@ -661,6 +667,32 @@ segment the playhead has entered, seek to its end, and remember undos so a
 viewer who asked to watch a segment is not skipped again. Nothing is skipped
 while paused.
 
+### 4.8 User Settings
+
+The app works signed out, so preferences cannot live only on an account. One
+document, two homes:
+
+| Viewer | Read/write | Endpoint |
+|---|---|---|
+| Signed out | `localStorage`, key `yutooob.settings.v1` | none — the backend is never involved |
+| Signed in | `user_settings` row (validated JSON, cascades with the user) | `GET`/`PUT /api/settings` |
+
+The document is one JSON column rather than a column per switch, because
+settings are read and written as a whole and a new preference should not need a
+migration. `lib/settings.ts` owns the zod schema: every field defaults, unknown
+keys are dropped, categories are restricted to the server's fixed set and
+rerun in canonical order, so a client can send `{ sponsorBlock: {} }` or a
+tampered `localStorage` document and get valid settings back. A stored row that
+no longer validates reads as defaults rather than breaking the page.
+
+The settings store (`stores/settings.ts`) loads on boot, watches the auth state,
+and swaps source on sign-in (`account`) and sign-out (`local`). Writes are
+optimistic and revert on failure. SponsorBlock needs no refetch when a category
+changes: `/api/sponsorblock` returns every category it caches, and the player
+filters with the viewer's list, so only the master switch changes what is
+requested. `PUT` replaces the document rather than merging fields — two open
+tabs toggling different switches should not interleave partial writes.
+
 ---
 
 ## 5. Frontend Architecture
@@ -676,10 +708,10 @@ while paused.
 | `/playlist/:id` | `PlaylistPage` | no | Playlist header and its videos |
 | `/subscriptions` | `SubscriptionsPage` | required | Subscription feed + manage list |
 | `/about` | `AboutPage` | no | Build identity, licence, credits and the SponsorBlock attribution |
-| `/settings` | `SettingsPage` | required | User preferences *(planned)* |
+| `/settings` | `SettingsPage` | no | Viewer preferences: SponsorBlock master switch and categories; account-synced when signed in, this browser otherwise |
 
 There is no sign-in page: the UserMenu links straight to `GET /api/auth/login`,
-which 302s to Authelia. Rows marked *(planned)* do not exist in the router yet.
+which 302s to Authelia.
 
 The anonymous landing target is server configuration: `LANDING_URL` holds an
 in-app path, `GET /api/config` exposes it, and the router fetches that once on
@@ -769,6 +801,19 @@ interface SubscriptionsState {
 }
 // Actions: fetchSubscriptions(), subscribe(), unsubscribe(),
 //          fetchFeed(), isSubscribed(channelId)
+```
+
+#### `settingsStore`
+```typescript
+interface SettingsState {
+  preferences: Preferences   // { sponsorBlock: { enabled, categories } }
+  source: "local" | "account"
+  loaded: boolean
+  saving: boolean
+}
+// Actions: load(), save(), setSponsorBlockEnabled(), setCategoryEnabled()
+// Reads localStorage when signed out and GET /api/settings when signed in; a
+// watcher on the auth user swaps source on sign-in/sign-out.
 ```
 
 #### `playerStore`
@@ -1396,6 +1441,18 @@ never reachable around the front and the rate limiter sees real clients.
       events, "Skipped · Undo" toast with per-video opt-out
 - [x] Test: unit cache-band/token-bucket/skip selection, API against a local
       stub (`hit`, `404`, `429`, coalescing), UI skip + undo on the real player
+
+### Phase 11: Settings ✅
+- [x] Backend: `user_settings` table (migration `0002`), validated document,
+      `GET`/`PUT /api/settings` behind the session
+- [x] Frontend: preferences store that reads `localStorage` signed out and the
+      account's document signed in, swapping on sign-in/sign-out
+- [x] Frontend: `/settings` page with a SponsorBlock master switch and one
+      switch per category; navbar entry
+- [x] Player: skip loop honours the master switch (no fetch when off) and
+      filters fetched segments by the chosen categories
+- [x] Test: API auth/round-trip/validation, UI persistence for anonymous and
+      signed-in viewers, and a category that is turned off not being skipped
 
 ---
 
