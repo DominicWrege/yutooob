@@ -1028,6 +1028,12 @@ reads reactive state from `useYoutubePlayer`, which mirrors Shaka's variant, tex
 and audio tracks after every load and on `variantchanged`, `texttrackvisibility`
 and `audiotrackchanged`.
 
+The transport buttons (play/pause, previous, next) show their key in a hover
+tooltip that shares the menus' anchor and styling. `usePlayerShortcuts` adds
+Space (play/pause), `]` (next playlist video) and `[` (previous) on `window`, so they work whatever has focus; it skips text fields,
+modifier combinations and key repeats, and `preventDefault`s so Space neither
+scrolls the page nor re-clicks a focused button.
+
 Two details matter for SABR:
 
 - **Quality pinning keeps the buffer.** `selectVariantTrack(track, true)` clears

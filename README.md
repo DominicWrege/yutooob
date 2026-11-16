@@ -282,6 +282,17 @@ it toggles fullscreen.
 | Volume | Mute toggle, with a slider on hover |
 | Gear | **Mirror video**, **Loop video**, **Autoplay**, and the audio tracks |
 
+Keyboard shortcuts work wherever focus is, except while typing in the search
+field:
+
+| Key | Action |
+|---|---|
+| `Space` | Play / pause |
+| `]` | Next video in the playlist |
+| `[` | Previous video in the playlist |
+
+Hovering one of those controls shows its key in a small tooltip.
+
 Every menu hangs directly off the button that opens it — Auto opens the quality
 list, Speed the speed list, Subtitles the subtitle list, the gear the toggles
 and audio tracks — centred on that button and flush with the top of the
