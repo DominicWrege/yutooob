@@ -72,6 +72,8 @@ let hideTimer: number | null = null;
 const root = ref<HTMLElement | null>(null);
 const bar = ref<HTMLElement | null>(null);
 const seekTrack = ref<HTMLElement | null>(null);
+/** The visible progress line, not its touch target. */
+const progressLine = ref<HTMLElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 
 const activeQuality = computed(
@@ -199,8 +201,12 @@ function positionMenu(trigger: HTMLElement | null): void {
 
   menuLeft.value = Math.round(Math.min(Math.max(center - width / 2, 8), maxLeft));
 
+  // Flush with the top of the progress line, so the panel's bottom edge and
+  // the playback line line up exactly on every viewport.
+  const lineRect = progressLine.value?.getBoundingClientRect();
   const trackRect = seekTrack.value?.getBoundingClientRect();
-  menuBottom.value = trackRect ? Math.round(barRect.bottom - trackRect.top + 8) : 48;
+  const lineTop = lineRect?.top ?? (trackRect ? trackRect.top + 8 : barRect.bottom - 48);
+  menuBottom.value = barRect.bottom - lineTop;
 }
 
 /** Open a panel on its button, or close it when that button is clicked again. */
@@ -485,6 +491,7 @@ onBeforeUnmount(() => {
         @pointercancel="onSeekUp"
       >
         <div
+          ref="progressLine"
           class="absolute inset-x-1 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/25 transition-[height] group-hover:h-1.5"
           :class="{ 'h-1.5': seeking }"
         >

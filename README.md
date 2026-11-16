@@ -284,8 +284,8 @@ it toggles fullscreen.
 
 Every menu hangs directly off the button that opens it — Auto opens the quality
 list, Speed the speed list, Subtitles the subtitle list, the gear the toggles
-and audio tracks — centred on that button and sitting just above the seek bar,
-so the playtime stays visible while a menu is open. The panels are only as wide
+and audio tracks — centred on that button and flush with the top of the
+progress line, so the playtime stays visible while a menu is open. The panels are only as wide
 as their entries, and there is no second level and no back button: clicking
 elsewhere, or the same button again, dismisses it. The
 gear's three toggles are preferences, not per-video state: they are stored with
