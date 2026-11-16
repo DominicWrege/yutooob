@@ -34,7 +34,7 @@ const props = defineProps<{
   mirror: boolean;
   loop: boolean;
   autoplay: boolean;
-  /** Playlist neighbours; both false when the video was opened on its own. */
+  /** Playlist neighbours; the matching button is absent when one is missing. */
   hasPrevious: boolean;
   hasNext: boolean;
 }>();
@@ -611,11 +611,13 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="flex items-center gap-1 text-white">
+        <!-- The step buttons exist only where stepping is possible: no playlist,
+             or a first/last entry, leaves them out rather than greying them. -->
         <button
+          v-if="hasPrevious"
           type="button"
-          class="flex size-9 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
+          class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
           aria-label="Previous video"
-          :disabled="!hasPrevious"
           @click="emit('previous')"
           @mouseenter="showHint($event, 'previous')"
           @mouseleave="hideHint"
@@ -640,10 +642,10 @@ onBeforeUnmount(() => {
         </button>
 
         <button
+          v-if="hasNext"
           type="button"
-          class="flex size-9 items-center justify-center rounded-full hover:bg-white/15 disabled:opacity-35 disabled:hover:bg-transparent"
+          class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
           aria-label="Next video"
-          :disabled="!hasNext"
           @click="emit('next')"
           @mouseenter="showHint($event, 'next')"
           @mouseleave="hideHint"

@@ -1083,8 +1083,9 @@ Two details matter for SABR:
 The playlist queue lives in the watch page: cards inside a playlist carry
 `?list=`, the page fetches that playlist (walking continuations to find a deep
 link), and the step buttons move to the previous/next entry by pushing a new
-`/watch?v=…&list=…` location. A video opened without `list` has no queue and the
-buttons are disabled.
+`/watch?v=…&list=…` location. The step buttons are only drawn when stepping is
+possible: a video opened without `list` shows neither, and the first and last
+entries of a playlist show only the one that leads somewhere.
 
 The queue is also **shown** (`components/video/PlaylistPanel.vue`): a list of the
 playlist's videos with the current one marked, its position ("4 / 143") and the

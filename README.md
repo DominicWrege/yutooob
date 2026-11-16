@@ -275,7 +275,7 @@ it toggles fullscreen.
 
 | Control | What it does |
 |---|---|
-| Step back / step forward | Previous / next video in the playlist the video was opened from; both stay disabled for a video opened on its own |
+| Step back / step forward | Previous / next video in the playlist the video was opened from; each button only appears when that step exists, so a video opened on its own shows neither |
 | Play / pause | Toggles playback (also by clicking the picture) |
 | Time | Elapsed and total, with the seek bar above it: buffered behind, played in front, drag to scrub |
 | Auto / *height* | Opens the quality list: the manifest's renditions (`2160p 4K`, `1080p FHD`, `720p HD`, …) plus **Auto** at the bottom, which hands the choice back to the adaptive ladder |

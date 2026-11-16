@@ -34,9 +34,9 @@ test.describe("Player controls", () => {
     test.setTimeout(120_000);
     await openPlayer(page);
 
-    // Playlist neighbours exist but stay disabled without a playlist.
-    await expect(page.getByRole("button", { name: "Previous video" })).toBeDisabled();
-    await expect(page.getByRole("button", { name: "Next video" })).toBeDisabled();
+    // A video opened on its own has nowhere to step, so neither button is drawn.
+    await expect(page.getByRole("button", { name: "Previous video" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Next video" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^Quality: / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Speed: / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Subtitles: / })).toBeVisible();
@@ -239,18 +239,20 @@ test.describe("Player controls", () => {
 
     const previous = page.getByRole("button", { name: "Previous video" });
     const next = page.getByRole("button", { name: "Next video" });
-    await expect(previous).toBeDisabled();
-    await expect(next).toBeEnabled();
+    // First entry: no step back, so only "next" is drawn.
+    await expect(previous).toHaveCount(0);
+    await expect(next).toBeVisible();
 
     await next.click();
     await expect(page).toHaveURL(/v=dQw4w9WgXcQ/, { timeout: 20_000 });
     await expect(page).toHaveURL(/list=PLTEST123/);
 
     await waitForBar(page);
-    await expect(page.getByRole("button", { name: "Previous video" })).toBeEnabled({
+    // Last entry: the other button disappears in turn.
+    await expect(page.getByRole("button", { name: "Previous video" })).toBeVisible({
       timeout: 20_000,
     });
-    await expect(page.getByRole("button", { name: "Next video" })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Next video" })).toHaveCount(0);
 
     // Hovering a shortcut button shows its key, in the menus' own style.
     await page.getByRole("button", { name: "Previous video" }).hover();
