@@ -280,12 +280,16 @@ it toggles fullscreen.
 | Speed | Opens the speed list, 2.0× down to 0.25× in 0.25 steps |
 | Subtitles | Opens the subtitle list: off, or any track the video carries; the word is tinted while subtitles are on |
 | Volume | Mute toggle, with a slider on hover |
-| Gear | **Mirror video**, **Loop video**, **Autoplay**, and **More playback settings** |
+| Gear | **Mirror video**, **Loop video**, **Autoplay**, and the audio tracks |
 
-"More playback settings" is the track picker: quality, subtitles (off, or any
-track the video carries), audio (the original track or a dub the video offers)
-and speed. The gear's three toggles are preferences, not per-video state: they
-are stored with the rest of the settings and take effect immediately.
+Every menu hangs directly off the button that opens it — Auto opens the quality
+list, Speed the speed list, Subtitles the subtitle list, the gear the toggles
+and audio tracks — centred on that button and sitting just above the seek bar,
+so the playtime stays visible while a menu is open. The panels are only as wide
+as their entries, and there is no second level and no back button: clicking
+elsewhere, or the same button again, dismisses it. The
+gear's three toggles are preferences, not per-video state: they are stored with
+the rest of the settings and take effect immediately.
 
 Playlists are the only source of a play queue. Cards on a playlist page link to
 `/watch?v=…&list=…`, and the watch page fetches that playlist to know what

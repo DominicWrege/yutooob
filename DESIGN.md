@@ -1015,11 +1015,17 @@ the env var is the only way a Nix build can know its revision.
 The player draws its own chrome (`components/video/PlayerControls.vue`) over the
 video element; the native controls are switched off in the composable. The bar
 has the transport, the time, the seek track, the quality, speed and subtitle
-shortcuts, volume and a gear. Menus are two-level: the gear opens Mirror / Loop / Autoplay
-and "More playback settings", which opens the quality, subtitle, audio and speed
-pickers. Everything reads reactive state from `useYoutubePlayer`, which mirrors
-Shaka's variant, text and audio tracks after every load and on `variantchanged`,
-`texttrackvisibility` and `audiotrackchanged`.
+shortcuts, volume and a gear.
+
+Each menu is a single panel anchored to the button that opens it: Auto → quality,
+Speed → speed, Subtitles → subtitles, gear → the Mirror/Loop/Autoplay toggles and
+the audio tracks. The panel is centred on its button (clamped to the player so a
+button near the right edge cannot push it off-screen), sits just above the seek
+track so the playtime stays visible, and is only as wide as its entries. There is
+no second level or back button — clicking elsewhere dismisses it. Everything
+reads reactive state from `useYoutubePlayer`, which mirrors Shaka's variant, text
+and audio tracks after every load and on `variantchanged`, `texttrackvisibility`
+and `audiotrackchanged`.
 
 Two details matter for SABR:
 
