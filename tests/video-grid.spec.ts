@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 /**
  * The video grid sizes its rows from the width it is given: at most five 16:9
  * cards, never narrower than 280 px, and wide windows stop growing the cards at
- * 400 px, centring the five-card block so the surplus becomes margin. The search
+ * 380 px, centring the five-card block so the surplus becomes margin. The search
  * response is stubbed, so this is a pure layout test.
  */
 const VIDEO_COUNT = 8;
@@ -101,15 +101,15 @@ test.describe("Video grid", () => {
     expect(second.count).toBe(VIDEO_COUNT - 5);
     expect(second.top).toBeGreaterThan(first.top);
 
-    // Wide windows stop growing the cards at 400 px and centre the five-card
+    // Wide windows stop growing the cards at 380 px and centre the five-card
     // block, so the extra width becomes margin rather than bigger thumbnails.
-    expect(first.widths[0]).toBeCloseTo(400, 0);
+    expect(first.widths[0]).toBeCloseTo(380, 0);
     expect(first.left).toBeCloseTo(2313 - first.right, 0);
 
     await page.setViewportSize({ width: 2600, height: 1300 });
     await expect.poll(async () => (await rows(page))[0]?.count, { timeout: 5_000 }).toBe(5);
     const ultrawide = (await rows(page))[0];
-    expect(ultrawide.widths[0]).toBeCloseTo(400, 0);
+    expect(ultrawide.widths[0]).toBeCloseTo(380, 0);
     expect(ultrawide.left).toBeCloseTo(2600 - ultrawide.right, 0);
     expect(ultrawide.left).toBeGreaterThan(200);
 

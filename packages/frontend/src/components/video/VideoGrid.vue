@@ -17,14 +17,14 @@ defineProps<{
  * Rows are sized from the width they are given rather than from breakpoints: a
  * card is never narrower than 280 px and a row never holds more than five, so a
  * narrow window drops columns instead of shrinking cards into slivers. Wide
- * windows stop growing cards at 400 px — the grid itself is capped at five of
+ * windows stop growing cards at 380 px — the grid itself is capped at five of
  * those plus the gaps and its own padding, and centres that block — so the
  * surplus becomes margin, not a sixth column or a wall of oversized thumbnails.
  */
 const GAP_PX = 16;
 const PADDING_PX = 16;
 const MIN_CARD_WIDTH = 280;
-const MAX_CARD_WIDTH = 400;
+const MAX_CARD_WIDTH = 380;
 const MAX_COLUMNS = 5;
 const MAX_GRID_WIDTH = MAX_COLUMNS * MAX_CARD_WIDTH + (MAX_COLUMNS - 1) * GAP_PX + 2 * PADDING_PX;
 

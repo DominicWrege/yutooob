@@ -847,8 +847,8 @@ width, the column count is `floor((width + 16) / (280 + 16))` clamped to 1–5, 
 every track is `1fr` with 16 px gaps. A 16:9 card therefore never gets narrower
 than 280 px and a row never grows past five cards (the bilibili-style layout) —
 a narrower window drops columns instead of shrinking the thumbnails. Wide
-windows stop growing cards at 400 px: the grid is capped at five of those plus
-the gaps and its own padding (2096 px) and centres that block, so the surplus
+windows stop growing cards at 380 px: the grid is capped at five of those plus
+the gaps and its own padding (1996 px) and centres that block, so the surplus
 becomes space on both sides rather than a sixth column or a wall of oversized
 thumbnails.
 
