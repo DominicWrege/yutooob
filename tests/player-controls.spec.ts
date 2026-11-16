@@ -41,6 +41,7 @@ test.describe("Player controls", () => {
     await expect(page.getByRole("button", { name: /^Speed: / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Subtitles: / })).toBeVisible();
     await expect(page.getByRole("button", { name: "Volume" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Theater mode" })).toBeVisible();
     await expect(page.locator("span.font-mono").first()).toHaveText(/\d+:\d{2} \/ \d+:\d{2}/);
 
     // Speed quick entry opens the list; picking 1.5× changes the element.

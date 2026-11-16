@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
-import { Check, Pause, Play, Settings, StepBack, StepForward, Volume2, VolumeX } from "@lucide/vue";
+import {
+  Check,
+  Pause,
+  Play,
+  RectangleHorizontal,
+  Settings,
+  StepBack,
+  StepForward,
+  Volume2,
+  VolumeX,
+} from "@lucide/vue";
 import type { AudioTrack, QualityLevel, SubtitleTrack } from "@/composables/useYoutubePlayer";
 import { SETTINGS_LANGUAGES } from "@/lib/settings";
 
@@ -42,6 +52,8 @@ const props = defineProps<{
    * quality/speed/subtitle shortcuts stand down and the transport stays usable.
    */
   compact?: boolean;
+  /** Wide layout (the whole page width) rather than the standard column. */
+  theater?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -60,6 +72,7 @@ const emit = defineEmits<{
   loop: [enabled: boolean];
   autoplay: [enabled: boolean];
   fullscreen: [];
+  theater: [];
 }>();
 
 /** Playback speeds, in the 0.25 steps the settings page also offers, fastest first. */
@@ -720,6 +733,18 @@ onBeforeUnmount(() => {
             @click="toggleMenu('settings', $event.currentTarget)"
           >
             <Settings :size="18" />
+          </button>
+
+          <button
+            v-if="!compact"
+            type="button"
+            class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
+            :class="theater ? 'text-primary' : ''"
+            :aria-label="theater ? 'Exit theater mode' : 'Theater mode'"
+            :aria-pressed="theater"
+            @click="emit('theater')"
+          >
+            <RectangleHorizontal :size="18" />
           </button>
         </div>
       </div>

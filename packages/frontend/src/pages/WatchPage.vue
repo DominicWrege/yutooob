@@ -11,6 +11,7 @@ import {
 } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ListVideo } from "@lucide/vue";
+import { useMediaQuery } from "@vueuse/core";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import { useSponsorBlock } from "@/composables/useSponsorBlock";
@@ -187,6 +188,17 @@ async function ensurePlaylistHas(id: string | null): Promise<void> {
 const showPlaylistPanel = computed(() => playlistPanelOpen.value && playlistQueue.value.length > 0);
 
 /**
+ * Layout: a centred column by default, with the playlist beside the player;
+ * theater mode lets the player fill the page and moves the playlist under it.
+ */
+const theaterMode = ref(false);
+const wideLayout = useMediaQuery("(min-width: 1024px)");
+const sidePanel = computed(() => showPlaylistPanel.value && !theaterMode.value && wideLayout.value);
+const stripPanel = computed(
+  () => showPlaylistPanel.value && (theaterMode.value || !wideLayout.value),
+);
+
+/**
  * Docking: when the player scrolls out of view, this same element is pinned to
  * the bottom-right corner and keeps playing; scrolling back swaps it home. One
  * video element, so it cannot also stay behind — which is why it only moves
@@ -349,82 +361,152 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 
   <div v-else-if="error" class="p-4 text-destructive">{{ error }}</div>
 
-  <div v-else-if="video" class="px-4 py-4">
-    <!-- The player is the page, like YouTube's theater mode: the metadata,
-         the recommendation shelf and the comments flow underneath at the same
-         width instead of squeezing the video into a column. An active playlist
-         takes a column of its own on wide screens and moves under the player
-         when there is no room for it. -->
-    <div class="relative" :class="showPlaylistPanel ? 'xl:pr-[376px]' : ''">
-      <div ref="playerSlot" class="aspect-video w-full">
+  <div v-else-if="video" :class="theaterMode ? 'px-4 py-4' : 'mx-auto max-w-7xl px-4 py-4'">
+    <!-- Standard layout is a centred column with an active playlist beside the
+         player; theater mode gives the player the page and drops the playlist
+         into a strip underneath, where a column would have no room. -->
+    <div
+      :class="sidePanel ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-4' : ''"
+    >
+      <div class="min-w-0">
+        <!-- Theater keeps the whole player on screen: its width is capped by the
+             height the navbar and page padding leave, and it centres itself. -->
         <div
-          ref="playerShell"
-          data-testid="player-shell"
-          class="rounded-lg overflow-hidden bg-black"
-          :class="
-            docked
-              ? 'fixed right-4 bottom-4 z-40 aspect-video w-[min(360px,calc(100vw-2rem))] shadow-2xl ring-1 ring-white/20'
-              : 'relative h-full w-full'
-          "
+          class="relative"
+          :class="theaterMode ? 'mx-auto max-w-[calc((100dvh_-_6rem)*16/9)]' : ''"
         >
-          <div id="player-container" ref="playerContainer" class="w-full h-full" />
-          <div
-            v-if="playerState === 'loading'"
-            class="absolute inset-0 z-30 flex items-center justify-center bg-black/60"
-          >
+          <div ref="playerSlot" class="aspect-video w-full">
             <div
-              class="animate-spin w-8 h-8 border-2 border-white border-t-transparent rounded-full"
-            />
+              ref="playerShell"
+              data-testid="player-shell"
+              class="rounded-lg overflow-hidden bg-black"
+              :class="
+                docked
+                  ? 'fixed right-4 bottom-4 z-40 aspect-video w-[min(360px,calc(100vw-2rem))] shadow-2xl ring-1 ring-white/20'
+                  : 'relative h-full w-full'
+              "
+            >
+              <div id="player-container" ref="playerContainer" class="w-full h-full" />
+              <div
+                v-if="playerState === 'loading'"
+                class="absolute inset-0 z-30 flex items-center justify-center bg-black/60"
+              >
+                <div
+                  class="animate-spin w-8 h-8 border-2 border-white border-t-transparent rounded-full"
+                />
+              </div>
+              <PlayerControls
+                v-if="playerState === 'playing' || playerState === 'paused'"
+                :paused="playerPaused"
+                :current-time="playerCurrentTime"
+                :duration="playerDuration"
+                :buffered="playerBuffered"
+                :volume="playerVolume"
+                :muted="playerMuted"
+                :quality-levels="qualityLevels"
+                :auto-quality="autoQuality"
+                :active-quality-id="activeQualityId"
+                :subtitle-tracks="subtitleTracks"
+                :active-subtitle-id="activeSubtitleId"
+                :audio-tracks="audioTracks"
+                :active-audio-id="activeAudioId"
+                :playback-rate="playbackRate"
+                :mirror="settings.player.mirror"
+                :loop="settings.player.loop"
+                :autoplay="settings.player.autoplay"
+                :has-previous="previousVideo !== null"
+                :has-next="nextVideo !== null"
+                :compact="docked"
+                :theater="theaterMode"
+                @toggle-play="togglePlay"
+                @previous="playPlaylistVideo(previousVideo)"
+                @next="playPlaylistVideo(nextVideo)"
+                @seek="seekTo"
+                @seek-by="seekBy"
+                @volume="setVolume"
+                @mute="setMuted"
+                @quality="selectQuality"
+                @subtitle="selectSubtitle"
+                @audio="selectAudio"
+                @speed="setPlaybackRate"
+                @mirror="setMirror"
+                @loop="setLoop"
+                @autoplay="setAutoplay"
+                @fullscreen="toggleFullscreen"
+                @theater="theaterMode = !theaterMode"
+              />
+              <PlaybackErrorOverlay
+                v-if="playerError"
+                :message="playerError"
+                :report="playerErrorReport"
+              />
+            </div>
           </div>
-          <PlayerControls
-            v-if="playerState === 'playing' || playerState === 'paused'"
-            :paused="playerPaused"
-            :current-time="playerCurrentTime"
-            :duration="playerDuration"
-            :buffered="playerBuffered"
-            :volume="playerVolume"
-            :muted="playerMuted"
-            :quality-levels="qualityLevels"
-            :auto-quality="autoQuality"
-            :active-quality-id="activeQualityId"
-            :subtitle-tracks="subtitleTracks"
-            :active-subtitle-id="activeSubtitleId"
-            :audio-tracks="audioTracks"
-            :active-audio-id="activeAudioId"
-            :playback-rate="playbackRate"
-            :mirror="settings.player.mirror"
-            :loop="settings.player.loop"
-            :autoplay="settings.player.autoplay"
-            :has-previous="previousVideo !== null"
-            :has-next="nextVideo !== null"
-            :compact="docked"
-            @toggle-play="togglePlay"
-            @previous="playPlaylistVideo(previousVideo)"
-            @next="playPlaylistVideo(nextVideo)"
-            @seek="seekTo"
-            @seek-by="seekBy"
-            @volume="setVolume"
-            @mute="setMuted"
-            @quality="selectQuality"
-            @subtitle="selectSubtitle"
-            @audio="selectAudio"
-            @speed="setPlaybackRate"
-            @mirror="setMirror"
-            @loop="setLoop"
-            @autoplay="setAutoplay"
-            @fullscreen="toggleFullscreen"
-          />
-          <PlaybackErrorOverlay
-            v-if="playerError"
-            :message="playerError"
-            :report="playerErrorReport"
+
+          <PlaylistPanel
+            v-if="stripPanel"
+            class="mt-3"
+            :class="theaterMode ? '' : 'max-h-96'"
+            :orientation="theaterMode ? 'horizontal' : 'vertical'"
+            :playlist="playlistDetails"
+            :videos="playlistQueue"
+            :active-video-id="videoId"
+            :continuation="playlistContinuation"
+            :loading-more="playlistLoadingMore"
+            @select="playPlaylistVideo"
+            @close="playlistPanelOpen = false"
+            @load-more="loadPlaylistPage(playlistContinuation ?? undefined)"
           />
         </div>
+
+        <!-- Metadata -->
+        <h1 class="text-xl font-bold mt-4">{{ video.title }}</h1>
+        <div class="flex flex-wrap items-center gap-3 mt-3">
+          <RouterLink
+            :to="`/channel/${video.channel.id}`"
+            class="flex items-center gap-2 text-sm font-medium hover:text-primary min-w-0"
+          >
+            <img
+              v-if="video.channel.thumbnails.length"
+              :src="video.channel.thumbnails[0]?.url"
+              alt=""
+              class="size-8 rounded-full object-cover bg-muted"
+            />
+            <span class="truncate">{{ video.channel.name }}</span>
+          </RouterLink>
+          <Badge variant="secondary" v-if="video.isLive">LIVE</Badge>
+          <SubscribeButton v-if="video.channel.id" :channel="video.channel" size="sm" />
+          <button
+            v-if="playlistId"
+            type="button"
+            class="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm hover:bg-accent"
+            data-testid="playlist-toggle"
+            :class="playlistPanelOpen ? 'bg-accent text-accent-foreground' : ''"
+            :aria-pressed="playlistPanelOpen"
+            @click="playlistPanelOpen = !playlistPanelOpen"
+          >
+            <ListVideo :size="14" class="shrink-0" />
+            <span class="max-w-48 truncate">{{ playlistDetails?.title || "Playlist" }}</span>
+            <span v-if="playlistQueue.length" class="shrink-0 text-muted-foreground tabular-nums">
+              {{ playlistIndex >= 0 ? playlistIndex + 1 : "–" }}/{{ playlistTotal }}
+            </span>
+          </button>
+        </div>
+        <p class="text-sm text-muted-foreground mt-1">
+          {{ formatViewCount(video.viewCount) }}
+          <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
+        </p>
+
+        <VideoDescription :description="video.description" />
+
+        <RelatedVideos :video-id="video.id" />
+
+        <CommentSection :video-id="video.id" />
       </div>
 
       <PlaylistPanel
-        v-if="showPlaylistPanel"
-        class="mt-3 max-h-96 xl:absolute xl:top-0 xl:right-0 xl:mt-0 xl:max-h-full xl:w-[360px]"
+        v-if="sidePanel"
+        class="lg:col-start-2 lg:row-start-1 lg:max-h-[calc(100vh-7rem)]"
         :playlist="playlistDetails"
         :videos="playlistQueue"
         :active-video-id="videoId"
@@ -435,50 +517,6 @@ watch(() => route.query.v, loadVideo, { immediate: true });
         @load-more="loadPlaylistPage(playlistContinuation ?? undefined)"
       />
     </div>
-
-    <!-- Metadata -->
-    <h1 class="text-xl font-bold mt-4">{{ video.title }}</h1>
-    <div class="flex flex-wrap items-center gap-3 mt-3">
-      <RouterLink
-        :to="`/channel/${video.channel.id}`"
-        class="flex items-center gap-2 text-sm font-medium hover:text-primary min-w-0"
-      >
-        <img
-          v-if="video.channel.thumbnails.length"
-          :src="video.channel.thumbnails[0]?.url"
-          alt=""
-          class="size-8 rounded-full object-cover bg-muted"
-        />
-        <span class="truncate">{{ video.channel.name }}</span>
-      </RouterLink>
-      <Badge variant="secondary" v-if="video.isLive">LIVE</Badge>
-      <SubscribeButton v-if="video.channel.id" :channel="video.channel" size="sm" />
-      <button
-        v-if="playlistId"
-        type="button"
-        class="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm hover:bg-accent"
-        data-testid="playlist-toggle"
-        :class="playlistPanelOpen ? 'bg-accent text-accent-foreground' : ''"
-        :aria-pressed="playlistPanelOpen"
-        @click="playlistPanelOpen = !playlistPanelOpen"
-      >
-        <ListVideo :size="14" class="shrink-0" />
-        <span class="max-w-48 truncate">{{ playlistDetails?.title || "Playlist" }}</span>
-        <span v-if="playlistQueue.length" class="shrink-0 text-muted-foreground tabular-nums">
-          {{ playlistIndex >= 0 ? playlistIndex + 1 : "–" }}/{{ playlistTotal }}
-        </span>
-      </button>
-    </div>
-    <p class="text-sm text-muted-foreground mt-1">
-      {{ formatViewCount(video.viewCount) }}
-      <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
-    </p>
-
-    <VideoDescription :description="video.description" />
-
-    <RelatedVideos :video-id="video.id" />
-
-    <CommentSection :video-id="video.id" />
   </div>
 
   <div v-else class="p-4 text-muted-foreground">No video selected.</div>

@@ -7,17 +7,24 @@ import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
 /**
- * The playlist a video was opened from, with the current item marked. Rendered
- * beside the player on wide screens and under it on narrow ones; the list keeps
- * its own scroll so a long playlist does not push the page around.
+ * The playlist a video was opened from, with the current item marked.
+ *
+ * `vertical` is the side column (beside the player in the standard layout, under
+ * it on narrow screens); `horizontal` is the strip below the player in theater
+ * mode, where a column has nowhere to go. Both keep their own scroll so a long
+ * playlist never pushes the page around.
  */
-const props = defineProps<{
-  playlist: NormalizedPlaylistDetails | null;
-  videos: NormalizedVideo[];
-  activeVideoId: string | null;
-  continuation?: string | null;
-  loadingMore?: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    playlist: NormalizedPlaylistDetails | null;
+    videos: NormalizedVideo[];
+    activeVideoId: string | null;
+    continuation?: string | null;
+    loadingMore?: boolean;
+    orientation?: "vertical" | "horizontal";
+  }>(),
+  { orientation: "vertical" },
+);
 
 const emit = defineEmits<{
   select: [video: NormalizedVideo];
@@ -42,7 +49,7 @@ useInfiniteScroll(
 
 /**
  * Keep the current item in view without ever scrolling the page: only nudge the
- * list itself when the row sits outside it.
+ * list itself, along whichever axis it scrolls.
  */
 watch(
   () => [props.activeVideoId, props.videos.length],
@@ -54,6 +61,11 @@ watch(
 
     const visible = container.getBoundingClientRect();
     const target = row.getBoundingClientRect();
+    if (props.orientation === "horizontal") {
+      if (target.left < visible.left) container.scrollLeft += target.left - visible.left;
+      else if (target.right > visible.right) container.scrollLeft += target.right - visible.right;
+      return;
+    }
     if (target.top < visible.top) container.scrollTop += target.top - visible.top;
     else if (target.bottom > visible.bottom) container.scrollTop += target.bottom - visible.bottom;
   },
@@ -69,6 +81,7 @@ function thumbnail(video: NormalizedVideo): string {
   <aside
     class="flex flex-col overflow-hidden rounded-lg border bg-card"
     data-testid="playlist-panel"
+    :data-orientation="orientation"
   >
     <header class="flex items-start gap-2 border-b px-3 py-2">
       <div class="min-w-0 flex-1">
@@ -81,7 +94,7 @@ function thumbnail(video: NormalizedVideo): string {
         </RouterLink>
         <span v-else class="block truncate text-sm font-semibold">Playlist</span>
         <p class="truncate text-xs text-muted-foreground">
-          <template v-if="activeIndex >= 0"> {{ activeIndex + 1 }} / {{ total }} </template>
+          <template v-if="activeIndex >= 0">{{ activeIndex + 1 }} / {{ total }}</template>
           <template v-else>{{ total }} videos</template>
           <span v-if="playlist?.channel.name"> · {{ playlist.channel.name }}</span>
         </p>
@@ -96,7 +109,8 @@ function thumbnail(video: NormalizedVideo): string {
       </button>
     </header>
 
-    <ol ref="list" class="min-h-0 flex-1 overflow-y-auto py-1">
+    <!-- Side column: one video per row. -->
+    <ol v-if="orientation === 'vertical'" ref="list" class="min-h-0 flex-1 overflow-y-auto py-1">
       <li v-for="(video, index) in videos" :key="video.id">
         <button
           type="button"
@@ -140,6 +154,65 @@ function thumbnail(video: NormalizedVideo): string {
       <li v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
       <li v-else-if="loadingMore" class="px-2 py-2">
         <Skeleton class="h-14 w-full" />
+      </li>
+    </ol>
+
+    <!-- Theater strip: cards scrolling sideways under the player. -->
+    <ol v-else ref="list" class="flex gap-2 overflow-x-auto p-2" data-testid="playlist-strip">
+      <li v-for="(video, index) in videos" :key="video.id" class="w-48 shrink-0">
+        <button
+          type="button"
+          :data-active="video.id === activeVideoId ? 'true' : undefined"
+          :aria-current="video.id === activeVideoId ? 'true' : undefined"
+          class="block w-full rounded-md p-1 text-left hover:bg-accent"
+          :class="{ 'bg-accent': video.id === activeVideoId }"
+          @click="emit('select', video)"
+        >
+          <span class="relative block aspect-video overflow-hidden rounded bg-muted">
+            <img
+              v-if="video.thumbnails.length"
+              :src="thumbnail(video)"
+              alt=""
+              loading="lazy"
+              class="size-full object-cover"
+            />
+            <span
+              class="absolute top-1 left-1 flex h-5 min-w-5 items-center justify-center rounded bg-black/75 px-1 text-[10px] font-medium text-white tabular-nums"
+            >
+              <Play
+                v-if="video.id === activeVideoId"
+                :size="11"
+                class="fill-primary text-primary"
+              />
+              <template v-else>{{ index + 1 }}</template>
+            </span>
+            <span
+              v-if="video.duration"
+              class="absolute right-1 bottom-1 rounded bg-black/80 px-1 text-[10px] font-medium text-white tabular-nums"
+            >
+              {{ formatDuration(video.duration) }}
+            </span>
+          </span>
+          <span
+            class="mt-1 line-clamp-2 text-xs leading-snug font-medium"
+            :class="{ 'text-primary': video.id === activeVideoId }"
+          >
+            {{ video.title }}
+          </span>
+          <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">
+            {{ video.channel.name }}
+          </span>
+        </button>
+      </li>
+
+      <li
+        v-if="continuation && !loadingMore"
+        ref="sentinel"
+        class="w-1 shrink-0"
+        aria-hidden="true"
+      />
+      <li v-else-if="loadingMore" class="w-48 shrink-0">
+        <Skeleton class="aspect-video w-full" />
       </li>
     </ol>
 
