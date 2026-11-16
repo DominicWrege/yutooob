@@ -133,8 +133,9 @@ components:
       description: |
         Per-user preferences. Anonymous viewers keep theirs in localStorage; a
         signed-in account stores the same document server-side so it follows the
-        account to every device.
-      required: [sponsorBlock]
+        account to every device. Two groups: which SponsorBlock segments to skip,
+        and the defaults a video starts with.
+      required: [sponsorBlock, player]
       properties:
         sponsorBlock:
           type: object
@@ -149,6 +150,44 @@ components:
               items:
                 type: string
                 enum: [sponsor, selfpromo, interaction, intro, outro]
+        player:
+          type: object
+          description: Defaults applied when a video starts playing.
+          required: [quality, subtitles, audio, playbackRate]
+          properties:
+            quality:
+              type: string
+              enum: [auto, 1080p, 720p, 480p, 360p]
+              description: |
+                A ceiling for the automatic quality; the player still adapts
+                below it. `auto` means no ceiling.
+            subtitles:
+              type: string
+              description: |
+                `off`; `auto` for the video's own default track; or a language
+                tag, shown only when the video has that language.
+              example: en
+            audio:
+              type: string
+              description: |
+                `original` for the video's original audio, or a language tag
+                chosen only when the video offers a track in it.
+              example: original
+            playbackRate:
+              type: number
+              minimum: 0.25
+              maximum: 2
+              multipleOf: 0.25
+              description: Playback speed, in 0.25 steps.
+            mirror:
+              type: boolean
+              description: Flip the picture horizontally.
+            loop:
+              type: boolean
+              description: Loop the current video.
+            autoplay:
+              type: boolean
+              description: Start playing as soon as the video is ready.
 
     Error:
       type: object

@@ -7,7 +7,7 @@ import { SKIP_CATEGORIES, type SponsorCategory } from "./sponsorBlock/payload.js
  * It is stored as JSON in `user_settings`, mirrored to `localStorage` for
  * anonymous viewers, and validated on every write and read: a client can send
  * whatever it likes, and an old row must not be able to inject an unknown
- * category into the player.
+ * category or an out-of-range speed into the player.
  */
 export interface UserSettings {
   sponsorBlock: {
@@ -16,14 +16,49 @@ export interface UserSettings {
     /** Categories to skip, in canonical order. */
     categories: SponsorCategory[];
   };
+  /** Defaults applied when a video starts playing. */
+  player: {
+    /** "auto" or a height cap, e.g. "720p". */
+    quality: QualityPreference;
+    /** "off", "auto" (the video's own default track) or a language code. */
+    subtitles: string;
+    /** "original" or a language code. */
+    audio: string;
+    /** Playback speed, a multiple of 0.25 between 0.25 and 2. */
+    playbackRate: number;
+    /** Flip the picture horizontally. */
+    mirror: boolean;
+    /** Loop the current video. */
+    loop: boolean;
+    /** Start playing as soon as the video is ready. */
+    autoplay: boolean;
+  };
 }
+
+export const QUALITY_PREFERENCES = ["auto", "1080p", "720p", "480p", "360p"] as const;
+export type QualityPreference = (typeof QUALITY_PREFERENCES)[number];
+
+/** BCP-47-ish language tags as the manifests use them, e.g. `en`, `pt-BR`. */
+const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/;
 
 /** Settings for a user who has never saved any. */
 export function defaultSettings(): UserSettings {
-  return { sponsorBlock: { enabled: true, categories: [...SKIP_CATEGORIES] } };
+  return {
+    sponsorBlock: { enabled: true, categories: [...SKIP_CATEGORIES] },
+    player: {
+      quality: "auto",
+      subtitles: "off",
+      audio: "original",
+      playbackRate: 1,
+      mirror: false,
+      loop: false,
+      autoplay: true,
+    },
+  };
 }
 
 const categorySchema = z.enum([...SKIP_CATEGORIES] as [SponsorCategory, ...SponsorCategory[]]);
+const languageSchema = z.string().regex(LANGUAGE_PATTERN, "Invalid language tag");
 
 /**
  * Request schema. Every field has a default, so `{ sponsorBlock: {} }` is a
@@ -38,6 +73,30 @@ export const settingsBodySchema = z.object({
       categories: z.array(categorySchema).default([...SKIP_CATEGORIES]),
     })
     .default({ enabled: true, categories: [...SKIP_CATEGORIES] }),
+  player: z
+    .object({
+      quality: z.enum(QUALITY_PREFERENCES).default("auto"),
+      subtitles: z.union([z.literal("off"), z.literal("auto"), languageSchema]).default("off"),
+      audio: z.union([z.literal("original"), languageSchema]).default("original"),
+      playbackRate: z
+        .number()
+        .min(0.25)
+        .max(2)
+        .refine((rate) => Number.isInteger(rate * 4), "Playback speed must be in 0.25 steps")
+        .default(1),
+      mirror: z.boolean().default(false),
+      loop: z.boolean().default(false),
+      autoplay: z.boolean().default(true),
+    })
+    .default({
+      quality: "auto",
+      subtitles: "off",
+      audio: "original",
+      playbackRate: 1,
+      mirror: false,
+      loop: false,
+      autoplay: true,
+    }),
 });
 
 /** Canonical order, deduplicated; the settings page can send any order. */
@@ -53,6 +112,15 @@ export function normaliseSettings(value: unknown): UserSettings {
     sponsorBlock: {
       enabled: parsed.sponsorBlock.enabled,
       categories: canonicalCategories(parsed.sponsorBlock.categories),
+    },
+    player: {
+      quality: parsed.player.quality,
+      subtitles: parsed.player.subtitles,
+      audio: parsed.player.audio,
+      playbackRate: parsed.player.playbackRate,
+      mirror: parsed.player.mirror,
+      loop: parsed.player.loop,
+      autoplay: parsed.player.autoplay,
     },
   };
 }
