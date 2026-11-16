@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, useTemplateRef, nextTick, onBeforeUnmount } from "vue";
+import {
+  ref,
+  shallowRef,
+  computed,
+  watch,
+  useTemplateRef,
+  nextTick,
+  onMounted,
+  onBeforeUnmount,
+} from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ListVideo } from "@lucide/vue";
 import { useYouTube } from "@/composables/useYouTube";
@@ -176,6 +185,41 @@ async function ensurePlaylistHas(id: string | null): Promise<void> {
 }
 
 const showPlaylistPanel = computed(() => playlistPanelOpen.value && playlistQueue.value.length > 0);
+
+/**
+ * Docking: when the player scrolls out of view, this same element is pinned to
+ * the bottom-right corner and keeps playing; scrolling back swaps it home. One
+ * video element, so it cannot also stay behind — which is why it only moves
+ * once it is out of sight, and returns the moment its edge reappears. The slot
+ * it sits in stays in the layout, so docking never shifts the page underfoot.
+ */
+const playerSlot = useTemplateRef<HTMLElement>("playerSlot");
+const docked = ref(false);
+let dockFrame: number | null = null;
+
+/** The player has scrolled past the fixed navbar: nothing of it is on screen. */
+function hasLeftViewport(): boolean {
+  const slot = playerSlot.value;
+  if (!slot) return false;
+
+  const rect = slot.getBoundingClientRect();
+  const headerBottom = document.querySelector("header")?.getBoundingClientRect().bottom ?? 0;
+  return rect.bottom <= headerBottom;
+}
+
+function updateDocking(): void {
+  // Fullscreen has no scrolling to speak of, and the picture is already the page.
+  docked.value = document.fullscreenElement === null && hasLeftViewport();
+}
+
+/** Scroll and resize arrive in bursts; one measurement per frame is enough. */
+function scheduleDocking(): void {
+  if (dockFrame !== null) return;
+  dockFrame = window.requestAnimationFrame(() => {
+    dockFrame = null;
+    updateDocking();
+  });
+}
 const playlistTotal = computed(
   () => playlistDetails.value?.videoCount ?? playlistQueue.value.length,
 );
@@ -260,8 +304,20 @@ watch(
   { immediate: true },
 );
 
+onMounted(() => {
+  // The page can be restored already scrolled past the player.
+  scheduleDocking();
+  window.addEventListener("scroll", scheduleDocking, { passive: true });
+  window.addEventListener("resize", scheduleDocking);
+  document.addEventListener("fullscreenchange", scheduleDocking);
+});
+
 onBeforeUnmount(() => {
   mediaElement.value?.removeEventListener("timeupdate", handleTimeUpdate);
+  window.removeEventListener("scroll", scheduleDocking);
+  window.removeEventListener("resize", scheduleDocking);
+  document.removeEventListener("fullscreenchange", scheduleDocking);
+  if (dockFrame !== null) window.cancelAnimationFrame(dockFrame);
 });
 
 async function loadVideo() {
@@ -300,58 +356,70 @@ watch(() => route.query.v, loadVideo, { immediate: true });
          takes a column of its own on wide screens and moves under the player
          when there is no room for it. -->
     <div class="relative" :class="showPlaylistPanel ? 'xl:pr-[376px]' : ''">
-      <div ref="playerShell" class="relative aspect-video rounded-lg overflow-hidden bg-black">
-        <div id="player-container" ref="playerContainer" class="w-full h-full" />
+      <div ref="playerSlot" class="aspect-video w-full">
         <div
-          v-if="playerState === 'loading'"
-          class="absolute inset-0 z-30 flex items-center justify-center bg-black/60"
+          ref="playerShell"
+          data-testid="player-shell"
+          class="rounded-lg overflow-hidden bg-black"
+          :class="
+            docked
+              ? 'fixed right-4 bottom-4 z-40 aspect-video w-[min(360px,calc(100vw-2rem))] shadow-2xl ring-1 ring-white/20'
+              : 'relative h-full w-full'
+          "
         >
+          <div id="player-container" ref="playerContainer" class="w-full h-full" />
           <div
-            class="animate-spin w-8 h-8 border-2 border-white border-t-transparent rounded-full"
+            v-if="playerState === 'loading'"
+            class="absolute inset-0 z-30 flex items-center justify-center bg-black/60"
+          >
+            <div
+              class="animate-spin w-8 h-8 border-2 border-white border-t-transparent rounded-full"
+            />
+          </div>
+          <PlayerControls
+            v-if="playerState === 'playing' || playerState === 'paused'"
+            :paused="playerPaused"
+            :current-time="playerCurrentTime"
+            :duration="playerDuration"
+            :buffered="playerBuffered"
+            :volume="playerVolume"
+            :muted="playerMuted"
+            :quality-levels="qualityLevels"
+            :auto-quality="autoQuality"
+            :active-quality-id="activeQualityId"
+            :subtitle-tracks="subtitleTracks"
+            :active-subtitle-id="activeSubtitleId"
+            :audio-tracks="audioTracks"
+            :active-audio-id="activeAudioId"
+            :playback-rate="playbackRate"
+            :mirror="settings.player.mirror"
+            :loop="settings.player.loop"
+            :autoplay="settings.player.autoplay"
+            :has-previous="previousVideo !== null"
+            :has-next="nextVideo !== null"
+            :compact="docked"
+            @toggle-play="togglePlay"
+            @previous="playPlaylistVideo(previousVideo)"
+            @next="playPlaylistVideo(nextVideo)"
+            @seek="seekTo"
+            @seek-by="seekBy"
+            @volume="setVolume"
+            @mute="setMuted"
+            @quality="selectQuality"
+            @subtitle="selectSubtitle"
+            @audio="selectAudio"
+            @speed="setPlaybackRate"
+            @mirror="setMirror"
+            @loop="setLoop"
+            @autoplay="setAutoplay"
+            @fullscreen="toggleFullscreen"
+          />
+          <PlaybackErrorOverlay
+            v-if="playerError"
+            :message="playerError"
+            :report="playerErrorReport"
           />
         </div>
-        <PlayerControls
-          v-if="playerState === 'playing' || playerState === 'paused'"
-          :paused="playerPaused"
-          :current-time="playerCurrentTime"
-          :duration="playerDuration"
-          :buffered="playerBuffered"
-          :volume="playerVolume"
-          :muted="playerMuted"
-          :quality-levels="qualityLevels"
-          :auto-quality="autoQuality"
-          :active-quality-id="activeQualityId"
-          :subtitle-tracks="subtitleTracks"
-          :active-subtitle-id="activeSubtitleId"
-          :audio-tracks="audioTracks"
-          :active-audio-id="activeAudioId"
-          :playback-rate="playbackRate"
-          :mirror="settings.player.mirror"
-          :loop="settings.player.loop"
-          :autoplay="settings.player.autoplay"
-          :has-previous="previousVideo !== null"
-          :has-next="nextVideo !== null"
-          @toggle-play="togglePlay"
-          @previous="playPlaylistVideo(previousVideo)"
-          @next="playPlaylistVideo(nextVideo)"
-          @seek="seekTo"
-          @seek-by="seekBy"
-          @volume="setVolume"
-          @mute="setMuted"
-          @quality="selectQuality"
-          @subtitle="selectSubtitle"
-          @audio="selectAudio"
-          @speed="setPlaybackRate"
-          @mirror="setMirror"
-          @loop="setLoop"
-          @autoplay="setAutoplay"
-          @fullscreen="toggleFullscreen"
-        />
-        <PlaybackErrorOverlay
-          v-if="playerError"
-          :message="playerError"
-          :report="playerErrorReport"
-        />
       </div>
 
       <PlaylistPanel

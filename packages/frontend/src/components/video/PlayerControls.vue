@@ -37,6 +37,11 @@ const props = defineProps<{
   /** Playlist neighbours; the matching button is absent when one is missing. */
   hasPrevious: boolean;
   hasNext: boolean;
+  /**
+   * Docked mini-player: the bar is a fraction of its usual width, so the
+   * quality/speed/subtitle shortcuts stand down and the transport stays usable.
+   */
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -666,6 +671,7 @@ onBeforeUnmount(() => {
              reading as one control. -->
         <div class="flex items-center gap-2">
           <button
+            v-if="!compact"
             type="button"
             class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
             :aria-label="`Quality: ${qualityLabel}`"
@@ -675,6 +681,7 @@ onBeforeUnmount(() => {
           </button>
 
           <button
+            v-if="!compact"
             type="button"
             class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
             :aria-label="`Speed: ${playbackRate}×`"
@@ -684,6 +691,7 @@ onBeforeUnmount(() => {
           </button>
 
           <button
+            v-if="!compact"
             type="button"
             class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
             :class="activeSubtitleId !== null ? 'text-primary' : ''"

@@ -1087,6 +1087,19 @@ link), and the step buttons move to the previous/next entry by pushing a new
 possible: a video opened without `list` shows neither, and the first and last
 entries of a playlist show only the one that leads somewhere.
 
+**Docking.** The player follows the reader: once the player slot has scrolled
+past the fixed navbar (`rect.bottom <= header bottom`), the same shell element
+is pinned with `fixed` to the bottom-right (16 px inset, `min(360px, 100vw-2rem)`
+wide, `z-40` under the navbar) and keeps playing; as soon as any of it is back
+on screen it returns to its slot. The slot keeps its `aspect-video` height
+whether or not the shell is inside it, so docking never shifts the page. There
+is one video element, so it cannot be shown twice — the trigger is therefore
+"has left the viewport", not "is not fully visible", which also avoids a hole
+where the player used to be. Fullscreen clears docking: there is nothing to
+scroll past. In docked mode the bar is `compact`, which drops the Auto/Speed/
+Subtitles shortcuts (they do not fit 360 px) and keeps transport, time, volume
+and the gear.
+
 The queue is also **shown** (`components/video/PlaylistPanel.vue`): a list of the
 playlist's videos with the current one marked, its position ("4 / 143") and the
 playlist's own title, linked back to `/playlist/:id`. On wide screens the panel

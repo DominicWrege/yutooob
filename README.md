@@ -284,6 +284,11 @@ it toggles fullscreen.
 | Volume | Opens a vertical fader (0–100%) with a mute toggle under it |
 | Gear | **Mirror video**, **Loop video**, **Autoplay**, and the audio tracks |
 
+Once the player scrolls out of view it docks to the bottom-right corner as a
+compact 360 px mini player, still playing; scrolling back returns it to the page
+at full size. The same element moves, so it is never on screen twice, and the
+space it came from stays reserved so the page does not jump.
+
 Keyboard shortcuts work wherever focus is, except while typing in the search
 field:
 
