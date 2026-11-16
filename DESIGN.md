@@ -53,15 +53,18 @@ yutooob/
 │   │   │   │   ├── auth.ts        ← /api/auth/*
 │   │   │   │   ├── subscriptions.ts ← /api/subscriptions/*
 │   │   │   │   ├── youtube.ts     ← /api/youtube/* (curated YouTube data)
+│   │   │   │   ├── sponsorblock.ts ← /api/sponsorblock/* (cached segments)
 │   │   │   │   └── proxy.ts       ← /api/proxy/* (CORS bypass)
 │   │   │   ├── services/
 │   │   │   │   ├── youtube.ts     ← YouTube.js session management
+│   │   │   │   ├── sponsorBlock.ts ← cache + upstream fetch + request budget
 │   │   │   │   └── feed.ts        ← subscription feed builder
 │   │   │   ├── middleware/
 │   │   │   │   └── auth.ts        ← session-cookie middleware
 │   │   │   └── lib/
 │   │   │       ├── oidc.ts        ← Authelia discovery, PKCE, callback
-│   │   │       └── session.ts     ← session + login-state cookies
+│   │   │       ├── session.ts     ← session + login-state cookies
+│   │   │       └── sponsorBlock/   ← payload, cache-band and token-bucket logic
 │   │   └── drizzle.config.ts
 │   │
 │   └── frontend/              ← Vue 3 SPA
@@ -83,6 +86,7 @@ yutooob/
 │       │   ├── composables/    ← VueUse + custom composables
 │       │   │   ├── useApi.ts
 │       │   │   ├── useInfiniteScroll.ts
+│       │   │   ├── useSponsorBlock.ts ← skip decisions for the current video
 │       │   │   └── useYoutubePlayer.ts
 │       │   ├── streaming/      ← SABR player adapter bridge
 │       │   │   ├── ShakaPlayerAdapter.ts
@@ -117,6 +121,7 @@ yutooob/
 │       │   │   └── AboutPage.vue
 │       │   ├── lib/
 │       │   │   ├── api.ts          ← typed fetch wrapper
+│       │   │   ├── sponsorBlock.ts ← pure skip-selection rules
 │       │   │   └── utils.ts        ← formatting helpers (duration, views, etc.)
 │       │   └── types/
 │       │       └── index.ts        ← shared TypeScript types
@@ -589,13 +594,14 @@ Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
 
 ### 4.6 API Specification
 
-The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/openapi.yaml`](packages/backend/openapi.yaml). It covers all endpoints across four tag groups:
+The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/openapi.yaml`](packages/backend/openapi.yaml). It covers all endpoints across five tag groups:
 
 | Tag | Endpoints |
 |---|---|
 | **Auth** | `GET /api/auth/login`, `GET /api/auth/callback`, `GET /api/auth/me`, `POST /api/auth/logout` |
 | **Subscriptions** | `GET/POST /api/subscriptions`, `DELETE /api/subscriptions/{channelId}`, `GET /api/subscriptions/feed`, `GET/POST /api/subscriptions/opml` |
 | **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/home`, `/streaming/{videoId}`, `/po-token/{videoId}` |
+| **SponsorBlock** | `GET /api/sponsorblock/{videoId}` — cached skip segments |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
 The document is the contract for the finished app, so it also specifies
@@ -617,6 +623,43 @@ after ten minutes and answer `410` once stale, so a client restarts the listing
 rather than retrying forever. The subscription feed's cursor is an offset into
 its merged ordering and answers `400` when it cannot be decoded. Authenticated
 endpoints use the `yutooob_session` HttpOnly cookie.
+
+### 4.7 SponsorBlock Cache
+
+SponsorBlock is a public, crowd-run API; the design question is not how to call
+it but how rarely. The browser never talks to it: `GET
+/api/sponsorblock/{videoId}` is the only path, so one SQLite row per video is
+shared by every viewer, device and restart, and a third party sees this
+instance's IP rather than each viewer's.
+
+The service (`services/sponsorBlock.ts`) makes three decisions per request:
+
+| Age of the row | Answer | Upstream |
+|---|---|---|
+| under `SPONSORBLOCK_TTL_HOURS` (24 h) | cached copy, `stale: false` | untouched |
+| under `SPONSORBLOCK_STALE_HOURS` (168 h) | cached copy, `stale: true` | revalidated in the background with `If-None-Match` |
+| older, or no row | revalidate first | fetched in the request; on failure an old row is still served |
+
+A `304` restarts the fresh window (the ETag says the data is current), an
+upstream `404` is cached as an empty list (most videos have no segments, and a
+re-watch must not ask again), and a failed refresh is not retried for five
+minutes so a broken upstream is not hit once per view. Concurrent requests for
+one video share a single in-flight promise.
+
+Two limiter layers bound the traffic: a token bucket (burst 3, one token per
+second) around every upstream call, and a global 60 s pause after a `429`. Both
+are per process, which is right for the single-node deployment this is written
+for and documented as such.
+
+Payload normalisation (`lib/sponsorBlock/payload.ts`) is deliberately paranoid:
+the database is crowd-maintained, so categories outside the fixed skip set,
+`poi` action types, reversed or sub-half-second ranges and duplicate UUIDs are
+dropped. `preview` and `filler` are left out of the category set entirely.
+
+The browser keeps only the skip decision (`lib/sponsorBlock.ts`): find the
+segment the playhead has entered, seek to its end, and remember undos so a
+viewer who asked to watch a segment is not skipped again. Nothing is skipped
+while paused.
 
 ---
 
@@ -746,6 +789,8 @@ interface PlayerState {
 | `useYouTube()` | Custom | Wraps `/api/youtube/*` endpoints |
 | `useInfiniteScroll()` | VueUse `useInfiniteScroll` | Load more videos on scroll |
 | `useYoutubePlayer()` | Custom (Shaka + googlevideo wrapper) | Initialise Shaka, wire ShakaPlayerAdapter + SabrStreamingAdapter, handle playback events |
+| `useSponsorBlock()` | Custom | Fetch the current video's segments, answer "has playback entered a segment?", track undos |
+| `useToast()` | Custom | Shared toast queue; action toasts (e.g. "Undo") live long enough to click |
 | `useDark()` | VueUse `useDark` | Dark mode toggle, synced to localStorage + `<html>` class |
 | `useMediaQuery()` | VueUse `useMediaQuery` | Responsive breakpoints for grid layout |
 | `useFormatDuration()` | Custom | Format ISO 8601 / seconds → "12:34" |
@@ -1073,6 +1118,12 @@ CORS_ORIGIN=http://localhost:5173
 # Rate limiting: fixed window per client IP.
 RATE_LIMIT_WINDOW_MS=60000
 RATE_LIMIT_MAX=120
+
+# SponsorBlock: the server fetches and caches, the browser never asks.
+SPONSORBLOCK_ENABLED=true
+SPONSORBLOCK_API_URL=https://sponsor.ajay.app
+SPONSORBLOCK_TTL_HOURS=24
+SPONSORBLOCK_STALE_HOURS=168
 # Enable only behind a reverse proxy that sets X-Forwarded-For.
 TRUST_PROXY=false
 ```
@@ -1335,6 +1386,16 @@ never reachable around the front and the rate limiter sees real clients.
       `RelatedVideos` shelf underneath, pulling more on scroll
 - [x] Test: related API contract (shape, current-video exclusion, paging, stale
       cursor) and the watch-page shelf UI
+
+### Phase 10: SponsorBlock ✅
+- [x] Backend: `sponsor_segments` table (migration `0001`) and the cache service
+- [x] Backend: TTL / stale-while-revalidate, `If-None-Match` revalidation,
+      cached `404`, single-flight, token bucket and `429` backoff
+- [x] Backend: `GET /api/sponsorblock/{videoId}`, config, OpenAPI, NixOS options
+- [x] Frontend: `api.getSponsorSegments`, skip loop on the player's progress
+      events, "Skipped · Undo" toast with per-video opt-out
+- [x] Test: unit cache-band/token-bucket/skip selection, API against a local
+      stub (`hit`, `404`, `429`, coalescing), UI skip + undo on the real player
 
 ---
 

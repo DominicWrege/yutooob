@@ -229,7 +229,8 @@ Current endpoints:
 | `GET` | `/api/subscriptions/opml` | Export subscriptions as an OPML document |
 | `POST` | `/api/subscriptions/opml` | Import channels from an OPML document |
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |
-| `GET` | `/api/config` | Public client configuration (landing path) |
+| `GET` | `/api/config` | Public client configuration (landing path, SponsorBlock switch) |
+| `GET` | `/api/sponsorblock/:videoId` | Cached SponsorBlock segments (empty when disabled) |
 | `GET` | `/api/health` | Health check |
 
 Pagination cursors are opaque: search, channel, playlist and comment cursors are
@@ -240,13 +241,10 @@ responses carry `Retry-After`.
 
 ## SponsorBlock
 
-> **Status: planned.** This is the design and the work list; none of it is in
-> the tree yet. The About page already credits the data source.
-
 [SponsorBlock](https://sponsor.ajay.app) is a crowd-sourced map of YouTube
 segments — sponsor reads, self-promos, intros, outros, interaction reminders.
-Yutooob will fetch the segments for the video you are watching and seek past
-them.
+Yutooob fetches the segments for the video you are watching and seeks past them,
+with an undo for when you actually wanted to see that bit.
 
 ### Only the server talks to SponsorBlock
 
@@ -264,27 +262,50 @@ minutes — and re-watches, reloads and second devices cost nothing.
 | Piece | Decision |
 |---|---|
 | Endpoint | `GET /api/sponsorblock/:videoId` → `{ segments, fetchedAt, stale }` |
-| Cache | SQLite table, one row per video, shared by all users and kept across restarts |
-| Freshness | fresh for 24 h; served stale for up to 7 days while revalidating with `If-None-Match` (a `304` costs nothing) |
-| No segments | the `404` is cached too, so a re-watch does not ask again |
-| Concurrency | in-flight requests for the same video are coalesced |
-| Upstream budget | token bucket (~1 request/s, burst 3); a `429` pauses upstream calls for 60 s and serves stale data |
+| Cache | SQLite table (`sponsor_segments`), one row per video, shared by all users and kept across restarts |
+| Freshness | fresh for 24 h; served stale up to 7 days while revalidating with `If-None-Match` (a `304` restarts the fresh window) |
+| No segments | the `404` is cached as an empty list, so a re-watch does not ask again |
+| Failures | an expired row is still served (`stale: true`) when upstream fails; a failed refresh is not retried for 5 minutes |
+| Concurrency | in-flight requests for the same video are coalesced into one upstream call |
+| Upstream budget | token bucket (~1 request/s, burst 3); a `429` pauses all upstream calls for 60 s and serves stale data |
 | Prefetch | none — segments are fetched only for the video about to play, never for the recommendation shelf |
-| Categories | one fixed set on the server, filtered in the browser |
+| Categories | one fixed set on the server (`sponsor`, `selfpromo`, `interaction`, `intro`, `outro`), filtered again in the browser |
 
 Fetches go to `sponsor.ajay.app` with a descriptive `User-Agent`, and only for
 videos that are about to play. That combination is what keeps the instance far
 below the API's rate limits; the cache is what keeps it there when three people
 watch the same link.
 
-### Configuration (planned)
+`preview` and `filler` segments are deliberately not fetched: a formula preview
+or a short pause is content people usually want. `poi` highlights are jump
+targets without a range, so they are dropped during normalisation, as are
+malformed ranges and anything shorter than half a second.
+
+### Skipping, in the player
+
+The browser plays the video it was already going to play; the segment list only
+decides where to seek. When playback enters a segment the player jumps to its
+end and shows a **Skipped *category* · Undo** toast for ten seconds. Undo seeks
+back to where the skip began and opts that segment out for the rest of the
+video. Nothing is skipped while paused, and the loop runs off the media
+element's own progress events — no timers, no polling.
+
+The server does not know who is watching: the endpoint is public, keyed by video
+id only, and the response is cacheable for five minutes per browser. There are no
+watched videos in the request, so the cache cannot leak a viewing history between
+users.
+
+### Configuration
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `SPONSORBLOCK_ENABLED` | `true` | Turn skipping off entirely |
+| `SPONSORBLOCK_ENABLED` | `true` | Turn skipping off entirely; the endpoint answers with an empty list and the player skips nothing |
 | `SPONSORBLOCK_API_URL` | `https://sponsor.ajay.app` | Another instance, or a stub in tests |
 | `SPONSORBLOCK_TTL_HOURS` | `24` | How long a fetch counts as fresh |
-| `SPONSORBLOCK_STALE_HOURS` | `168` | How long stale segments may still be served |
+| `SPONSORBLOCK_STALE_HOURS` | `168` | Absolute age after which a list is revalidated before it is served; values below the TTL are treated as the TTL |
+
+The same switches exist as `services.yutooob.sponsorBlock.*` options in the
+NixOS module.
 
 ### Attribution and licence
 
@@ -294,15 +315,15 @@ Yutooob fetches the data at runtime rather than redistributing it, and credits
 SponsorBlock on the `/about` page. The NonCommercial clause matters if an
 instance is ever run as a paid service.
 
-### Work list
+### Tests
 
-- [ ] `sponsor_segments` table (drizzle schema + migration)
-- [ ] service: cache read/write, TTL and stale-while-revalidate, single-flight, token bucket, `429` backoff
-- [ ] `GET /api/sponsorblock/:videoId`, with video-id validation and the per-client limit
-- [ ] config, `.env.example`, `docker.env.example`, OpenAPI entry
-- [ ] client: `api.getSponsorSegments`, skip loop in the player, "Skipped · Undo" toast
-- [ ] tests: unit (cache decisions, skip selection), API against a stub upstream (`hit`, `404`, `429`, coalescing), UI with route interception
-- [ ] README/API docs once it ships
+The browser suite runs the endpoint against a local stub
+(`tests/support/sponsorblock-stub.mjs`) whose behaviour is chosen by video-id
+prefix, so it never calls the real API: one test covers a hit (normalisation and
+caching), one a cached `404`, one coalescing under concurrency, and one the
+`429` backoff. The skip loop is tested against an intercepted segment list on the
+real player, including the undo. Cache-band and token-bucket logic are unit
+tested directly.
 
 ## Deployment
 
