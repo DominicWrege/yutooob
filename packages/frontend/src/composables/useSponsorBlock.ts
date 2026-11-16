@@ -1,17 +1,27 @@
-import { ref, watch, type Ref } from "vue";
+import { computed, ref, watch, type Ref } from "vue";
 import { api } from "@/lib/api";
 import { loadClientConfig } from "@/lib/clientConfig";
 import { findSkipTarget, segmentKey } from "@/lib/sponsorBlock";
 import type { SponsorSegment } from "@/types";
 
+export interface SponsorBlockOptions {
+  /** Skip segments at all; the master switch on the settings page. */
+  enabled: Ref<boolean>;
+  /** Categories the viewer wants skipped; the rest are fetched but ignored. */
+  categories: Ref<string[]>;
+}
+
 /**
  * SponsorBlock segments for the video being watched.
  *
- * The backend does the fetching and caching; this composable only asks once per
- * video, remembers which segments the viewer chose to watch, and answers "has
- * playback entered a segment?" for the player's progress handler.
+ * The backend fetches and caches all supported categories in one response, so
+ * changing a category is a client-side filter — no refetch. Only the master
+ * switch changes what is requested.
  */
-export function useSponsorBlock(videoId: Ref<string | null | undefined>) {
+export function useSponsorBlock(
+  videoId: Ref<string | null | undefined>,
+  options: SponsorBlockOptions,
+) {
   const segments = ref<SponsorSegment[]>([]);
   /** Segments the viewer undid; never skipped again for this video. */
   const undone = new Set<string>();
@@ -19,10 +29,20 @@ export function useSponsorBlock(videoId: Ref<string | null | undefined>) {
   /** Bumped on every video change, so a slow response cannot overwrite a newer one. */
   let generation = 0;
 
+  /** The fetched segments whose category the viewer still wants skipped. */
+  const skippable = computed(() => {
+    const allowed = new Set(options.categories.value);
+    return segments.value.filter((segment) => allowed.has(segment.category));
+  });
+
   async function load(id: string): Promise<void> {
     const current = ++generation;
     segments.value = [];
     undone.clear();
+
+    // Skipping off means no request at all: the server cache is shared, but a
+    // preference the viewer may re-enable later is not worth warming now.
+    if (!options.enabled.value) return;
 
     // A disabled instance answers with an empty list anyway; not asking keeps
     // the request log clean and the player free of a pointless round trip.
@@ -43,9 +63,9 @@ export function useSponsorBlock(videoId: Ref<string | null | undefined>) {
   }
 
   watch(
-    videoId,
-    (id) => {
-      if (id) {
+    [videoId, () => options.enabled.value],
+    ([id, enabled]) => {
+      if (id && enabled) {
         void load(id);
       } else {
         generation += 1;
@@ -58,7 +78,8 @@ export function useSponsorBlock(videoId: Ref<string | null | undefined>) {
 
   /** The segment playback has entered, if it should be skipped. */
   function findSkip(time: number): SponsorSegment | null {
-    return findSkipTarget(segments.value, time, undone);
+    if (!options.enabled.value) return null;
+    return findSkipTarget(skippable.value, time, undone);
   }
 
   /** Stop offering a segment: the viewer chose to watch it. */
@@ -66,5 +87,5 @@ export function useSponsorBlock(videoId: Ref<string | null | undefined>) {
     undone.add(segmentKey(segment));
   }
 
-  return { segments, findSkip, watchThrough };
+  return { segments, skippable, findSkip, watchThrough };
 }

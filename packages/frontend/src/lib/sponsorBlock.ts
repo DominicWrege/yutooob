@@ -6,14 +6,39 @@ import type { SponsorSegment } from "@/types";
  * shape; this module decides the moment to jump and explains the category.
  */
 
+/** The categories the server serves, with the copy the settings page shows. */
+export const SEGMENT_CATEGORIES = [
+  {
+    id: "sponsor",
+    label: "Sponsor",
+    description: "Paid promotion, sponsor reads and product placements.",
+  },
+  {
+    id: "selfpromo",
+    label: "Self-promo",
+    description: "Merch, Patreon and other unpaid promotion of the creator's own work.",
+  },
+  {
+    id: "interaction",
+    label: "Interaction reminder",
+    description: '"Like and subscribe" and other engagement reminders.',
+  },
+  {
+    id: "intro",
+    label: "Intro",
+    description: "Opening animation or title sequence.",
+  },
+  {
+    id: "outro",
+    label: "Outro",
+    description: "End cards and credits.",
+  },
+] as const;
+
 /** Plain-language names for the toast, not SponsorBlock's identifiers. */
-const CATEGORY_LABELS: Record<string, string> = {
-  sponsor: "sponsor",
-  selfpromo: "self-promo",
-  interaction: "interaction reminder",
-  intro: "intro",
-  outro: "outro",
-};
+const CATEGORY_LABELS: Record<string, string> = Object.fromEntries(
+  SEGMENT_CATEGORIES.map((category) => [category.id, category.label.toLowerCase()]),
+);
 
 /**
  * How far before a segment's start playback already counts as inside it. A

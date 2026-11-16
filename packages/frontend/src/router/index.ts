@@ -44,6 +44,11 @@ const router = createRouter({
       name: "about",
       component: () => import("@/pages/AboutPage.vue"),
     },
+    {
+      path: "/settings",
+      name: "settings",
+      component: () => import("@/pages/SettingsPage.vue"),
+    },
   ],
 });
 

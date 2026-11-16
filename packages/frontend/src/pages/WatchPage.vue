@@ -4,6 +4,7 @@ import { useRoute } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import { useSponsorBlock } from "@/composables/useSponsorBlock";
+import { useSettingsStore } from "@/stores/settings";
 import { useToast } from "@/composables/useToast";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { segmentLabel } from "@/lib/sponsorBlock";
@@ -36,7 +37,14 @@ const {
 } = useYoutubePlayer(playerContainer);
 
 const videoId = computed(() => (route.query.v as string | undefined) ?? null);
-const { findSkip, watchThrough } = useSponsorBlock(videoId);
+
+// The viewer's own switches decide what is skipped; the server sends every
+// category it caches, so these only filter.
+const settings = useSettingsStore();
+const { findSkip, watchThrough } = useSponsorBlock(videoId, {
+  enabled: computed(() => settings.sponsorBlock.enabled),
+  categories: computed(() => settings.sponsorBlock.categories),
+});
 const toast = useToast();
 
 let undoToastId: number | null = null;

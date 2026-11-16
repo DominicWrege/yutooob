@@ -3,7 +3,7 @@ import { ref } from "vue";
 import { useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Info, Moon, Search, Sun } from "@lucide/vue";
+import { Info, Moon, Search, Settings, Sun } from "@lucide/vue";
 import UserMenu from "@/components/layout/UserMenu.vue";
 import { useTheme } from "@/composables/useTheme";
 
@@ -46,6 +46,12 @@ function handleSearch() {
       >
         <Sun v-if="isDark" :size="18" />
         <Moon v-else :size="18" />
+      </Button>
+
+      <Button as-child variant="ghost" size="icon" class="shrink-0">
+        <RouterLink to="/settings" aria-label="Settings">
+          <Settings :size="18" />
+        </RouterLink>
       </Button>
 
       <Button as-child variant="ghost" size="icon" class="shrink-0">
