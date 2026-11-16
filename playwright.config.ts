@@ -34,6 +34,9 @@ const idpEnv = {
   OIDC_CLIENT_SECRET: "dev-secret",
   OIDC_REDIRECT_URI: "http://localhost:5173/api/auth/callback",
   SESSION_SECRET: "test-session-secret",
+  // The SponsorBlock tests drive a local stub, so the suite never adds load to
+  // the real crowd-run service nor depends on its data.
+  SPONSORBLOCK_API_URL: "http://127.0.0.1:9092",
 };
 
 export default defineConfig({
@@ -57,6 +60,14 @@ export default defineConfig({
     {
       command: "pnpm dev:frontend",
       port: 5173,
+      timeout: 15_000,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      // Deterministic stand-in for the SponsorBlock API used by the
+      // `/api/sponsorblock` tests; behaviour is chosen by video id.
+      command: "node tests/support/sponsorblock-stub.mjs",
+      port: 9092,
       timeout: 15_000,
       reuseExistingServer: !process.env.CI,
     },
