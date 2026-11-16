@@ -14,12 +14,6 @@ useDocumentTitle("Settings");
 
 const sponsorBlock = computed(() => settings.sponsorBlock);
 
-const storageNote = computed(() =>
-  auth.isAuthenticated
-    ? "Saved to your account, so these settings follow you to every device you sign in on."
-    : "Saved in this browser. Sign in to keep these settings across devices.",
-);
-
 /** Run a preference write, reporting a failure instead of silently reverting. */
 async function persist(change: () => Promise<void>): Promise<void> {
   try {
@@ -41,7 +35,22 @@ function toggleCategory(category: string, enabled: boolean): void {
 <template>
   <div class="mx-auto max-w-2xl px-4 py-8">
     <h1 class="text-2xl font-bold">Settings</h1>
-    <p class="mt-1 text-sm text-muted-foreground">{{ storageNote }}</p>
+    <p class="mt-1 text-sm text-muted-foreground">
+      <template v-if="auth.isAuthenticated">
+        Saved to your account, so these settings follow you to every device you sign in on.
+      </template>
+      <template v-else>
+        Saved in this browser.
+        <button
+          type="button"
+          class="font-medium text-foreground hover:underline"
+          @click="auth.login()"
+        >
+          Sign in
+        </button>
+        to keep these settings across devices.
+      </template>
+    </p>
 
     <section class="mt-8 rounded-xl border p-5">
       <h2 class="font-semibold">SponsorBlock</h2>
@@ -94,13 +103,6 @@ function toggleCategory(category: string, enabled: boolean): void {
 
       <p v-if="!sponsorBlock.enabled" class="mt-4 text-sm text-muted-foreground">
         Segments are not skipped at all while this is off.
-      </p>
-
-      <p v-if="!auth.isAuthenticated" class="mt-5 border-t pt-4 text-sm text-muted-foreground">
-        <button type="button" class="font-medium hover:underline" @click="auth.login()">
-          Sign in
-        </button>
-        to sync these settings to your account.
       </p>
     </section>
   </div>
