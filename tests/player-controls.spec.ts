@@ -228,5 +228,107 @@ test.describe("Player controls", () => {
       timeout: 20_000,
     });
     await expect(page.getByRole("button", { name: "Next video" })).toBeDisabled();
+
+    // Hovering a shortcut button shows its key, in the menus' own style.
+    await page.getByRole("button", { name: "Previous video" }).hover();
+    await expect(page.getByText("Previous ([)")).toBeVisible();
+    await page.mouse.move(640, 400);
+    await expect(page.getByText("Previous ([)")).toHaveCount(0);
+  });
+
+  test("hovering the transport shows its shortcut", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    await page.getByRole("button", { name: "Pause", exact: true }).hover();
+    await expect(page.getByText("Pause (Space)")).toBeVisible();
+
+    await page.mouse.move(640, 400);
+    await expect(page.getByText("Pause (Space)")).toHaveCount(0);
+  });
+
+  test("space toggles playback from anywhere except the search field", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    const video = page.locator("video").first();
+    const paused = () => video.evaluate((element) => element.paused);
+
+    // Nothing focused.
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Space");
+    await expect.poll(paused).toBe(true);
+    await page.keyboard.press("Space");
+    await expect.poll(paused).toBe(false);
+
+    // A button focused: space must toggle playback, not click the button again.
+    await page.getByRole("button", { name: "Pause" }).click();
+    await expect.poll(paused).toBe(true);
+    await page.keyboard.press("Space");
+    await expect.poll(paused).toBe(false);
+
+    // Typing in search is typing, not playback control.
+    const search = page.getByRole("textbox", { name: "Search" });
+    await search.click();
+    const before = await paused();
+    await page.keyboard.press("Space");
+    await page.keyboard.press("Space");
+    expect(await paused()).toBe(before);
+  });
+
+  test("brackets step through the playlist", async ({ page }) => {
+    test.setTimeout(120_000);
+
+    const item = (id: string, title: string) => ({
+      id,
+      title,
+      description: null,
+      thumbnails: [],
+      channel: { id: "UCTest", name: "Test", handle: null, thumbnails: [] },
+      duration: 100,
+      viewCount: 1,
+      publishedAt: null,
+      isLive: false,
+    });
+
+    await page.route("**/api/youtube/playlist/**", (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          playlist: {
+            id: "PLTEST123",
+            title: "Test playlist",
+            thumbnails: [],
+            videoCount: 2,
+            channel: { id: "UCTest", name: "Test", handle: null, thumbnails: [] },
+            description: null,
+            viewCount: null,
+            lastUpdated: null,
+          },
+          items: [item("J2aJlb-bmuM", "First"), item(VIDEO_ID, "Second")],
+          continuation: null,
+          estimatedResults: 2,
+        }),
+      }),
+    );
+
+    await page.goto("/watch?v=J2aJlb-bmuM&list=PLTEST123");
+    await waitForBar(page);
+
+    await page.keyboard.press("]");
+    await expect(page).toHaveURL(/v=dQw4w9WgXcQ/, { timeout: 20_000 });
+    await expect(page).toHaveURL(/list=PLTEST123/);
+
+    await waitForBar(page);
+    await page.keyboard.press("[");
+    await expect(page).toHaveURL(/v=J2aJlb-bmuM/, { timeout: 20_000 });
+
+    // The same keys typed into search must not navigate.
+    const before = page.url();
+    await page.getByRole("textbox", { name: "Search" }).click();
+    await page.keyboard.press("[");
+    await page.keyboard.press("]");
+    expect(page.url()).toBe(before);
   });
 });

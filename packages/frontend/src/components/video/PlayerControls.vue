@@ -65,6 +65,15 @@ const menu = ref<MenuView | null>(null);
 /** Panel position inside the bar: centred on its button, above the seek track. */
 const menuLeft = ref(0);
 const menuBottom = ref(0);
+
+/**
+ * Hover hints for the buttons that have a keyboard shortcut. They float in the
+ * same place and style as the menus, so the bar has one visual language.
+ */
+const hint = ref<{ kind: "play" | "previous" | "next"; target: HTMLElement } | null>(null);
+const hintLeft = ref(0);
+const hintBottom = ref(0);
+const hintBox = ref<HTMLElement | null>(null);
 const controlsVisible = ref(true);
 const seeking = ref(false);
 let hideTimer: number | null = null;
@@ -179,34 +188,76 @@ function showControls(): void {
   if (!props.paused && menu.value === null) {
     hideTimer = window.setTimeout(() => {
       controlsVisible.value = false;
+      // A hint belongs to a button that just faded away.
+      hint.value = null;
     }, 3_000);
   }
 }
 
 /**
- * Centre the panel on the button that opened it and sit it just above the seek
- * track, so the playtime bar underneath stays visible while a menu is open.
- * The left offset is clamped to the player: a button near the right edge must
- * not push the panel off-screen.
+ * Where a floating box goes: centred on the given button, clamped so a button
+ * near the right edge cannot push it off-screen, and flush with the top of the
+ * progress line so the playtime below it stays visible.
  */
-function positionMenu(trigger: HTMLElement | null): void {
+function anchorFor(trigger: HTMLElement, width: number): { left: number; bottom: number } | null {
   const barElement = bar.value;
-  if (!barElement || !trigger) return;
+  if (!barElement) return null;
 
   const barRect = barElement.getBoundingClientRect();
   const triggerRect = trigger.getBoundingClientRect();
-  const width = panel.value?.offsetWidth ?? 256;
   const center = triggerRect.left - barRect.left + triggerRect.width / 2;
   const maxLeft = Math.max(8, barRect.width - width - 8);
+  const left = Math.round(Math.min(Math.max(center - width / 2, 8), maxLeft));
 
-  menuLeft.value = Math.round(Math.min(Math.max(center - width / 2, 8), maxLeft));
-
-  // Flush with the top of the progress line, so the panel's bottom edge and
-  // the playback line line up exactly on every viewport.
   const lineRect = progressLine.value?.getBoundingClientRect();
   const trackRect = seekTrack.value?.getBoundingClientRect();
   const lineTop = lineRect?.top ?? (trackRect ? trackRect.top + 8 : barRect.bottom - 48);
-  menuBottom.value = barRect.bottom - lineTop;
+
+  return { left, bottom: barRect.bottom - lineTop };
+}
+
+function positionMenu(trigger: HTMLElement | null): void {
+  if (!trigger) return;
+  const anchor = anchorFor(trigger, panel.value?.offsetWidth ?? 256);
+  if (!anchor) return;
+  menuLeft.value = anchor.left;
+  menuBottom.value = anchor.bottom;
+}
+
+/** Label follows the player state, so it stays right while hovering Play. */
+const hintLabel = computed(() => {
+  switch (hint.value?.kind) {
+    case "play":
+      return props.paused ? "Play (Space)" : "Pause (Space)";
+    case "next":
+      return "Next (])";
+    case "previous":
+      return "Previous ([)";
+    default:
+      return "";
+  }
+});
+
+function showHint(event: Event, kind: "play" | "previous" | "next"): void {
+  if (menu.value !== null) return;
+  const target = event.currentTarget;
+  if (!(target instanceof HTMLElement)) return;
+
+  hint.value = { kind, target };
+  showControls();
+  void nextTick(() => {
+    const box = hintBox.value;
+    const current = hint.value;
+    if (!box || !current) return;
+    const anchor = anchorFor(current.target, box.offsetWidth);
+    if (!anchor) return;
+    hintLeft.value = anchor.left;
+    hintBottom.value = anchor.bottom;
+  });
+}
+
+function hideHint(): void {
+  hint.value = null;
 }
 
 /** Open a panel on its button, or close it when that button is clicked again. */
@@ -217,6 +268,7 @@ function toggleMenu(view: MenuView, trigger: EventTarget | null): void {
   }
 
   menu.value = view;
+  hint.value = null;
   showControls();
   void nextTick(() => positionMenu(trigger instanceof HTMLElement ? trigger : null));
 }
@@ -319,6 +371,18 @@ onBeforeUnmount(() => {
       style="background: linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0))"
       @click.stop
     >
+      <!-- Hover hint for the shortcut buttons; same look and anchor as the
+           menus so the bar reads as one system. -->
+      <div
+        v-if="hint && menu === null"
+        ref="hintBox"
+        data-testid="player-hint"
+        class="pointer-events-none absolute z-10 whitespace-nowrap rounded-md border border-white/15 bg-neutral-950/95 px-2 py-1 text-xs text-neutral-100 shadow-lg backdrop-blur"
+        :style="{ left: `${hintLeft}px`, bottom: `${hintBottom}px` }"
+      >
+        {{ hintLabel }}
+      </div>
+
       <!-- Panel, centred on the button that opened it. No header or back
            button: which button it belongs to is the position itself. -->
       <div
@@ -518,6 +582,10 @@ onBeforeUnmount(() => {
           aria-label="Previous video"
           :disabled="!hasPrevious"
           @click="emit('previous')"
+          @mouseenter="showHint($event, 'previous')"
+          @mouseleave="hideHint"
+          @focus="showHint($event, 'previous')"
+          @blur="hideHint"
         >
           <StepBack :size="19" />
         </button>
@@ -527,6 +595,10 @@ onBeforeUnmount(() => {
           class="flex size-10 items-center justify-center rounded-full hover:bg-white/15"
           :aria-label="paused ? 'Play' : 'Pause'"
           @click="emit('togglePlay')"
+          @mouseenter="showHint($event, 'play')"
+          @mouseleave="hideHint"
+          @focus="showHint($event, 'play')"
+          @blur="hideHint"
         >
           <Play v-if="paused" :size="22" />
           <Pause v-else :size="22" />
@@ -538,6 +610,10 @@ onBeforeUnmount(() => {
           aria-label="Next video"
           :disabled="!hasNext"
           @click="emit('next')"
+          @mouseenter="showHint($event, 'next')"
+          @mouseleave="hideHint"
+          @focus="showHint($event, 'next')"
+          @blur="hideHint"
         >
           <StepForward :size="19" />
         </button>

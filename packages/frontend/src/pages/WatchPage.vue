@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import { useSponsorBlock } from "@/composables/useSponsorBlock";
+import { usePlayerShortcuts } from "@/composables/usePlayerShortcuts";
 import { useSettingsStore } from "@/stores/settings";
 import { useToast } from "@/composables/useToast";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
@@ -181,6 +182,14 @@ function playPlaylistVideo(video: NormalizedVideo | null): void {
     query: playlistId.value ? { v: video.id, list: playlistId.value } : { v: video.id },
   });
 }
+
+// Space, `]` and `[` — on `window`, so focus does not matter except in a text
+// field (the search box), which `usePlayerShortcuts` ignores.
+usePlayerShortcuts({
+  togglePlay,
+  next: () => playPlaylistVideo(nextVideo.value),
+  previous: () => playPlaylistVideo(previousVideo.value),
+});
 
 // The viewer's own switches decide what is skipped; the server sends every
 // category it caches, so these only filter.
