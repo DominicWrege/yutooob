@@ -275,7 +275,7 @@ it toggles fullscreen.
 
 | Control | What it does |
 |---|---|
-| Step back / step forward | Previous / next video in the playlist the video was opened from; each button only appears when that step exists, so a video opened on its own shows neither |
+| Step back / step forward | Previous / next video in the queue the video was opened from — a playlist, or the channel's uploads when it was opened from a channel page; each button only appears when that step exists, so a video opened with no queue shows neither |
 | Play / pause | Toggles playback (also by clicking the picture) |
 | Time | Elapsed and total, with the seek bar above it: buffered behind, played in front, drag to scrub |
 | Auto / *height* | Opens the quality list: the manifest's renditions (`2160p 4K`, `1080p FHD`, `720p HD`, …) plus **Auto** at the bottom, which hands the choice back to the adaptive ladder |
@@ -316,10 +316,14 @@ elsewhere, or the same button again, dismisses it. The
 gear's three toggles are preferences, not per-video state: they are stored with
 the rest of the settings and take effect immediately.
 
-Playlists are the only source of a play queue. Cards on a playlist page link to
-`/watch?v=…&list=…`, and the watch page fetches that playlist to know what
-comes before and after; related videos and search links have no queue, so the
-step buttons stay disabled there.
+The queue comes from the card that was clicked. A card on a playlist page links
+to `/watch?v=…&list=…`, and the watch page fetches that playlist to know what
+comes before and after. A card on a channel's **Videos** tab carries that
+channel's uploads playlist instead: YouTube mirrors `UC…` channel ids into `UU…`
+uploads playlists, which list the channel's public uploads in upload order, so
+opening a video from a channel starts a transient queue of that channel with the
+clicked video marked — no playlist of our own to create or keep. Related videos
+and search links carry no queue, so the step buttons stay disabled there.
 
 ## SponsorBlock
 

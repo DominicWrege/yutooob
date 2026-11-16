@@ -1087,6 +1087,14 @@ link), and the step buttons move to the previous/next entry by pushing a new
 possible: a video opened without `list` shows neither, and the first and last
 entries of a playlist show only the one that leads somewhere.
 
+Channel videos get the same queue without a stored playlist. YouTube mirrors a
+`UC…` channel id into a `UU…` uploads playlist holding that channel's public
+uploads in upload order, so `ChannelVideosTab` appends `?list=UU…` to every card
+it renders: opening a video from a channel's Videos tab starts a transient queue
+of that channel with the clicked video marked, and no playlist has to be created
+or cached on our side. Members-only videos are not in the uploads playlist (they
+never play anyway), so those clicks show the queue without a current row.
+
 **Two layouts.** The watch page has a standard layout and a theater layout,
 toggled by the last button in the bar (`theater` prop/emit on `PlayerControls`,
 state owned by the page):
@@ -1132,6 +1140,8 @@ and nudges itself so the current row stays visible without ever scrolling the
 page; reaching the bottom of the list pulls the next playlist page. A chip beside
 Subscribe (`playlist-toggle`) shows the playlist title and position and
 collapses or reopens the panel; the state is per visit, not a stored preference.
+The subtitle leaves the channel out when the title already names it, so a
+channel's "Uploads from …" queue does not print the channel twice.
 
 ### 5.6 Key shadcn-vue Components Used
 
