@@ -2,9 +2,9 @@ import { expect, test, type Page } from "@playwright/test";
 
 /**
  * The video grid sizes its rows from the width it is given: at most five 16:9
- * cards, fewer when the window cannot hold five at the 280 px minimum, and a
- * sixth card wraps rather than the row growing past five. The search response is
- * stubbed, so this is a pure layout test.
+ * cards, never narrower than 280 px, and wide windows stop growing the cards at
+ * 400 px, centring the five-card block so the surplus becomes margin. The search
+ * response is stubbed, so this is a pure layout test.
  */
 const VIDEO_COUNT = 8;
 
@@ -20,25 +20,44 @@ const VIDEOS = Array.from({ length: VIDEO_COUNT }, (_, index) => ({
   isLive: false,
 }));
 
+interface Row {
+  top: number;
+  count: number;
+  widths: number[];
+  left: number;
+  right: number;
+}
+
 /** Card boxes grouped into rows by their top edge. */
-async function rows(page: Page): Promise<{ top: number; count: number; widths: number[] }[]> {
+async function rows(page: Page): Promise<Row[]> {
   const boxes = await page.locator("article").evaluateAll((articles) =>
     articles.map((article) => {
       const rect = article.getBoundingClientRect();
-      return { top: Math.round(rect.top), width: Math.round(rect.width * 10) / 10 };
+      return {
+        top: Math.round(rect.top),
+        width: Math.round(rect.width * 10) / 10,
+        left: Math.round(rect.left * 10) / 10,
+        right: Math.round(rect.right * 10) / 10,
+      };
     }),
   );
 
-  const groups = new Map<number, number[]>();
+  const groups = new Map<number, typeof boxes>();
   for (const box of boxes) {
     // Cards in a row share a top edge; titles wrap differently but do not move it.
-    const count = groups.get(box.top) ?? [];
-    count.push(box.width);
-    groups.set(box.top, count);
+    const group = groups.get(box.top) ?? [];
+    group.push(box);
+    groups.set(box.top, group);
   }
   return [...groups.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([top, widths]) => ({ top, count: widths.length, widths }));
+    .map(([top, group]) => ({
+      top,
+      count: group.length,
+      widths: group.map((box) => box.width),
+      left: Math.min(...group.map((box) => box.left)),
+      right: Math.max(...group.map((box) => box.right)),
+    }));
 }
 
 test.describe("Video grid", () => {
@@ -53,8 +72,8 @@ test.describe("Video grid", () => {
     await page.goto("/search?q=grid");
     await expect(page.locator("article")).toHaveCount(VIDEO_COUNT);
 
-    // 2313 px is the narrowest width that would fit six cards at the 280 px
-    // floor; the cap keeps it at five, and the sixth card wraps to row two.
+    // 1024 px fits three cards at the 280 px floor; 2313 px would fit more than
+    // five, so the cap holds it at five.
     const cases: { width: number; columns: number }[] = [
       { width: 2313, columns: 5 },
       { width: 1280, columns: 4 },
@@ -81,6 +100,18 @@ test.describe("Video grid", () => {
     expect(first.count).toBe(5);
     expect(second.count).toBe(VIDEO_COUNT - 5);
     expect(second.top).toBeGreaterThan(first.top);
+
+    // Wide windows stop growing the cards at 400 px and centre the five-card
+    // block, so the extra width becomes margin rather than bigger thumbnails.
+    expect(first.widths[0]).toBeCloseTo(400, 0);
+    expect(first.left).toBeCloseTo(2313 - first.right, 0);
+
+    await page.setViewportSize({ width: 2600, height: 1300 });
+    await expect.poll(async () => (await rows(page))[0]?.count, { timeout: 5_000 }).toBe(5);
+    const ultrawide = (await rows(page))[0];
+    expect(ultrawide.widths[0]).toBeCloseTo(400, 0);
+    expect(ultrawide.left).toBeCloseTo(2600 - ultrawide.right, 0);
+    expect(ultrawide.left).toBeGreaterThan(200);
 
     // Cards keep their 16:9 thumbnail at every size.
     const thumbnail = (await page.locator("article img").first().boundingBox())!;

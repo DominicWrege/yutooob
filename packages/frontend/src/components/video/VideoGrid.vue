@@ -16,13 +16,17 @@ defineProps<{
 /**
  * Rows are sized from the width they are given rather than from breakpoints: a
  * card is never narrower than 280 px and a row never holds more than five, so a
- * wider window makes the cards bigger instead of adding a sixth column, and a
- * narrow one drops columns instead of shrinking cards into slivers. The floor
- * is what keeps the 16:9 thumbnails readable at every count.
+ * narrow window drops columns instead of shrinking cards into slivers. Wide
+ * windows stop growing cards at 400 px — the grid itself is capped at five of
+ * those plus the gaps and its own padding, and centres that block — so the
+ * surplus becomes margin, not a sixth column or a wall of oversized thumbnails.
  */
 const GAP_PX = 16;
+const PADDING_PX = 16;
 const MIN_CARD_WIDTH = 280;
+const MAX_CARD_WIDTH = 400;
 const MAX_COLUMNS = 5;
+const MAX_GRID_WIDTH = MAX_COLUMNS * MAX_CARD_WIDTH + (MAX_COLUMNS - 1) * GAP_PX + 2 * PADDING_PX;
 
 const grid = useTemplateRef<HTMLElement>("grid");
 // `useElementSize` reports the content box, i.e. the width inside the grid's own
@@ -38,11 +42,12 @@ const gridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${columns.value}, minmax(0, 1fr))`,
   columnGap: `${GAP_PX}px`,
   rowGap: `${GAP_PX}px`,
+  maxWidth: `${MAX_GRID_WIDTH}px`,
 }));
 </script>
 
 <template>
-  <div ref="grid" class="grid p-4" :style="gridStyle">
+  <div ref="grid" class="mx-auto grid p-4" :style="gridStyle">
     <template v-if="loading">
       <div v-for="i in 12" :key="i" class="space-y-2">
         <Skeleton class="aspect-video rounded-lg" />
