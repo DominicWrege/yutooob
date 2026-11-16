@@ -82,6 +82,13 @@ export interface PlaylistPage extends PaginatedResponse<NormalizedVideo> {
   playlist: NormalizedPlaylistDetails;
 }
 
+/** How far the viewer got in a video, restored by the watch page on open. */
+export interface WatchProgress {
+  positionSeconds: number;
+  durationSeconds: number;
+  updatedAt: string;
+}
+
 export interface NormalizedChannel {
   id: string;
   name: string;

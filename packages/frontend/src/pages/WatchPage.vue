@@ -15,13 +15,14 @@ import { useMediaQuery } from "@vueuse/core";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import { useSponsorBlock } from "@/composables/useSponsorBlock";
+import { useWatchProgress, RESUME_END_MARGIN_SECONDS } from "@/composables/useWatchProgress";
 import { usePlayerShortcuts } from "@/composables/usePlayerShortcuts";
 import { useSettingsStore } from "@/stores/settings";
 import { useToast } from "@/composables/useToast";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { segmentLabel } from "@/lib/sponsorBlock";
 import type { NormalizedPlaylistDetails, NormalizedVideo, NormalizedVideoDetails } from "@/types";
-import { formatViewCount, formatRelativeDate } from "@/lib/utils";
+import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import SubscribeButton from "@/components/channel/SubscribeButton.vue";
@@ -274,6 +275,109 @@ const { findSkip, watchThrough } = useSponsorBlock(videoId, {
 });
 const toast = useToast();
 
+// ── Watch progress ──────────────────────────────────────
+// The viewer's position is kept with their account, so a video opened again —
+// after a reload, on another device, on another day — continues where it
+// stopped instead of starting over.
+const watchProgress = useWatchProgress();
+const resumeAt = ref<number | null>(null);
+/** The video whose saved position has been read, so the seek can wait for it. */
+const progressReadyFor = ref<string | null>(null);
+/** The video whose resume has been applied; saving waits for it too. */
+const resumedFor = ref<string | null>(null);
+let lastSavedAt = 0;
+const SAVE_INTERVAL_MS = 10_000;
+
+watch(
+  videoId,
+  (id, previous) => {
+    // Leaving a video: keep where it was before the next load resets the time.
+    if (previous) watchProgress.save(previous, playerCurrentTime.value, playerDuration.value);
+
+    resumeAt.value = null;
+    progressReadyFor.value = null;
+    resumedFor.value = null;
+    lastSavedAt = 0;
+    if (!id) return;
+
+    void watchProgress.load(id).then((saved) => {
+      // A slow read must not apply to the video opened after it.
+      if (videoId.value !== id) return;
+      resumeAt.value = saved?.positionSeconds ?? null;
+      progressReadyFor.value = id;
+    });
+  },
+  { immediate: true },
+);
+
+/**
+ * Seek once the player knows the video's duration and the saved position has
+ * arrived; a seek before the manifest is ready would be thrown away.
+ */
+watch([playerState, playerDuration, progressReadyFor], () => {
+  const id = videoId.value;
+  if (!id || resumedFor.value === id || progressReadyFor.value !== id) return;
+  if (playerState.value !== "playing" && playerState.value !== "paused") return;
+  if (playerDuration.value <= 0) return;
+
+  resumedFor.value = id;
+  const target = resumeAt.value;
+  if (target === null || target >= playerDuration.value - RESUME_END_MARGIN_SECONDS) return;
+
+  seekTo(target);
+  toast.show(`Resumed at ${formatDuration(target)}`, "info", {
+    action: { label: "Start over", run: () => seekTo(0) },
+  });
+});
+
+/** At most one save every ten seconds while playing; pauses and leaving save now. */
+function saveProgress(force = false): void {
+  const id = videoId.value;
+  const element = mediaElement.value;
+  if (!id || !element || resumedFor.value !== id) return;
+
+  const position = element.currentTime;
+  if (!Number.isFinite(position) || position < 1) return;
+
+  const now = Date.now();
+  if (!force && now - lastSavedAt < SAVE_INTERVAL_MS) return;
+  lastSavedAt = now;
+  void watchProgress.save(id, position, Number.isFinite(element.duration) ? element.duration : 0);
+}
+
+watch(playerCurrentTime, () => saveProgress());
+watch(playerPaused, (paused) => {
+  if (paused) saveProgress(true);
+});
+
+/**
+ * A finished video starts from the beginning next time; the backend drops the
+ * row when the reported position is within its end margin.
+ */
+function handleEnded(): void {
+  saveProgress(true);
+}
+
+watch(
+  mediaElement,
+  (element, previous) => {
+    previous?.removeEventListener("ended", handleEnded);
+    element?.addEventListener("ended", handleEnded);
+  },
+  { immediate: true },
+);
+
+/** A reload or tab close can skip both the route change and unmount hooks. */
+function saveOnPageHide(): void {
+  if (videoId.value) {
+    watchProgress.saveOnLeave(videoId.value, playerCurrentTime.value, playerDuration.value);
+  }
+}
+
+function handleVisibilityChange(): void {
+  if (document.visibilityState === "hidden") saveOnPageHide();
+}
+
 let undoToastId: number | null = null;
 
 /**
@@ -319,12 +423,17 @@ watch(
 onMounted(() => {
   // The page can be restored already scrolled past the player.
   scheduleDocking();
+  window.addEventListener("pagehide", saveOnPageHide);
+  document.addEventListener("visibilitychange", handleVisibilityChange);
   window.addEventListener("scroll", scheduleDocking, { passive: true });
   window.addEventListener("resize", scheduleDocking);
   document.addEventListener("fullscreenchange", scheduleDocking);
 });
 
 onBeforeUnmount(() => {
+  saveOnPageHide();
+  window.removeEventListener("pagehide", saveOnPageHide);
+  document.removeEventListener("visibilitychange", handleVisibilityChange);
   mediaElement.value?.removeEventListener("timeupdate", handleTimeUpdate);
   window.removeEventListener("scroll", scheduleDocking);
   window.removeEventListener("resize", scheduleDocking);
