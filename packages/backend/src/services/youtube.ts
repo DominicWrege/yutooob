@@ -60,12 +60,16 @@ export interface PlaylistPage {
 
 /**
  * A channel feed holds its parsed page, so caching it also costs memory. Keep
- * the window small: the subscription feed reuses the same entries, and an
- * evicted channel is one cheap browse call.
+ * the window small: channel pages hit one or two channels at a time, and an
+ * evicted channel is one cheap browse call. The subscription feed does not use
+ * this cache for its merged list — it reads the persisted rows in
+ * `channelUploads.ts` — so eviction there is harmless.
  */
 const CHANNEL_FEED_TTL_MS = 5 * 60 * 1000;
 const CHANNEL_FEED_CACHE_LIMIT = 24;
 const channelFeeds = new Map<string, { expiresAt: number; entry: ChannelFeed }>();
+/** One request per channel at a time, however many callers ask for it. */
+const channelFeedRequests = new Map<string, Promise<ChannelFeed>>();
 
 function snippetOf(channel: NormalizedChannel, fallbackId: string): NormalizedChannelSnippet {
   return {
@@ -81,17 +85,30 @@ function snippetOf(channel: NormalizedChannel, fallbackId: string): NormalizedCh
  * fetch and cache them together: the channel endpoints and the subscription
  * feed all read this cache.
  */
-export async function getChannelFeed(channelId: string): Promise<ChannelFeed> {
+export function getChannelFeed(channelId: string): Promise<ChannelFeed> {
   const cached = channelFeeds.get(channelId);
-  if (cached && cached.expiresAt > Date.now()) return cached.entry;
+  if (cached && cached.expiresAt > Date.now()) return Promise.resolve(cached.entry);
 
+  const pending = channelFeedRequests.get(channelId);
+  if (pending) return pending;
+
+  const request = fetchChannelFeed(channelId).finally(() => channelFeedRequests.delete(channelId));
+  channelFeedRequests.set(channelId, request);
+  return request;
+}
+
+async function fetchChannelFeed(channelId: string): Promise<ChannelFeed> {
   const yt = await getInnertube();
   const channel = await yt.getChannel(channelId);
   const channelView = normalizeChannel(channel);
-  const feed = await channel.getVideos();
   const snippet = snippetOf(channelView, channelId);
 
-  const items = (feed.videos ?? []).map((node: any) => normalizeFeedVideo(node, snippet));
+  // Channels that only publish shorts have no uploads tab at all; asking for it
+  // throws, so treat them as a channel with nothing to list.
+  const feed = channel.has_videos ? await channel.getVideos() : null;
+  const items = ((feed?.videos ?? []) as any[]).map((node: any) =>
+    normalizeFeedVideo(node, snippet),
+  );
   const entry: ChannelFeed = { channel: channelView, items, feed, node: channel };
 
   if (channelFeeds.size >= CHANNEL_FEED_CACHE_LIMIT) {

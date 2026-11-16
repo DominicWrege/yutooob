@@ -1,5 +1,12 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import {
+  index,
+  integer,
+  primaryKey,
+  sqliteTable,
+  text,
+  uniqueIndex,
+} from "drizzle-orm/sqlite-core";
 
 const isoNow = sql`(strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))`;
 
@@ -53,6 +60,45 @@ export const subscriptions = sqliteTable(
 
 export type SubscriptionRow = typeof subscriptions.$inferSelect;
 export type NewSubscription = typeof subscriptions.$inferInsert;
+
+/**
+ * A channel's recent uploads, shared by every subscriber and kept across
+ * restarts. The subscription feed merges these rows with SQL, so a page load is
+ * one indexed query instead of a YouTube request per subscribed channel.
+ *
+ * `channel_uploads` is the per-channel state (when it was confirmed upstream)
+ * and `channel_videos` holds the videos themselves, one row each, so the merge
+ * never has to parse a channel's whole page to find the newest few.
+ */
+export const channelUploads = sqliteTable("channel_uploads", {
+  channelId: text("channel_id").primaryKey(),
+  fetchedAt: text("fetched_at").notNull().default(isoNow),
+  /** How many videos are stored for this channel; 0 means "nothing to show". */
+  videoCount: integer("video_count").notNull().default(0),
+  /** Set when the last fetch failed, so a broken channel is not retried every load. */
+  error: text("error"),
+});
+
+export const channelVideos = sqliteTable(
+  "channel_videos",
+  {
+    channelId: text("channel_id").notNull(),
+    videoId: text("video_id").notNull(),
+    /** ISO timestamp, or null when the listing did not say how old it is. */
+    publishedAt: text("published_at"),
+    /** The normalised video, ready to hand back to the client. */
+    payload: text("payload").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.channelId, table.videoId] }),
+    index("channel_videos_published_at_index").on(table.publishedAt),
+  ],
+);
+
+export type ChannelUploadsRow = typeof channelUploads.$inferSelect;
+export type NewChannelUploads = typeof channelUploads.$inferInsert;
+export type ChannelVideoRow = typeof channelVideos.$inferSelect;
+export type NewChannelVideo = typeof channelVideos.$inferInsert;
 
 /**
  * SponsorBlock segments for one video, shared by every viewer and kept across

@@ -699,6 +699,10 @@ paths:
     get:
       tags: [Subscriptions]
       summary: Recent videos from subscribed channels
+      description: |
+        Newest uploads merged across the user's subscriptions, 24 per page.
+        Uploads are cached per channel in SQLite, so a warm feed is served
+        without calling YouTube; stale channels refresh in the background.
       parameters:
         - $ref: "#/components/parameters/continuationParam"
       responses:

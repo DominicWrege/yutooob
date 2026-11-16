@@ -55,6 +55,13 @@ test.describe("Subscriptions", () => {
     expect(items.length).toBe(24);
     expect(items.every((item) => item.channel.id === CHANNEL.channelId)).toBe(true);
 
+    // The second load is served from the per-channel cache; same ordering.
+    const again = await callApi(page, "/subscriptions/feed");
+    expect(again.status).toBe(200);
+    expect((again.body as any).items.map((item: any) => item.id)).toEqual(
+      items.map((item) => item.id),
+    );
+
     // A channel has ~30 uploads, so the second page holds the rest.
     const cursor = encodeURIComponent((feed.body as any).continuation);
     const second = await callApi(page, `/subscriptions/feed?continuation=${cursor}`);

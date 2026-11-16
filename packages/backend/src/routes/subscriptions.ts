@@ -6,6 +6,14 @@ import { logger } from "../lib/logger.js";
 import type { NormalizedVideo } from "../lib/normalize.js";
 import { requireAuth, type AppEnv } from "../middleware/auth.js";
 import {
+  forgetChannelUploads,
+  isUploadsFresh,
+  readChannelUploads,
+  readRecentVideos,
+  refreshChannelUploads,
+  warmChannelUploads,
+} from "../services/channelUploads.js";
+import {
   buildSubscriptionsOpml,
   OpmlParseError,
   OPML_MAX_BYTES,
@@ -14,23 +22,25 @@ import {
 } from "../services/opml.js";
 import {
   addSubscription,
+  addSubscriptions,
+  isChannelFollowed,
   listSubscriptions,
   removeSubscription,
   type SubscriptionView,
 } from "../services/subscriptions.js";
-import { getChannelFeed } from "../services/youtube.js";
 
-/** How many subscribed channels to refresh in parallel. */
-const FEED_BATCH_SIZE = 5;
 /** Videos per feed page. */
 const FEED_PAGE_SIZE = 24;
-/** Ceiling on the merged feed, so a huge subscription list stays bounded. */
-const FEED_MAX_ITEMS = 300;
-
 /**
- * The feed is merged and sorted in memory, so its cursor is an offset into that
- * ordering rather than a YouTube continuation. It is opaque to the client and
- * unsigned: tampering can only produce a page of the same public feed.
+ * Ceiling on the merged feed. This is a "latest uploads" shelf, not an archive:
+ * every page costs the browser a screenful of thumbnails, and the per-channel
+ * cache already holds more history than anyone scrolls.
+ */
+const FEED_MAX_ITEMS = 120;
+/**
+ * The feed is an offset into the cached ordering rather than a YouTube
+ * continuation. It is opaque to the client and unsigned: tampering can only
+ * produce a page of the same public feed.
  */
 function encodeOffset(offset: number): string {
   return Buffer.from(`offset:${offset}`).toString("base64url");
@@ -43,28 +53,40 @@ function decodeOffset(cursor: string | undefined): number {
   return match ? Number(match[1]) : -1;
 }
 
-/** Fetch every subscribed channel (from cache where warm) and merge newest first. */
+/**
+ * Merge every subscribed channel's recent uploads, newest first.
+ *
+ * The uploads come from the persisted per-channel cache, so a warm list is two
+ * queries: one for cache state, one for the newest videos across the channels.
+ * Channels that were never fetched block on a single refresh (there is nothing
+ * to show for them); channels that are merely stale are refreshed in the
+ * background and the page renders from what is already stored.
+ */
 async function collectRecent(subs: SubscriptionView[]): Promise<NormalizedVideo[]> {
-  const items: NormalizedVideo[] = [];
+  const channelIds = subs.map((sub) => sub.channelId);
+  if (channelIds.length === 0) return [];
 
-  for (let offset = 0; offset < subs.length; offset += FEED_BATCH_SIZE) {
-    const batch = subs.slice(offset, offset + FEED_BATCH_SIZE);
-    const settled = await Promise.allSettled(batch.map((sub) => getChannelFeed(sub.channelId)));
+  const cached = await readChannelUploads(channelIds);
+  const now = Date.now();
 
-    for (const [index, result] of settled.entries()) {
-      if (result.status === "fulfilled") {
-        items.push(...result.value.items);
-      } else {
-        logger.warn(
-          { err: result.reason, channelId: batch[index]?.channelId },
-          "subscription feed: channel unavailable",
-        );
-      }
-    }
+  const missing = channelIds.filter((channelId) => !cached.has(channelId));
+  if (missing.length > 0) {
+    await refreshChannelUploads(missing);
   }
 
-  items.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
-  return items.slice(0, FEED_MAX_ITEMS);
+  const stale = channelIds.filter((channelId) => {
+    const entry = cached.get(channelId);
+    return entry !== undefined && !isUploadsFresh(entry, now);
+  });
+  if (stale.length > 0) {
+    // Stale-while-revalidate: the page renders from what is stored and the
+    // refresh lands in time for the next visit.
+    void refreshChannelUploads(stale).catch((err) =>
+      logger.warn({ err, channels: stale.length }, "subscription feed: background refresh failed"),
+    );
+  }
+
+  return readRecentVideos(channelIds, FEED_MAX_ITEMS);
 }
 
 const subscribeSchema = z.object({
@@ -103,14 +125,27 @@ subscriptions.post("/", zValidator("json", subscribeSchema), async (c) => {
     );
   }
 
+  // Fetch the new channel's uploads now, so the feed does not pay for it later.
+  void warmChannelUploads([body.channelId]).catch((err) =>
+    logger.warn({ err, channelId: body.channelId }, "subscription feed: warm failed"),
+  );
+
   return c.json(subscription, 201);
 });
 
 // DELETE /api/subscriptions/:channelId
 subscriptions.delete("/:channelId", async (c) => {
-  const removed = await removeSubscription(c.get("userId"), c.req.param("channelId"));
+  const channelId = c.req.param("channelId");
+  const removed = await removeSubscription(c.get("userId"), channelId);
   if (!removed) {
     throw new HttpError(404, "NotFound", "Subscription not found");
+  }
+
+  // The cache row is shared, so it only goes when nobody follows the channel.
+  if (!(await isChannelFollowed(channelId))) {
+    await forgetChannelUploads(channelId).catch((err) =>
+      logger.warn({ err, channelId }, "channel uploads: could not drop unused row"),
+    );
   }
 
   return c.body(null, 204);
@@ -157,22 +192,24 @@ subscriptions.post("/opml", async (c) => {
   }
 
   const userId = c.get("userId");
-  let imported = 0;
-  let skipped = 0;
-
-  for (const entry of parsed.entries) {
-    const { created } = await addSubscription(userId, {
+  const { imported, skipped } = await addSubscriptions(
+    userId,
+    parsed.entries.map((entry) => ({
       channelId: entry.channelId,
       channelName: entry.name,
       channelThumbnail: null,
-    });
-    if (created) imported += 1;
-    else skipped += 1;
-  }
+    })),
+  );
 
   logger.info(
     { userId, imported, skipped, invalid: parsed.invalid },
     "subscriptions: imported OPML",
+  );
+
+  // A large import would otherwise leave the first feed load fetching every
+  // channel; start that work now, while the user is still reading the toast.
+  void warmChannelUploads(parsed.entries.map((entry) => entry.channelId)).catch((err) =>
+    logger.warn({ err }, "subscription feed: warm after import failed"),
   );
 
   return c.json({

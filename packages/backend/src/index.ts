@@ -10,6 +10,8 @@ import { sponsorblock } from "./routes/sponsorblock.js";
 import { settings } from "./routes/settings.js";
 import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
+import { warmChannelUploads } from "./services/channelUploads.js";
+import { listAllSubscribedChannelIds } from "./services/subscriptions.js";
 import { logger } from "./lib/logger.js";
 import { HttpError } from "./lib/errors.js";
 import { isValidLandingUrl } from "./lib/landingUrl.js";
@@ -108,9 +110,27 @@ async function start(): Promise<void> {
     (err) => logger.error({ err }, "YouTube.js session init failed"),
   );
 
+  // Pre-warm the subscription feed cache. Without this the first visit after a
+  // restart fetches every subscribed channel before the page can render; with
+  // it, the restart itself absorbs the work.
+  void warmFeedCache();
+
   serve({ fetch: app.fetch, port: config.port, hostname: config.host }, (info) => {
     logger.info({ host: config.host, port: info.port }, "listening");
   });
+}
+
+/** Cap on channels warmed at boot, so a big instance does not stampede YouTube. */
+const WARM_LIMIT = 500;
+
+async function warmFeedCache(): Promise<void> {
+  try {
+    const channelIds = await listAllSubscribedChannelIds();
+    if (channelIds.length === 0) return;
+    await warmChannelUploads(channelIds.slice(0, WARM_LIMIT));
+  } catch (err) {
+    logger.warn({ err }, "subscription feed: cache warm failed");
+  }
 }
 
 void start().catch((err) => {
