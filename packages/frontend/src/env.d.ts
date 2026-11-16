@@ -15,6 +15,18 @@ interface YutooobPlaybackDebugHook {
   context: () => { videoId: string | null; hasPlayer: boolean };
   /** The last published report text, or null before the first error. */
   report: () => string | null;
+  /** Track/menu state: renditions, subtitle tracks and the playback rate. */
+  tracks: () => {
+    qualityLevels: { height: number; bandwidth: number }[];
+    autoQuality: boolean;
+    subtitleTracks: { language: string; label: string }[];
+    activeSubtitleId: number | null;
+    audioTracks: { language: string; label: string }[];
+    activeAudioId: number | null;
+    playbackRate: number;
+    /** ABR height ceiling from the default-quality preference, null for auto. */
+    qualityCap: number | null;
+  };
   /** SABR transport counters: cache hits, extra segments kept, empty responses. */
   stats: () => {
     segmentsFromCache: number;

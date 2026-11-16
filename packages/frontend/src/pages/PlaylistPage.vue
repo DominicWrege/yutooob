@@ -102,7 +102,7 @@ function cover(thumbnails: { url: string }[] | undefined): string {
         </div>
       </div>
 
-      <VideoGrid :videos="items" :loading="loading" hide-channel />
+      <VideoGrid :videos="items" :loading="loading" hide-channel :list-id="playlistId()" />
 
       <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
       <div v-else-if="loadingMore" class="flex justify-center p-4">

@@ -7,6 +7,7 @@ import {
   normalisePreferences,
   readLocalPreferences,
   writeLocalPreferences,
+  type PlayerDefaults,
   type Preferences,
 } from "@/lib/settings";
 import { useAuthStore } from "@/stores/auth";
@@ -31,6 +32,7 @@ export const useSettingsStore = defineStore("settings", () => {
   const source = ref<SettingsSource>("local");
 
   const sponsorBlock = computed(() => preferences.value.sponsorBlock);
+  const player = computed(() => preferences.value.player);
 
   async function load(): Promise<void> {
     if (auth.isAuthenticated) {
@@ -81,6 +83,17 @@ export const useSettingsStore = defineStore("settings", () => {
     });
   }
 
+  /** Change one of the playback defaults applied when a video starts. */
+  async function setPlayerDefault<K extends keyof PlayerDefaults>(
+    key: K,
+    value: PlayerDefaults[K],
+  ): Promise<void> {
+    await save({
+      ...preferences.value,
+      player: { ...preferences.value.player, [key]: value },
+    });
+  }
+
   async function setCategoryEnabled(category: string, enabled: boolean): Promise<void> {
     const chosen = new Set(preferences.value.sponsorBlock.categories);
     if (enabled) chosen.add(category);
@@ -106,6 +119,7 @@ export const useSettingsStore = defineStore("settings", () => {
   return {
     preferences,
     sponsorBlock,
+    player,
     loaded,
     saving,
     source,
@@ -113,5 +127,6 @@ export const useSettingsStore = defineStore("settings", () => {
     save,
     setSponsorBlockEnabled,
     setCategoryEnabled,
+    setPlayerDefault,
   };
 });

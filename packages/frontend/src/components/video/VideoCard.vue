@@ -4,7 +4,18 @@ import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
 
-defineProps<{ video: NormalizedVideo; hideChannel?: boolean }>();
+const props = defineProps<{ video: NormalizedVideo; hideChannel?: boolean; listId?: string }>();
+
+/**
+ * Where the card links. A card shown inside a playlist carries the playlist id,
+ * so the watch page can offer previous/next within that playlist.
+ */
+function watchLocation(videoId: string) {
+  return {
+    path: "/watch",
+    query: props.listId ? { v: videoId, list: props.listId } : { v: videoId },
+  };
+}
 
 function bestThumbnail(thumbnails: { url: string }[]) {
   return thumbnails[thumbnails.length - 1]?.url ?? "";
@@ -13,7 +24,7 @@ function bestThumbnail(thumbnails: { url: string }[]) {
 
 <template>
   <article class="group">
-    <RouterLink :to="`/watch?v=${video.id}`" class="block">
+    <RouterLink :to="watchLocation(video.id)" class="block">
       <div class="relative overflow-hidden rounded-lg">
         <AspectRatio :ratio="16 / 9">
           <img
@@ -31,7 +42,7 @@ function bestThumbnail(thumbnails: { url: string }[]) {
 
     <div class="mt-2 flex gap-2">
       <div class="flex-1 min-w-0">
-        <RouterLink :to="`/watch?v=${video.id}`" class="block">
+        <RouterLink :to="watchLocation(video.id)" class="block">
           <h3 class="text-sm font-medium leading-snug line-clamp-2">{{ video.title }}</h3>
         </RouterLink>
         <!-- The channel link sits beside the video link rather than inside it:

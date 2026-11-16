@@ -3,6 +3,7 @@ import { computed } from "vue";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { useToast } from "@/composables/useToast";
 import { SEGMENT_CATEGORIES } from "@/lib/sponsorBlock";
+import { PLAYBACK_SPEEDS, QUALITY_PREFERENCES, SETTINGS_LANGUAGES } from "@/lib/settings";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
 
@@ -13,6 +14,7 @@ const toast = useToast();
 useDocumentTitle("Settings");
 
 const sponsorBlock = computed(() => settings.sponsorBlock);
+const player = computed(() => settings.player);
 
 /** Run a preference write, reporting a failure instead of silently reverting. */
 async function persist(change: () => Promise<void>): Promise<void> {
@@ -29,6 +31,27 @@ function toggleSponsorBlock(enabled: boolean): void {
 
 function toggleCategory(category: string, enabled: boolean): void {
   void persist(() => settings.setCategoryEnabled(category, enabled));
+}
+
+function selectValue(event: Event): string {
+  return (event.target as HTMLSelectElement).value;
+}
+
+function setDefaultQuality(event: Event): void {
+  void persist(() => settings.setPlayerDefault("quality", selectValue(event)));
+}
+
+function setDefaultSubtitles(event: Event): void {
+  void persist(() => settings.setPlayerDefault("subtitles", selectValue(event)));
+}
+
+function setDefaultAudio(event: Event): void {
+  void persist(() => settings.setPlayerDefault("audio", selectValue(event)));
+}
+
+function setDefaultSpeed(event: Event): void {
+  const rate = Number(selectValue(event));
+  void persist(() => settings.setPlayerDefault("playbackRate", rate));
 }
 </script>
 
@@ -104,6 +127,96 @@ function toggleCategory(category: string, enabled: boolean): void {
       <p v-if="!sponsorBlock.enabled" class="mt-4 text-sm text-muted-foreground">
         Segments are not skipped at all while this is off.
       </p>
+    </section>
+
+    <section class="mt-6 rounded-xl border p-5">
+      <h2 class="font-semibold">Playback</h2>
+      <p class="mt-1 text-sm text-muted-foreground">
+        Defaults applied when a video starts. The menu inside the player changes only the video you
+        are watching.
+      </p>
+
+      <div class="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label for="player-quality" class="block text-sm font-medium">Default quality</label>
+          <p class="mt-0.5 text-sm text-muted-foreground">
+            A ceiling for the automatic quality; the video can still drop lower.
+          </p>
+          <select
+            id="player-quality"
+            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+            :value="player.quality"
+            @change="setDefaultQuality"
+          >
+            <option value="auto">Auto</option>
+            <option v-for="quality in QUALITY_PREFERENCES.slice(1)" :key="quality" :value="quality">
+              {{ quality }}
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label for="player-speed" class="block text-sm font-medium">Default speed</label>
+          <p class="mt-0.5 text-sm text-muted-foreground">
+            In 0.25 steps; the player menu can change it per video.
+          </p>
+          <select
+            id="player-speed"
+            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+            :value="player.playbackRate"
+            @change="setDefaultSpeed"
+          >
+            <option v-for="speed in PLAYBACK_SPEEDS" :key="speed" :value="speed">
+              {{ speed }}×
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label for="player-subtitles" class="block text-sm font-medium">Default subtitles</label>
+          <p class="mt-0.5 text-sm text-muted-foreground">
+            A language is shown when the video has it; otherwise subtitles stay off.
+          </p>
+          <select
+            id="player-subtitles"
+            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+            :value="player.subtitles"
+            @change="setDefaultSubtitles"
+          >
+            <option value="off">Off</option>
+            <option value="auto">Automatic (the video's own track)</option>
+            <option
+              v-for="language in SETTINGS_LANGUAGES"
+              :key="language.code"
+              :value="language.code"
+            >
+              {{ language.label }}
+            </option>
+          </select>
+        </div>
+
+        <div>
+          <label for="player-audio" class="block text-sm font-medium">Default audio</label>
+          <p class="mt-0.5 text-sm text-muted-foreground">
+            A language is chosen when the video offers it; otherwise its original audio plays.
+          </p>
+          <select
+            id="player-audio"
+            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+            :value="player.audio"
+            @change="setDefaultAudio"
+          >
+            <option value="original">Original audio</option>
+            <option
+              v-for="language in SETTINGS_LANGUAGES"
+              :key="language.code"
+              :value="language.code"
+            >
+              {{ language.label }}
+            </option>
+          </select>
+        </div>
+      </div>
     </section>
   </div>
 </template>

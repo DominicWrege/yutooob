@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, useTemplateRef, nextTick, onBeforeUnmount } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { useYouTube } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import { useSponsorBlock } from "@/composables/useSponsorBlock";
@@ -8,7 +8,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useToast } from "@/composables/useToast";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { segmentLabel } from "@/lib/sponsorBlock";
-import type { NormalizedVideoDetails } from "@/types";
+import type { NormalizedVideo, NormalizedVideoDetails } from "@/types";
 import { formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
@@ -17,9 +17,11 @@ import VideoDescription from "@/components/video/VideoDescription.vue";
 import RelatedVideos from "@/components/video/RelatedVideos.vue";
 import CommentSection from "@/components/video/CommentSection.vue";
 import PlaybackErrorOverlay from "@/components/video/PlaybackErrorOverlay.vue";
+import PlayerControls from "@/components/video/PlayerControls.vue";
 
 const route = useRoute();
-const { getVideo } = useYouTube();
+const router = useRouter();
+const { getVideo, getPlaylist } = useYouTube();
 
 const video = ref<NormalizedVideoDetails | null>(null);
 const loading = ref(false);
@@ -27,20 +29,161 @@ const error = ref<string | null>(null);
 
 useDocumentTitle(() => video.value?.title);
 
+const settings = useSettingsStore();
 const playerContainer = useTemplateRef<HTMLElement>("playerContainer");
+const playerShell = useTemplateRef<HTMLElement>("playerShell");
 const {
   error: playerError,
   errorReport: playerErrorReport,
   state: playerState,
+  paused: playerPaused,
+  currentTime: playerCurrentTime,
+  duration: playerDuration,
+  buffered: playerBuffered,
+  volume: playerVolume,
+  muted: playerMuted,
   mediaElement,
+  qualityLevels,
+  autoQuality,
+  activeQualityId,
+  subtitleTracks,
+  activeSubtitleId,
+  audioTracks,
+  activeAudioId,
+  playbackRate,
   loadVideo: loadPlayer,
-} = useYoutubePlayer(playerContainer);
+  selectQuality,
+  selectSubtitle,
+  selectAudio,
+  setPlaybackRate,
+  togglePlay,
+  seekTo,
+  seekBy,
+  setVolume,
+  setMuted,
+  setPlaybackOptions,
+} = useYoutubePlayer(playerContainer, {
+  // Read per video load, so a settings change applies to the next video.
+  defaults: () => ({ ...settings.player }),
+});
+
+/** Mirror and loop apply live; the rest of the defaults are per-video. */
+watch(
+  () => ({ mirror: settings.player.mirror, loop: settings.player.loop }),
+  (options) => setPlaybackOptions(options),
+  { immediate: true },
+);
+
+/** Save a player toggle to the viewer's preferences (account or this browser). */
+async function savePlaybackToggle(change: () => Promise<void>): Promise<void> {
+  try {
+    await change();
+  } catch (error: any) {
+    toast.show(error?.message ?? "Could not save the playback setting", "error");
+  }
+}
+
+function setMirror(enabled: boolean): void {
+  void savePlaybackToggle(() => settings.setPlayerDefault("mirror", enabled));
+}
+
+function setLoop(enabled: boolean): void {
+  void savePlaybackToggle(() => settings.setPlayerDefault("loop", enabled));
+}
+
+function setAutoplay(enabled: boolean): void {
+  void savePlaybackToggle(() => settings.setPlayerDefault("autoplay", enabled));
+}
+
+/** The bar has no fullscreen glyph yet; a double-click on the video does it. */
+function toggleFullscreen(): void {
+  const shell = playerShell.value;
+  if (!shell) return;
+
+  if (document.fullscreenElement) {
+    void document.exitFullscreen().catch(() => {});
+  } else {
+    void shell.requestFullscreen().catch(() => {});
+  }
+}
 
 const videoId = computed(() => (route.query.v as string | undefined) ?? null);
 
+/**
+ * When a video was opened from a playlist, the videos around it. Cards inside a
+ * playlist carry `?list=`; the bar's previous/next walk this queue. A video
+ * opened on its own has no queue and both buttons stay disabled.
+ */
+const playlistId = computed(() => (route.query.list as string | undefined) ?? null);
+const playlistQueue = ref<NormalizedVideo[]>([]);
+const playlistContinuation = ref<string | null>(null);
+
+async function loadPlaylistPage(cursor?: string): Promise<void> {
+  const id = playlistId.value;
+  if (!id) return;
+
+  try {
+    const page = await getPlaylist(id, cursor);
+    playlistQueue.value = cursor ? [...playlistQueue.value, ...page.items] : page.items;
+    playlistContinuation.value = page.continuation ?? null;
+  } catch (error) {
+    console.warn("[Playlist] Could not load the playlist queue", error);
+    if (!cursor) playlistQueue.value = [];
+  }
+}
+
+const playlistIndex = computed(() =>
+  videoId.value ? playlistQueue.value.findIndex((entry) => entry.id === videoId.value) : -1,
+);
+
+const previousVideo = computed(() =>
+  playlistIndex.value > 0 ? playlistQueue.value[playlistIndex.value - 1] : null,
+);
+
+const nextVideo = computed(() =>
+  playlistIndex.value >= 0 && playlistIndex.value < playlistQueue.value.length - 1
+    ? playlistQueue.value[playlistIndex.value + 1]
+    : null,
+);
+
+/**
+ * A deep link can point further down a playlist than the first page carries;
+ * walk the continuations until the video is found, bounded so a stale link
+ * cannot keep fetching.
+ */
+async function ensurePlaylistHas(id: string | null): Promise<void> {
+  if (!playlistId.value || !id) return;
+
+  for (let page = 0; page < 5; page += 1) {
+    if (playlistQueue.value.some((entry) => entry.id === id)) return;
+    if (!playlistContinuation.value) return;
+    await loadPlaylistPage(playlistContinuation.value);
+  }
+}
+
+watch(
+  playlistId,
+  (id) => {
+    playlistQueue.value = [];
+    playlistContinuation.value = null;
+    if (id) void loadPlaylistPage();
+  },
+  { immediate: true },
+);
+
+watch(videoId, (id) => void ensurePlaylistHas(id), { immediate: true });
+
+function playPlaylistVideo(video: NormalizedVideo | null): void {
+  if (!video) return;
+
+  void router.push({
+    path: "/watch",
+    query: playlistId.value ? { v: video.id, list: playlistId.value } : { v: video.id },
+  });
+}
+
 // The viewer's own switches decide what is skipped; the server sends every
 // category it caches, so these only filter.
-const settings = useSettingsStore();
 const { findSkip, watchThrough } = useSponsorBlock(videoId, {
   enabled: computed(() => settings.sponsorBlock.enabled),
   categories: computed(() => settings.sponsorBlock.categories),
@@ -126,14 +269,51 @@ watch(() => route.query.v, loadVideo, { immediate: true });
     <!-- The player is the page, like YouTube's theater mode: the metadata,
          the recommendation shelf and the comments flow underneath at the same
          width instead of squeezing the video into a column. -->
-    <div class="relative aspect-video rounded-lg overflow-hidden bg-black">
+    <div ref="playerShell" class="relative aspect-video rounded-lg overflow-hidden bg-black">
       <div id="player-container" ref="playerContainer" class="w-full h-full" />
       <div
         v-if="playerState === 'loading'"
-        class="absolute inset-0 flex items-center justify-center bg-black/60"
+        class="absolute inset-0 z-30 flex items-center justify-center bg-black/60"
       >
         <div class="animate-spin w-8 h-8 border-2 border-white border-t-transparent rounded-full" />
       </div>
+      <PlayerControls
+        v-if="playerState === 'playing' || playerState === 'paused'"
+        :paused="playerPaused"
+        :current-time="playerCurrentTime"
+        :duration="playerDuration"
+        :buffered="playerBuffered"
+        :volume="playerVolume"
+        :muted="playerMuted"
+        :quality-levels="qualityLevels"
+        :auto-quality="autoQuality"
+        :active-quality-id="activeQualityId"
+        :subtitle-tracks="subtitleTracks"
+        :active-subtitle-id="activeSubtitleId"
+        :audio-tracks="audioTracks"
+        :active-audio-id="activeAudioId"
+        :playback-rate="playbackRate"
+        :mirror="settings.player.mirror"
+        :loop="settings.player.loop"
+        :autoplay="settings.player.autoplay"
+        :has-previous="previousVideo !== null"
+        :has-next="nextVideo !== null"
+        @toggle-play="togglePlay"
+        @previous="playPlaylistVideo(previousVideo)"
+        @next="playPlaylistVideo(nextVideo)"
+        @seek="seekTo"
+        @seek-by="seekBy"
+        @volume="setVolume"
+        @mute="setMuted"
+        @quality="selectQuality"
+        @subtitle="selectSubtitle"
+        @audio="selectAudio"
+        @speed="setPlaybackRate"
+        @mirror="setMirror"
+        @loop="setLoop"
+        @autoplay="setAutoplay"
+        @fullscreen="toggleFullscreen"
+      />
       <PlaybackErrorOverlay v-if="playerError" :message="playerError" :report="playerErrorReport" />
     </div>
 

@@ -17,6 +17,58 @@ import { Constants } from "youtubei.js/web";
 
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "error";
 
+/** One resolution the manifest can play, as the quality menu shows it. */
+export interface QualityLevel {
+  /** Shaka variant id; selecting it pins that exact rendition. */
+  id: number;
+  height: number;
+  bandwidth: number;
+  label: string;
+}
+
+/** One subtitle track the manifest offers. */
+export interface SubtitleTrack {
+  id: number;
+  language: string;
+  label: string;
+}
+
+/**
+ * One audio track the manifest offers (YouTube serves dubbed tracks as extra).
+ * `id` is the index in Shaka's own list: its audio tracks carry no id, and
+ * object identity would not survive a manifest reload.
+ */
+export interface AudioTrack {
+  id: number;
+  language: string;
+  label: string;
+}
+
+/** Defaults applied when a video starts, from the viewer's settings. */
+export interface PlaybackDefaults {
+  /** "auto", or a height ceiling such as "720p". */
+  quality: string;
+  /** "off", "auto" (first track) or a language code. */
+  subtitles: string;
+  /** "original" (the manifest default) or a language code. */
+  audio: string;
+  playbackRate: number;
+  /** Flip the picture horizontally. */
+  mirror: boolean;
+  /** Loop the current video. */
+  loop: boolean;
+  /** Start playing as soon as the video is ready. */
+  autoplay: boolean;
+}
+
+export interface UseYoutubePlayerOptions {
+  /**
+   * Read once per video load. Returning fresh values each time is what makes
+   * a changed settings page take effect on the next video.
+   */
+  defaults?: () => PlaybackDefaults;
+}
+
 /** Extract a human-readable message from a Shaka error. */
 function shakaErrorMessage(e: any): string {
   if (e instanceof (shaka as any).util.Error) {
@@ -53,7 +105,10 @@ function summarizeAudioTrack(track: shaka.extern.Track): PlaybackFormat {
   };
 }
 
-export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
+export function useYoutubePlayer(
+  containerRef: Ref<HTMLElement | null>,
+  options: UseYoutubePlayerOptions = {},
+) {
   const player = shallowRef<shaka.Player | null>(null);
   /**
    * The media element Shaka drives. Exposed so callers can add playback
@@ -69,10 +124,35 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
    */
   const errorReport = ref<string | null>(null);
 
+  /** One selectable video rendition, as listed by the player's quality menu. */
+  const qualityLevels = ref<QualityLevel[]>([]);
+  /** True while Shaka's ABR picks the rendition (the default). */
+  const autoQuality = ref(true);
+  /** The variant Shaka is playing, or null before the first manifest load. */
+  const activeQualityId = ref<number | null>(null);
+  /** Subtitle tracks the manifest offers. */
+  const subtitleTracks = ref<SubtitleTrack[]>([]);
+  /** The shown subtitle track; null means subtitles are off. */
+  const activeSubtitleId = ref<number | null>(null);
+  /** Audio tracks the manifest offers; the first is normally the original. */
+  const audioTracks = ref<AudioTrack[]>([]);
+  const activeAudioId = ref<number | null>(null);
+  const playbackRate = ref(1);
+
+  /** Transport state the custom control bar renders. */
+  const paused = ref(true);
+  const currentTime = ref(0);
+  const duration = ref(0);
+  /** End of the furthest buffered range, in seconds. */
+  const buffered = ref(0);
+  const volume = ref(1);
+  const muted = ref(false);
+
   let sabrAdapter: SabrStreamingAdapter | null = null;
   let playerAdapter: ShakaPlayerAdapter | null = null;
   let errorListenerAdded = false;
-  let proxyFilterAdded = false;
+  /** Kept so it can be re-registered after the SABR adapter re-attaches. */
+  let proxyFilter: Parameters<shaka.net.NetworkingEngine["registerRequestFilter"]>[0] | null = null;
   let manifestUrl: string | null = null;
 
   let currentVideoId: string | null = null;
@@ -158,6 +238,278 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
     errorReport.value = capture.text;
   }
 
+  /** Variants the manifest offers, one entry per resolution, tallest first. */
+  function collectQualityLevels(): QualityLevel[] {
+    const byHeight = new Map<number, QualityLevel>();
+
+    for (const track of player.value?.getVariantTracks() ?? []) {
+      const height = track.height ?? 0;
+      if (height <= 0) continue;
+
+      const level: QualityLevel = {
+        id: track.id,
+        height,
+        bandwidth: track.bandwidth ?? 0,
+        label: `${height}p`,
+      };
+      const existing = byHeight.get(height);
+      // Shaka lists one variant per video+audio pair; a resolution appears
+      // once, with the highest bitrate the manifest has for it.
+      if (!existing || level.bandwidth > existing.bandwidth) byHeight.set(height, level);
+    }
+
+    return [...byHeight.values()].sort((a, b) => b.height - a.height);
+  }
+
+  /** Mirror the player's current tracks into the reactive menu state. */
+  function syncTrackState(): void {
+    const shakaPlayer = player.value;
+    if (!shakaPlayer) return;
+
+    try {
+      qualityLevels.value = collectQualityLevels();
+      autoQuality.value = shakaPlayer.getConfiguration().abr.enabled;
+      activeQualityId.value =
+        shakaPlayer.getVariantTracks().find((track) => track.active)?.id ?? null;
+
+      const tracks = shakaPlayer.getTextTracks();
+      subtitleTracks.value = tracks.map((track) => ({
+        id: track.id,
+        language: track.language ?? "",
+        label: track.label || track.language || "Subtitles",
+      }));
+      activeSubtitleId.value = tracks.find((track) => track.active)?.id ?? null;
+
+      const audio = shakaPlayer.getAudioTracks();
+      // Shaka lists one entry per codec for the same language; the menu should
+      // offer each language/feature once, keeping the first track's index.
+      const seenAudio = new Set<string>();
+      const audioEntries: AudioTrack[] = [];
+      audio.forEach((track, index) => {
+        const language = track.language ?? "";
+        const label = track.label || language || "Audio";
+        const key = `${language}:${label}`;
+        if (seenAudio.has(key)) return;
+        seenAudio.add(key);
+        audioEntries.push({ id: index, language, label });
+      });
+      audioTracks.value = audioEntries;
+
+      const activeAudio = audio.find((track) => track.active);
+      const activeAudioKey = activeAudio
+        ? `${activeAudio.language ?? ""}:${activeAudio.label || activeAudio.language || "Audio"}`
+        : null;
+      activeAudioId.value =
+        audioEntries.find((track) => `${track.language}:${track.label}` === activeAudioKey)?.id ??
+        null;
+
+      playbackRate.value = shakaPlayer.getMediaElement()?.playbackRate ?? playbackRate.value;
+    } catch {
+      // Tracks are unavailable mid-teardown; keep the last known values.
+    }
+  }
+
+  /** Pin a rendition, or hand the choice back to Shaka's ABR. */
+  function selectQuality(auto: boolean, id?: number): void {
+    const shakaPlayer = player.value;
+    if (!shakaPlayer) return;
+
+    if (auto) {
+      shakaPlayer.configure({ abr: { enabled: true } });
+      autoQuality.value = true;
+      return;
+    }
+
+    const track = shakaPlayer.getVariantTracks().find((candidate) => candidate.id === id);
+    if (!track) return;
+
+    // Shaka will not honour a manual selection while ABR is enabled: it would
+    // switch back at the next adaptation.
+    shakaPlayer.configure({ abr: { enabled: false } });
+    // Keep the buffered ranges: a full clear makes Shaka re-initialise the
+    // stream, which SABR does not take kindly to. The new renditions are
+    // fetched at the next segment boundary instead, like an ABR switch.
+    shakaPlayer.selectVariantTrack(track, false);
+    autoQuality.value = false;
+    activeQualityId.value = track.id;
+  }
+
+  /** Turn subtitles off, or show one of the manifest's tracks. */
+  function selectSubtitle(id: number | null): void {
+    const shakaPlayer = player.value;
+    if (!shakaPlayer) return;
+
+    if (id === null) {
+      shakaPlayer.setTextTrackVisibility(false);
+      activeSubtitleId.value = null;
+      return;
+    }
+
+    const track = shakaPlayer.getTextTracks().find((candidate) => candidate.id === id);
+    if (!track) return;
+
+    shakaPlayer.selectTextTrack(track);
+    shakaPlayer.setTextTrackVisibility(true);
+    activeSubtitleId.value = id;
+  }
+
+  /** Switch audio track, e.g. to a dub the video offers. */
+  function selectAudio(id: number): void {
+    const shakaPlayer = player.value;
+    if (!shakaPlayer) return;
+
+    const track = shakaPlayer.getAudioTracks()[id];
+    if (!track) return;
+
+    shakaPlayer.selectAudioTrack(track);
+    activeAudioId.value = id;
+  }
+
+  /** Height ceiling for a quality preference; infinite for "auto". */
+  function heightCeiling(quality: string): number {
+    const match = /^(\d+)p$/.exec(quality);
+    return match ? Number(match[1]) : Number.POSITIVE_INFINITY;
+  }
+
+  /** Does a manifest language tag satisfy a preference tag (`en` ≈ `en-US`)? */
+  function languageMatches(trackLanguage: string | null | undefined, wanted: string): boolean {
+    if (!trackLanguage) return false;
+    const track = trackLanguage.toLowerCase();
+    const preference = wanted.toLowerCase();
+    return (
+      track === preference ||
+      track.startsWith(`${preference}-`) ||
+      preference.startsWith(`${track}-`)
+    );
+  }
+
+  /**
+   * Apply the viewer's defaults to a freshly loaded video.
+   *
+   * Quality is a ceiling rather than a pin: ABR keeps adapting below it, which
+   * survives track switches far better than pinning a rendition. The in-player
+   * menu can still pin one for the current video.
+   */
+  function applyDefaults(): void {
+    const shakaPlayer = player.value;
+    if (!shakaPlayer) return;
+
+    const defaults = options.defaults?.();
+    if (!defaults) {
+      syncTrackState();
+      return;
+    }
+
+    try {
+      shakaPlayer.configure({
+        abr: { enabled: true, restrictions: { maxHeight: heightCeiling(defaults.quality) } },
+      });
+      autoQuality.value = true;
+
+      const subtitleTracksAvailable = shakaPlayer.getTextTracks();
+      const wantedSubtitle =
+        defaults.subtitles === "auto"
+          ? subtitleTracksAvailable[0]
+          : subtitleTracksAvailable.find((track) =>
+              languageMatches(track.language, defaults.subtitles),
+            );
+
+      if (defaults.subtitles !== "off" && wantedSubtitle) {
+        shakaPlayer.selectTextTrack(wantedSubtitle);
+        shakaPlayer.setTextTrackVisibility(true);
+      } else {
+        shakaPlayer.setTextTrackVisibility(false);
+      }
+
+      // "original" is what Shaka already selected from the manifest, so only a
+      // language preference needs an explicit switch, and only when offered.
+      if (defaults.audio !== "original") {
+        const wantedAudio = shakaPlayer
+          .getAudioTracks()
+          .find((track) => languageMatches(track.language, defaults.audio));
+        if (wantedAudio) shakaPlayer.selectAudioTrack(wantedAudio);
+      }
+
+      const element = shakaPlayer.getMediaElement();
+      if (element) {
+        element.playbackRate = defaults.playbackRate;
+        element.loop = defaults.loop;
+        element.style.transform = defaults.mirror ? "scaleX(-1)" : "";
+        // A viewer who turned autoplay off gets the first frame, not sound.
+        if (defaults.autoplay) {
+          void element.play().catch(() => {
+            // Autoplay policy may still refuse; the bar is how they start it.
+          });
+        } else {
+          element.pause();
+        }
+      }
+    } catch (error) {
+      // A default that does not fit this video must not stop it from playing.
+      console.warn("[Player] Could not apply playback defaults:", error);
+    }
+
+    syncTrackState();
+  }
+
+  function togglePlay(): void {
+    const element = mediaElement.value;
+    if (!element) return;
+    if (element.paused) {
+      void element.play().catch(() => {
+        // A rejected play (policy, teardown) leaves the bar showing pause; the
+        // user can try again, which is better than a fatal error overlay.
+      });
+    } else {
+      element.pause();
+    }
+  }
+
+  /** Seek to an absolute time, clamped to the video. */
+  function seekTo(seconds: number): void {
+    const element = mediaElement.value;
+    if (!element) return;
+    const limit = Number.isFinite(element.duration) ? element.duration : seconds;
+    element.currentTime = Math.min(Math.max(0, seconds), limit);
+    currentTime.value = element.currentTime;
+  }
+
+  function seekBy(delta: number): void {
+    const element = mediaElement.value;
+    if (element) seekTo(element.currentTime + delta);
+  }
+
+  function setVolume(value: number): void {
+    const element = mediaElement.value;
+    if (!element) return;
+    element.volume = Math.min(1, Math.max(0, value));
+    volume.value = element.volume;
+    if (element.volume > 0) element.muted = false;
+  }
+
+  function setMuted(value: boolean): void {
+    const element = mediaElement.value;
+    if (!element) return;
+    element.muted = value;
+    muted.value = value;
+  }
+
+  /** Apply settings that take effect immediately (not only on the next video). */
+  function setPlaybackOptions(options: { mirror: boolean; loop: boolean }): void {
+    const element = mediaElement.value;
+    if (!element) return;
+    element.loop = options.loop;
+    element.style.transform = options.mirror ? "scaleX(-1)" : "";
+  }
+
+  /** Change the playback speed for this video. */
+  function setPlaybackRate(rate: number): void {
+    const element = mediaElement.value;
+    if (!element) return;
+    element.playbackRate = rate;
+    playbackRate.value = rate;
+  }
+
   async function loadVideo(videoId: string) {
     state.value = "loading";
     error.value = null;
@@ -224,6 +576,41 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         videoEl.style.height = "100%";
         container.appendChild(videoEl);
         mediaElement.value = videoEl;
+
+        // The player draws its own control bar (see PlayerControls.vue), so the
+        // native one would only duplicate it.
+        videoEl.controls = false;
+
+        const syncProgress = () => {
+          currentTime.value = videoEl.currentTime;
+          if (Number.isFinite(videoEl.duration)) duration.value = videoEl.duration;
+
+          let bufferedEnd = 0;
+          for (let index = 0; index < videoEl.buffered.length; index += 1) {
+            bufferedEnd = Math.max(bufferedEnd, videoEl.buffered.end(index));
+          }
+          buffered.value = bufferedEnd;
+        };
+
+        videoEl.addEventListener("timeupdate", syncProgress);
+        videoEl.addEventListener("progress", syncProgress);
+        videoEl.addEventListener("loadedmetadata", syncProgress);
+        videoEl.addEventListener("durationchange", syncProgress);
+        videoEl.addEventListener("play", () => {
+          paused.value = false;
+          state.value = "playing";
+        });
+        videoEl.addEventListener("pause", () => {
+          paused.value = true;
+          if (state.value !== "error") state.value = "paused";
+        });
+        videoEl.addEventListener("ratechange", () => {
+          playbackRate.value = videoEl.playbackRate;
+        });
+        videoEl.addEventListener("volumechange", () => {
+          volume.value = videoEl.volume;
+          muted.value = videoEl.muted;
+        });
 
         console.log("[Player] Video element created, creating Shaka player...");
         player.value = new shaka.Player();
@@ -324,14 +711,20 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       playbackDiagnostics.pushEvent("sabr", "adapter attached");
 
       // Route googlevideo.com segment requests through the same-origin proxy.
-      if (!proxyFilterAdded) {
+      //
+      // Order matters: the SABR adapter turns `sabr://` manifest URLs into real
+      // googlevideo URLs in its own filter, and this one has to run *after* it.
+      // Filters run in registration order and the adapter re-registers on every
+      // attach, so this filter is re-registered last on every video load.
+      {
         const netEngine = player.value.getNetworkingEngine();
         if (netEngine) {
-          netEngine.registerRequestFilter(async (_type, request) => {
+          if (proxyFilter) netEngine.unregisterRequestFilter(proxyFilter);
+          proxyFilter = async (_type, request) => {
             request.uris[0] = proxySegmentUrl(request.uris[0]);
-          });
+          };
+          netEngine.registerRequestFilter(proxyFilter);
         }
-        proxyFilterAdded = true;
       }
 
       // 9. Generate a real DASH manifest via YouTube.js's toDash()
@@ -360,7 +753,14 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
             audio: snapshot.audio ?? null,
             bandwidthEstimate: snapshot.bandwidthEstimate ?? null,
           });
+          // While ABR is in charge the active rendition changes under us; the
+          // menu has to follow it. A pinned rendition is reported by the
+          // variantchanged listener instead.
+          if (autoQuality.value) syncTrackState();
         });
+        player.value.addEventListener("variantchanged", syncTrackState);
+        player.value.addEventListener("texttrackvisibility", syncTrackState);
+        player.value.addEventListener("audiotrackchanged", syncTrackState);
         errorListenerAdded = true;
       }
 
@@ -369,28 +769,15 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
       await player.value.load(manifestUrl);
       console.log("[Player] Manifest loaded, playback started");
 
+      // A new manifest resets quality, subtitles, audio and speed; the viewer's
+      // defaults are what should win over whatever the previous video had.
+      applyDefaults();
+
       state.value = "playing";
       playbackDiagnostics.pushEvent("state", "playing");
     } catch (e: any) {
       handlePlaybackError(e, "loadVideo");
     }
-  }
-
-  function play() {
-    (player.value?.getMediaElement() as HTMLVideoElement | undefined)?.play();
-    state.value = "playing";
-  }
-  function pause() {
-    (player.value?.getMediaElement() as HTMLVideoElement | undefined)?.pause();
-    state.value = "paused";
-  }
-  function seek(time: number) {
-    const el = player.value?.getMediaElement() as HTMLVideoElement | undefined;
-    if (el) el.currentTime = time;
-  }
-  function setVolume(vol: number) {
-    const el = player.value?.getMediaElement() as HTMLVideoElement | undefined;
-    if (el) el.volume = vol;
   }
 
   // Test hook: lets the Playwright suite force a fatal error deterministically
@@ -409,6 +796,32 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
         handlePlaybackError(synthetic, "debug-hook");
       },
       context: () => ({ videoId: currentVideoId, hasPlayer: player.value !== null }),
+      tracks: () => ({
+        qualityLevels: qualityLevels.value.map((level) => ({
+          height: level.height,
+          bandwidth: level.bandwidth,
+        })),
+        autoQuality: autoQuality.value,
+        subtitleTracks: subtitleTracks.value.map((track) => ({
+          language: track.language,
+          label: track.label,
+        })),
+        activeSubtitleId: activeSubtitleId.value,
+        audioTracks: audioTracks.value.map((track) => ({
+          language: track.language,
+          label: track.label,
+        })),
+        activeAudioId: activeAudioId.value,
+        playbackRate: playbackRate.value,
+        qualityCap: (() => {
+          try {
+            const max = player.value?.getConfiguration().abr.restrictions.maxHeight;
+            return typeof max === "number" && Number.isFinite(max) ? max : null;
+          } catch {
+            return null;
+          }
+        })(),
+      }),
       report: () => playbackDiagnostics.lastReportText,
       stats: () => playerAdapter?.getStats() ?? null,
     };
@@ -428,10 +841,30 @@ export function useYoutubePlayer(containerRef: Ref<HTMLElement | null>) {
     error,
     errorReport,
     state,
+    qualityLevels,
+    autoQuality,
+    activeQualityId,
+    subtitleTracks,
+    activeSubtitleId,
+    audioTracks,
+    activeAudioId,
+    playbackRate,
+    paused,
+    currentTime,
+    duration,
+    buffered,
+    volume,
+    muted,
     loadVideo,
-    play,
-    pause,
-    seek,
+    selectQuality,
+    selectSubtitle,
+    selectAudio,
+    setPlaybackRate,
+    togglePlay,
+    seekTo,
+    seekBy,
     setVolume,
+    setMuted,
+    setPlaybackOptions,
   };
 }

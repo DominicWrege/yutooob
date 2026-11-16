@@ -3,7 +3,13 @@ import type { NormalizedVideo } from "@/types";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import VideoCard from "./VideoCard.vue";
 
-defineProps<{ videos: NormalizedVideo[]; loading?: boolean; hideChannel?: boolean }>();
+defineProps<{
+  videos: NormalizedVideo[];
+  loading?: boolean;
+  hideChannel?: boolean;
+  /** Playlist these cards belong to, for previous/next on the watch page. */
+  listId?: string;
+}>();
 </script>
 
 <template>
@@ -15,6 +21,12 @@ defineProps<{ videos: NormalizedVideo[]; loading?: boolean; hideChannel?: boolea
         <Skeleton class="h-3 w-1/2" />
       </div>
     </template>
-    <VideoCard v-for="video in videos" :key="video.id" :video="video" :hide-channel="hideChannel" />
+    <VideoCard
+      v-for="video in videos"
+      :key="video.id"
+      :video="video"
+      :hide-channel="hideChannel"
+      :list-id="listId"
+    />
   </div>
 </template>
