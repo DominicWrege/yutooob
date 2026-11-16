@@ -289,4 +289,34 @@ test.describe("Frontend UI", () => {
       expect(png.headers()["content-type"]).toContain("image/png");
     }
   });
+
+  test("the about page carries build identity, licence and credits", async ({ page }) => {
+    await page.goto("/about");
+
+    await expect(page.getByRole("heading", { name: "About Yutooob" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Licence" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Unlicense" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "MIT License" })).toBeVisible();
+
+    // Both build identity fields are always rendered, "unknown" at worst.
+    await expect(page.getByText("Version")).toBeVisible();
+    await expect(page.getByText("Commit")).toBeVisible();
+
+    // The SponsorBlock data licence requires attribution, and attribution has to
+    // be reachable while signed out — which is where an anonymous reader is.
+    await expect(page.getByRole("link", { name: /SponsorBlock/ })).toBeVisible();
+    await expect(page.getByText(/CC BY-NC-SA 4\.0/).first()).toBeVisible();
+    await expect(page.getByRole("link", { name: "Third-party licences" })).toHaveAttribute(
+      "href",
+      "/licenses.txt",
+    );
+  });
+
+  test("the navbar reaches the about page", async ({ page }) => {
+    await page.goto("/search?q=test");
+    await page.getByRole("link", { name: "About Yutooob" }).click();
+
+    await expect(page).toHaveURL(/\/about$/);
+    await expect(page.getByRole("heading", { name: "About Yutooob" })).toBeVisible();
+  });
 });

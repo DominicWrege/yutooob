@@ -113,7 +113,8 @@ yutooob/
 │       │   │   ├── ChannelPage.vue
 │       │   │   ├── PlaylistPage.vue
 │       │   │   ├── SubscriptionsPage.vue
-│       │   │   └── SettingsPage.vue
+│       │   │   ├── SettingsPage.vue
+│       │   │   └── AboutPage.vue
 │       │   ├── lib/
 │       │   │   ├── api.ts          ← typed fetch wrapper
 │       │   │   └── utils.ts        ← formatting helpers (duration, views, etc.)
@@ -631,6 +632,7 @@ endpoints use the `yutooob_session` HttpOnly cookie.
 | `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and Videos/Shorts/Playlists tabs |
 | `/playlist/:id` | `PlaylistPage` | no | Playlist header and its videos |
 | `/subscriptions` | `SubscriptionsPage` | required | Subscription feed + manage list |
+| `/about` | `AboutPage` | no | Build identity, licence, credits and the SponsorBlock attribution |
 | `/settings` | `SettingsPage` | required | User preferences *(planned)* |
 
 There is no sign-in page: the UserMenu links straight to `GET /api/auth/login`,
