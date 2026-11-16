@@ -128,6 +128,28 @@ components:
           type: boolean
           description: The list is past its TTL and is being served while it revalidates.
 
+    UserSettings:
+      type: object
+      description: |
+        Per-user preferences. Anonymous viewers keep theirs in localStorage; a
+        signed-in account stores the same document server-side so it follows the
+        account to every device.
+      required: [sponsorBlock]
+      properties:
+        sponsorBlock:
+          type: object
+          required: [enabled, categories]
+          properties:
+            enabled:
+              type: boolean
+              description: Skip SponsorBlock segments at all.
+            categories:
+              type: array
+              description: Categories to skip, in canonical order; duplicates are removed.
+              items:
+                type: string
+                enum: [sponsor, selfpromo, interaction, intro, outro]
+
     Error:
       type: object
       properties:
@@ -1047,6 +1069,68 @@ paths:
                 $ref: "#/components/schemas/SabrStreamingConfig"
         "404":
           description: Video not found or no streaming data available.
+
+  /settings:
+    get:
+      tags: [Settings]
+      summary: The account's preferences
+      description: |
+        Requires a session. Anonymous viewers keep preferences in localStorage
+        and never call this endpoint; signing in moves the document to the
+        account so it follows every device.
+      responses:
+        "200":
+          description: The stored preferences, or the defaults when never saved.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    $ref: "#/components/schemas/UserSettings"
+        "401":
+          description: No session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+    put:
+      tags: [Settings]
+      summary: Replace the account's preferences
+      description: |
+        Settings are read as a whole, so this replaces the document rather than
+        merging fields. Unknown keys are dropped and every field has a default,
+        so a partial body is valid.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UserSettings"
+      responses:
+        "200":
+          description: The preferences as stored.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [settings]
+                properties:
+                  settings:
+                    $ref: "#/components/schemas/UserSettings"
+        "400":
+          description: A category outside the supported set.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: No session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /config:
     get:

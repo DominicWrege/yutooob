@@ -7,6 +7,7 @@ import { youtube } from "./routes/youtube.js";
 import { proxy } from "./routes/proxy.js";
 import { subscriptions } from "./routes/subscriptions.js";
 import { sponsorblock } from "./routes/sponsorblock.js";
+import { settings } from "./routes/settings.js";
 import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
 import { logger } from "./lib/logger.js";
@@ -35,6 +36,7 @@ const limit = (max = config.rateLimit.max) =>
 app.use("/api/youtube/*", limit());
 app.use("/api/subscriptions/*", limit());
 app.use("/api/sponsorblock/*", limit());
+app.use("/api/settings/*", limit());
 app.use("/api/auth/*", limit(Math.max(10, Math.floor(config.rateLimit.max / 4))));
 
 app.onError((err, c) => {
@@ -56,6 +58,9 @@ app.route("/api/subscriptions", subscriptions);
 
 // SponsorBlock segments, served from a server-side cache shared by all viewers
 app.route("/api/sponsorblock", sponsorblock);
+
+// Per-user preferences (session cookie required)
+app.route("/api/settings", settings);
 
 // Same-origin CORS proxy for YouTube CDNs (googlevideo, ytimg, youtubei)
 app.route("/api/proxy", proxy);

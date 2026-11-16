@@ -70,3 +70,19 @@ export const sponsorSegments = sqliteTable("sponsor_segments", {
 
 export type SponsorSegmentsRow = typeof sponsorSegments.$inferSelect;
 export type NewSponsorSegments = typeof sponsorSegments.$inferInsert;
+
+/**
+ * Per-user preferences, stored as one validated JSON document. A JSON column
+ * rather than a column per switch: the settings are read as a whole, and a new
+ * preference should not need a migration.
+ */
+export const userSettings = sqliteTable("user_settings", {
+  userId: integer("user_id")
+    .primaryKey()
+    .references(() => users.id, { onDelete: "cascade" }),
+  settings: text("settings").notNull(),
+  updatedAt: text("updated_at").notNull().default(isoNow),
+});
+
+export type UserSettingsRow = typeof userSettings.$inferSelect;
+export type NewUserSettings = typeof userSettings.$inferInsert;

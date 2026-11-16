@@ -15,6 +15,13 @@
       "when": 1794831461692,
       "tag": "0001_sponsor_segments",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1794832647839,
+      "tag": "0002_user_settings",
+      "breakpoints": true
     }
   ]
 }
