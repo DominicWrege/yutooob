@@ -77,7 +77,8 @@ yutooob/
 │   │   ├── src/
 │   │   │   ├── routes/       auth.ts, proxy.ts, youtube.ts, subscriptions.ts
 │   │   │   ├── services/     youtube.ts (Innertube + channel cache), users.ts,
-│   │   │   │                 subscriptions.ts, cursors.ts (pagination)
+│   │   │   │                 subscriptions.ts, channelUploads.ts (feed cache),
+│   │   │   │                 cursors.ts (pagination)
 │   │   │   ├── middleware/   auth.ts (session cookie), rateLimit.ts
 │   │   │   ├── db/           schema.ts, index.ts (Drizzle + libSQL)
 │   │   │   └── lib/          oidc.ts, session.ts, normalize.ts
@@ -225,7 +226,7 @@ Current endpoints:
 | `GET` | `/api/subscriptions` | Subscribed channels (401 when signed out) |
 | `POST` | `/api/subscriptions` | Subscribe (`409` if already subscribed) |
 | `DELETE` | `/api/subscriptions/:channelId` | Unsubscribe |
-| `GET` | `/api/subscriptions/feed?continuation=` | Recent uploads from those channels (paged) |
+| `GET` | `/api/subscriptions/feed?continuation=` | Recent uploads from those channels (paged, served from the per-channel SQLite cache) |
 | `GET` | `/api/subscriptions/opml` | Export subscriptions as an OPML document |
 | `POST` | `/api/subscriptions/opml` | Import channels from an OPML document |
 | `ALL` | `/api/proxy/*?__host=` | Same-origin CORS proxy for YouTube CDNs |

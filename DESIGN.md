@@ -426,29 +426,50 @@ refreshed on every sign-in. Groups are stored so later features can gate on them
 #### Subscription Feed Algorithm
 
 ```
-1. Query all channel_ids the user is subscribed to
-2. Fetch each channel's metadata and latest uploads (batches of 5 channels)
-3. Merge all video lists, sort by publish date descending
-4. Return pages of 24 from that ordering; `continuation` is the next offset
-5. Cache each channel's feed for 5 minutes (keyed by channel id)
+1. Query the user's subscribed channel ids
+2. Read per-channel cache state from SQLite (`channel_uploads`)
+3. Channels with no row at all are fetched once, twelve at a time
+4. Merge the newest videos with one indexed query over `channel_videos`
+5. Return pages of 24 from that ordering; `continuation` is the next offset
+6. Channels whose cache is older than 15 minutes refresh in the background
 ```
 
-The per-channel cache is shared with `/api/youtube/channel/*`, so opening a
-channel page warms the feed and vice versa. A channel that fails to resolve is
-logged and skipped rather than failing the whole feed.
+Uploads are cached **per channel in SQLite**, not per user and not only in
+memory. Two tables: `channel_uploads` holds the state (`fetched_at`, video
+count, last error) and `channel_videos` holds one row per video with its
+`published_at` and the normalised payload. The merge is then a SQL query —
+newest 120 videos across the subscribed channels — so the feed parses only the
+rows it returns instead of every channel's whole page.
 
-The merged list is capped at 300 videos, and the cursor is an offset into the
-sorted list rather than a YouTube continuation. That keeps a feed page cheap:
-the merge is recomputed from cache on every page, so pages stay consistent while
-the cache is warm. If a channel refreshes mid-scroll, an item can shift between
-pages; the client de-duplicates by video id.
+Measured on a 131-channel OPML import (the sandbox's own list):
 
-**Performance concern:** Fetching videos from many channels can be slow. Mitigations:
-- Parallelise channel fetches in batches of 5
-- Cache individual channel feeds for 5 minutes, and share that cache with the
-  channel endpoints
-- Bound the merged list (300) so a large subscription list cannot grow a
-  response without limit
+| Path | Before | After |
+|---|---|---|
+| Page load, warm cache | 14.4 s (in-memory cache thrashed at 24 entries) | **3–4 ms** |
+| Page load, cold cache | 16.2 s | 9.6 s, once |
+
+The remaining cold cost is paid where nobody waits for it:
+
+- The OPML import route warms the imported channels in the background.
+- Subscribing to a channel warms it.
+- Server start-up warms every subscribed channel (capped at 500), so a restart
+  or deploy absorbs the work instead of the first page view.
+
+A warm feed request is two indexed queries plus a small payload parse. A stale
+channel does not block: the page renders from what is stored (stale-while-
+revalidate) and the refresh lands before the next visit. Only a channel that has
+never been fetched blocks, and only once.
+
+Failures are cached too: a channel that errors is remembered with its message
+and backed off for six hours, so a Shorts-only or deleted channel is not
+retried on every page load. Channels that publish no long-form videos are
+detected via `has_videos` and stored as empty rather than as an error.
+
+The merged list is capped at 120 videos — a "latest uploads" shelf, not an
+archive; the browser fetches a page of 24 at a time. The cursor is an offset
+into the sorted list rather than a YouTube continuation. If a channel refreshes
+mid-scroll, an item can shift between pages; the client de-duplicates by video
+id.
 
 #### OPML import/export
 
@@ -1533,6 +1554,21 @@ never reachable around the front and the rate limiter sees real clients.
       `Shaka Error 1002`
 - [x] Test: bar/menus, seeking, mirror/loop persistence, subtitles, defaults and
       playlist stepping
+
+### Phase 13: Subscription Feed Performance ✅
+- [x] Backend: `channel_uploads` + `channel_videos` tables (migration `0003`),
+      per channel and shared between users, replacing the 24-entry in-memory
+      cache that a 131-channel feed thrashed on every load
+- [x] Backend: merge the newest videos with one indexed SQL query (cap 120)
+      instead of fetching, parsing and sorting every channel's whole page
+- [x] Backend: stale-while-revalidate refresh at concurrency 12, in-flight
+      dedupe per channel, and a six-hour backoff that records failed channels
+- [x] Backend: warm the cache on import, on subscribe and at start-up
+- [x] Backend: bulk OPML insert (one query for existing ids, one insert) instead
+      of a lookup and insert per channel
+- [x] Backend: channels without a videos tab (`has_videos`) are cached as empty
+      instead of erroring on every feed load
+- [x] Test: existing feed paging/ordering contract still passes
 
 ---
 
