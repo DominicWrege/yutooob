@@ -275,8 +275,13 @@ test.describe("Frontend UI", () => {
     const svg = await request.get("/favicon.svg");
     expect(svg.ok()).toBe(true);
     expect(svg.headers()["content-type"]).toContain("image/svg+xml");
-    // The mark is our own artwork — a ":^)" in a pill, not the old export.
-    expect(await svg.text()).toContain(":^)");
+    // The mark is our own artwork — a ":^)" with a play-button nose, not the
+    // design-tool export it replaced.
+    const markup = await svg.text();
+    expect(markup).toContain("Yutooob");
+    expect(markup).toContain("ff0033");
+    // No external references: the artwork is entirely in the file.
+    expect(markup).not.toContain("xlink:href");
 
     for (const path of ["/favicon-32.png", "/apple-touch-icon.png"]) {
       const png = await request.get(path);

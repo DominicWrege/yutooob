@@ -925,9 +925,14 @@ the env var is the only way a Nix build can know its revision.
 ### 5.7 Brand mark
 
 The icon is a `:^)` — a very pleased face — set in white inside a rounded red
-pill, i.e. the play-button silhouette played as a parody rather than a logo. It
-is drawn as SVG (`public/favicon.svg`) with a 32 px PNG and an Apple touch icon
-for browsers that do not take SVG favicons; the navbar renders the same file
+pill: the play-button silhouette played as a parody rather than a logo. Its nose
+is an upturned play button, which is the joke in one shape: the triangle that
+normally sits in YouTube's button became the face's nose, and the face is what a
+video frontend does to you anyway. Two square dots make the colon, a tall
+parenthesis the mouth.
+
+It is drawn as SVG (`public/favicon.svg`) with a 32 px PNG and an Apple touch
+icon for browsers that do not take SVG favicons; the navbar renders the same file
 instead of a `▶` glyph.
 
 It is our own artwork. The placeholder it replaced was an unidentified
