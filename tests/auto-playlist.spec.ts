@@ -1,0 +1,148 @@
+import { expect, test, type Page } from "@playwright/test";
+
+/**
+ * Channel videos open in a transient queue: the card carries the channel's
+ * uploads playlist (`UU…`, YouTube's own all-uploads playlist in upload order),
+ * so the watch page shows the channel queue with the clicked video marked.
+ *
+ * Everything under `/api/youtube` is stubbed, so the test never touches
+ * YouTube: the assertions are about the link the channel page builds and how
+ * the watch page renders that queue.
+ */
+const CHANNEL_ID = "UCStubStubStubStubStubSt";
+const UPLOADS_ID = "UUStubStubStubStubStubSt";
+const FIRST = "J2aJlb-bmuM";
+const SECOND = "dQw4w9WgXcQ";
+
+const channelSnippet = { id: CHANNEL_ID, name: "Stub channel", handle: "@stub", thumbnails: [] };
+
+function video(id: string, title: string) {
+  return {
+    id,
+    title,
+    description: null,
+    thumbnails: [],
+    channel: channelSnippet,
+    duration: 100,
+    viewCount: 1000,
+    publishedAt: "2026-01-01T00:00:00.000Z",
+    isLive: false,
+  };
+}
+
+const VIDEOS = [video(FIRST, "First channel video"), video(SECOND, "Second channel video")];
+
+async function stubYouTube(page: Page): Promise<void> {
+  await page.route("**/api/youtube/**", (route) => {
+    const { pathname } = new URL(route.request().url());
+    const json = (body: unknown, status = 200) =>
+      route.fulfill({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+    if (pathname.endsWith(`/channel/${CHANNEL_ID}`)) {
+      return json({
+        id: CHANNEL_ID,
+        name: "Stub channel",
+        handle: "@stub",
+        description: null,
+        thumbnails: [],
+        banner: [],
+        subscriberCount: 1000,
+        videoCount: VIDEOS.length,
+        hasShorts: false,
+        hasPlaylists: false,
+      });
+    }
+    if (pathname.endsWith(`/channel/${CHANNEL_ID}/videos`)) {
+      return json({ items: VIDEOS, continuation: null, estimatedResults: VIDEOS.length });
+    }
+    if (pathname.includes(`/playlist/${UPLOADS_ID}`)) {
+      return json({
+        playlist: {
+          id: UPLOADS_ID,
+          title: "Uploads from Stub channel",
+          description: null,
+          thumbnails: [],
+          videoCount: VIDEOS.length,
+          viewCount: null,
+          lastUpdated: null,
+          channel: channelSnippet,
+        },
+        items: VIDEOS,
+        continuation: null,
+        estimatedResults: VIDEOS.length,
+      });
+    }
+    if (pathname.includes("/video/")) {
+      return json({
+        ...VIDEOS.find((entry) => pathname.endsWith(`/video/${entry.id}`)),
+        keywords: [],
+        category: null,
+        allowRatings: true,
+      });
+    }
+    // The player cannot stream a stub; it fails into the error overlay, which
+    // does not concern the queue assertions.
+    if (pathname.includes("/streaming/") || pathname.includes("/po-token/")) {
+      return json({ error: "stubbed" }, 404);
+    }
+    return json({ items: [], continuation: null, estimatedResults: null });
+  });
+}
+
+test.describe("Channel auto playlist", () => {
+  test.beforeEach(async ({ page }) => {
+    await stubYouTube(page);
+  });
+
+  test("opening a video from a channel loads the channel's uploads queue", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/channel/${CHANNEL_ID}`);
+
+    const card = page.locator(`a[href^="/watch?v=${FIRST}"]`).first();
+    await expect(card).toBeVisible();
+    // The Videos tab opens a transient queue, not a bare video: the uploads
+    // playlist id rides along in the link.
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${UPLOADS_ID}`);
+
+    await card.click();
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${UPLOADS_ID}$`));
+
+    const panel = page.getByTestId("playlist-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Uploads from Stub channel" })).toBeVisible();
+    await expect(panel).toContainText("1 / 2");
+    await expect(panel.getByRole("button", { name: /First channel video/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(panel.getByRole("button", { name: /Second channel video/ })).not.toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    // The chip names the queue and the position within it.
+    const chip = page.getByTestId("playlist-toggle");
+    await expect(chip).toContainText("Uploads from Stub channel");
+    await expect(chip).toContainText("1/2");
+
+    // Picking another upload continues in the same channel queue.
+    await panel.getByRole("button", { name: /Second channel video/ }).click();
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${SECOND}&list=${UPLOADS_ID}$`));
+    await expect(panel).toContainText("2 / 2");
+    await expect(panel.getByRole("button", { name: /Second channel video/ })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    await expect(panel.getByRole("button", { name: /First channel video/ })).not.toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+  });
+
+  test("a video opened outside a channel has no queue", async ({ page }) => {
+    await page.goto(`/watch?v=${FIRST}`);
+
+    await expect(page.locator("h1")).toHaveText("First channel video");
+    await expect(page.getByTestId("playlist-panel")).toHaveCount(0);
+    await expect(page.getByTestId("playlist-toggle")).toHaveCount(0);
+  });
+});

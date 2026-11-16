@@ -75,6 +75,17 @@ watch(
 function thumbnail(video: NormalizedVideo): string {
   return video.thumbnails.at(-1)?.url ?? "";
 }
+
+/**
+ * YouTube names a channel's uploads playlist "Uploads from <channel>", so the
+ * channel subtitle would print the same name twice. An ordinary playlist's
+ * title says nothing about its channel, so it keeps the subtitle.
+ */
+const channelLabel = computed(() => {
+  const name = props.playlist?.channel.name ?? "";
+  if (!name) return "";
+  return props.playlist?.title?.includes(name) ? "" : name;
+});
 </script>
 
 <template>
@@ -96,7 +107,7 @@ function thumbnail(video: NormalizedVideo): string {
         <p class="truncate text-xs text-muted-foreground">
           <template v-if="activeIndex >= 0">{{ activeIndex + 1 }} / {{ total }}</template>
           <template v-else>{{ total }} videos</template>
-          <span v-if="playlist?.channel.name"> · {{ playlist.channel.name }}</span>
+          <span v-if="channelLabel"> · {{ channelLabel }}</span>
         </p>
       </div>
       <button
