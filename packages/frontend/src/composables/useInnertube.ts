@@ -2,8 +2,10 @@ import { Innertube, UniversalCache, Platform, Types } from "youtubei.js/web";
 
 let innertubePromise: Promise<Innertube> | null = null;
 
-// Override eval to handle the player JavaScript (same as kira).
-// Without this, the player source evaluation throws "Unterminated string literal".
+// Override eval to handle the player JavaScript, as kira does
+// (https://github.com/LuanRT/kira — MIT, Copyright (c) 2025 LuanRT; see
+// NOTICE.md). Without this, the player source evaluation throws
+// "Unterminated string literal".
 Platform.shim.eval = async (
   data: Types.BuildScriptResult,
   env: Record<string, Types.VMPrimative>,

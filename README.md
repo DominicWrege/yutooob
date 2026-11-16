@@ -397,3 +397,40 @@ the lock records an immutable release rather than a branch.
 - **pnpm** ≥ 12 (install: `corepack enable && corepack prepare pnpm@latest --activate`)
 - **Docker** (optional, for the compose deployment)
 - **Nix** ≥ 2.18 with flakes (optional, for the flake and NixOS module)
+
+## License
+
+Dual-licensed, at your option, under the [Unlicense](UNLICENSE) (public domain)
+or the [MIT License](LICENSE-MIT) — see [LICENSE](LICENSE). No copyleft and no
+network clause: use it, change it, host it, ship it.
+
+### Third-party code
+
+The SABR player started as a port of [kira](https://github.com/LuanRT/kira), the
+official YouTube.js demo frontend, which is MIT licensed (Copyright © 2025
+LuanRT). Those files are marked in their headers, and kira's MIT terms are
+reproduced in [NOTICE.md](NOTICE.md); keeping that notice is the one condition on
+the code we took.
+
+The large runtime dependencies are linked, not copied: [youtubei.js](https://github.com/LuanRT/YouTube.js)
+and [googlevideo](https://github.com/LuanRT/GoogleVideo) (MIT — googlevideo
+ships with a local patch, see [patches/README.md](patches/README.md)) and
+[Shaka Player](https://github.com/shaka-project/shaka-player) (Apache-2.0).
+
+The web app is a static bundle, so the licenses of everything compiled into it
+are generated at build time and shipped with it: request `/licenses.txt` from
+any Yutooob deployment (or read `packages/frontend/dist/licenses.txt` after
+`pnpm build`). `nix flake check` fails if the bundle is built without it.
+
+Invidious and Invidious Companion were read as prior art for SABR and PO-token
+behaviour, but neither contributes code: the player here is a client-side
+TypeScript port over `googlevideo`, not their server-side architecture. Reading
+code is not copying it, so their AGPL-3.0 terms do not reach this repository.
+[NOTICE.md](NOTICE.md) records the full provenance.
+
+### Not affiliated with YouTube
+
+YouTube is a trademark of Google LLC. Yutooob is not affiliated with, endorsed
+by, or sponsored by YouTube or Google. Operating an instance is your own
+responsibility: it accesses YouTube on your behalf, and YouTube's Terms of
+Service apply to that use.

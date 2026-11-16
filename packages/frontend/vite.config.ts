@@ -1,9 +1,49 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import vue from "@vitejs/plugin-vue";
 import tailwindcss from "@tailwindcss/vite";
+
+import { collectPackageLicenses, renderLicensesFile } from "./build/thirdPartyLicenses";
+
+/**
+ * Emit `licenses.txt` next to the bundle: the license text of every package the
+ * build compiled in. MIT and ISC require their notice to travel with copies and
+ * Apache-2.0 additionally requires the license itself, which a static SPA
+ * cannot satisfy from `node_modules` that is not shipped to the browser.
+ *
+ * The list comes from the module graph, not `package.json` — the dependency
+ * tree contains a lot of tooling that never reaches the bundle.
+ */
+function thirdPartyLicenses(): Plugin {
+  const moduleIds = new Set<string>();
+
+  return {
+    name: "yutooob:third-party-licenses",
+    apply: "build",
+
+    transform(_code, id) {
+      if (id.includes("/node_modules/")) moduleIds.add(id);
+      return null;
+    },
+
+    generateBundle() {
+      const packages = collectPackageLicenses(moduleIds, { rootDir: __dirname });
+      // An empty list means the module graph changed shape (or the plugin
+      // stopped seeing transforms); shipping a bundle with no notices is worse
+      // than failing the build.
+      if (packages.length === 0) {
+        throw new Error("third-party license collection found no bundled packages");
+      }
+      this.emitFile({
+        type: "asset",
+        fileName: "licenses.txt",
+        source: renderLicensesFile(packages),
+      });
+    },
+  };
+}
 
 /**
  * Short commit of the tree this bundle is built from.
@@ -47,7 +87,7 @@ function resolveAppVersion(): string {
 }
 
 export default defineConfig({
-  plugins: [vue(), tailwindcss()],
+  plugins: [vue(), tailwindcss(), thirdPartyLicenses()],
   define: {
     // Playback error reports embed these so a pasted report identifies the
     // build it came from.

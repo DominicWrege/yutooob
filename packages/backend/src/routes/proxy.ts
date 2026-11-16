@@ -13,10 +13,11 @@ import { logger } from "../lib/logger.js";
  * here as `/api/proxy/<path>?__host=<target host>` so the browser sees a
  * same-origin URL; we rebuild the upstream request and stream it back.
  *
- * Header handling mirrors kira's companion proxy: YouTube.js serialises the
- * headers it wants into `__headers` (the browser cannot send some of them),
- * we replay those, then overlay the headers the browser *did* send (Range,
- * User-Agent, Authorization).
+ * Header handling follows kira's companion proxy
+ * (https://github.com/LuanRT/kira — MIT, Copyright (c) 2025 LuanRT; see
+ * NOTICE.md): YouTube.js serialises the headers it wants into `__headers` (the
+ * browser cannot send some of them), we replay those, then overlay the headers
+ * the browser *did* send (Range, User-Agent, Authorization).
  *
  * Request bodies are buffered rather than streamed. Chromium only supports
  * streamed request uploads over HTTP/2, so forwarding a ReadableStream here

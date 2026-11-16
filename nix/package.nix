@@ -108,8 +108,8 @@ stdenvNoCC.mkDerivation {
 
   meta = {
     description = "Self-hosted YouTube frontend with SABR playback";
-    homepage = "https://github.com/koenvanvliet/yutooob";
-    license = lib.licenses.mit;
+    homepage = "https://lab.home.5kw.li/foldu/yutooob";
+    license = with lib.licenses; [ unlicense mit ];
     mainProgram = "yutooob";
     platforms = lib.platforms.linux;
   };

@@ -12,6 +12,8 @@
 - A **TypeScript frontend** built with Vue 3 + Vite, styled with Tailwind CSS 4 + shadcn-vue, using VueUse for composable utilities.
 
 Inspiration: [kira](https://github.com/LuanRT/kira) — the official YouTube.js demo frontend.
+Its SABR player was the starting point for our `ShakaPlayerAdapter`; see
+§14 for provenance and licensing.
 
 ### Core Features
 
@@ -164,7 +166,9 @@ and infinite-scroll composable are still to be written.
 | **googlevideo** | ^5.0 | SABR/UMP streaming protocol — streaming adapter, UMP parser, protobuf types |
 | **Lucide Vue** | latest | Icons (comes with shadcn-vue) |
 
-**Why Shaka Player + googlevideo together?** googlevideo handles YouTube's proprietary SABR/UMP streaming protocol (Server-Adaptive Bitrate over Universal Media Protocol). It provides `SabrStreamingAdapter` (the orchestrator) and `SabrUmpProcessor` (the binary UMP parser). Shaka Player provides the media playback engine — decoding, rendering, adaptive bitrate decisions, and UI controls. A custom `ShakaPlayerAdapter` (implementing googlevideo's `SabrPlayerAdapter` interface) bridges the two: it registers custom scheme handlers in Shaka's networking engine, intercepts segment requests, feeds UMP responses through the processor, and returns clean media data to Shaka. This is the exact architecture used by kira.
+**Why Shaka Player + googlevideo together?** googlevideo handles YouTube's proprietary SABR/UMP streaming protocol (Server-Adaptive Bitrate over Universal Media Protocol). It provides `SabrStreamingAdapter` (the orchestrator) and `SabrUmpProcessor` (the binary UMP parser). Shaka Player provides the media playback engine — decoding, rendering, adaptive bitrate decisions, and UI controls. A custom `ShakaPlayerAdapter` (implementing googlevideo's `SabrPlayerAdapter` interface) bridges the two: it registers custom scheme handlers in Shaka's networking engine, intercepts segment requests, feeds UMP responses through the processor, and returns clean media data to Shaka. This is the architecture of kira's player, and `ShakaPlayerAdapter` began as a port of
+that file (MIT, Copyright © 2025 LuanRT) before being extended for multi-segment SABR
+responses and caching — see §14.
 
 > **Shaka is pinned to 4.16 on purpose.** Shaka 5 resolves the scheme plugin
 > synchronously, before async request filters run. googlevideo's SABR adapter
@@ -1348,7 +1352,7 @@ The following decisions have clear defaults chosen above, but are worth calling 
 - [YouTube.js](https://github.com/LuanRT/YouTube.js) — InnerTube client library (v17.2)
 - [YouTube.js Browser Guide](https://ytjs.dev/guide/browser-usage.html)
 - [YouTube.js Proxy Guide](https://ytjs.dev/guide/proxies.html)
-- [Kira Demo](https://github.com/LuanRT/kira) — Official YouTube.js frontend demo (SABR + Shaka reference)
+- [Kira Demo](https://github.com/LuanRT/kira) — Official YouTube.js frontend demo (MIT); source of the adapted Shaka adapter
 - [googlevideo](https://github.com/LuanRT/googlevideo) — SABR/UMP streaming library (v4.1)
 - [googlevideo ShakaPlayerAdapter example](https://github.com/LuanRT/googlevideo/blob/main/examples/sabr-shaka-example/src/ShakaPlayerAdapter.ts) — Reference bridge implementation
 - [shadcn-vue](https://www.shadcn-vue.com) — Vue component primitives
@@ -1356,3 +1360,52 @@ The following decisions have clear defaults chosen above, but are worth calling 
 - [Hono](https://hono.dev) — Web framework
 - [Drizzle ORM](https://orm.drizzle.team) — TypeScript ORM
 - [VueUse](https://vueuse.org) — Vue composition utilities
+
+---
+
+## 14. Provenance & Licensing
+
+Yutooob is dual-licensed under the **Unlicense** or the **MIT License**, at the
+user's option ([LICENSE](LICENSE)). Permissive terms are defensible here because
+nothing copyleft is linked or ported: the only source-derived code is kira's, and
+that is MIT. The trade-off is that a hosted fork may stay closed; that is
+acceptable for a self-hosted project and easy to revisit.
+
+### Where the code came from
+
+The SABR player was ported from [kira](https://github.com/LuanRT/kira) (MIT,
+Copyright © 2025 LuanRT) and then substantially reworked. Derived files, all
+marked in their headers:
+
+| File | Origin |
+|---|---|
+| `packages/frontend/src/streaming/ShakaPlayerAdapter.ts` | kira's `src/streaming/ShakaPlayerAdapter.ts` |
+| `packages/frontend/src/utils/helpers.ts` | kira's `src/utils/helpers.ts` |
+| `packages/frontend/src/composables/useInnertube.ts` | kira's `Platform.shim.eval` override and `__headers` encoding |
+| `packages/backend/src/routes/proxy.ts` | kira's `proxy/deno.ts` (`__host`/`__headers` protocol) |
+
+MIT sits inside the dual license: choosing MIT covers kira's terms as well, and
+the only condition MIT imposes is that its copyright and permission notice travel
+with copies of the code. They do: [NOTICE.md](NOTICE.md) reproduces the MIT terms
+and each derived file points at it.
+
+No code from Invidious or Invidious Companion is used, although both were read
+for protocol behaviour. A textual comparison against their current trees found no
+shared source — the only overlaps were YouTube/InnerTube vocabulary and
+`youtubei.js`'s own `PlatformShim` API, which those projects use too. Reading is
+not copying, so neither their AGPL-3.0 terms nor any other obligation follows
+from it.
+
+### Third-party obligations in the shipped bundle
+
+The backend ships its `node_modules`, so dependency license files travel with it.
+The frontend does not: it is a static bundle built by Vite. The build therefore
+derives the set of packages actually compiled in from the module graph and emits
+`licenses.txt` next to the assets
+(`packages/frontend/build/thirdPartyLicenses.ts`). The flake's `build` check
+asserts the file exists and mentions the Apache-2.0 dependency, so a bundle can
+never be produced without its notices.
+
+`googlevideo` is patched locally (`patches/README.md`). MIT permits that, but the
+notice must say so — it does, and the patch's rationale is documented separately
+from this design document.

@@ -162,7 +162,16 @@
 
           typecheck = mkCheck "yutooob-typecheck" "pnpm typecheck";
           lint = mkCheck "yutooob-lint" "pnpm lint";
-          build = mkCheck "yutooob-build" "pnpm build";
+          # The build also proves the bundle carries its third-party notices:
+          # MIT and Apache-2.0 require them to travel with a distribution, and a
+          # static SPA cannot get them from unshipped node_modules.
+          build = mkCheck "yutooob-build" ''
+            pnpm build
+            grep -q "third-party software notices" packages/frontend/dist/licenses.txt
+            grep -q "^shaka-player " packages/frontend/dist/licenses.txt
+            grep -q "Apache License" packages/frontend/dist/licenses.txt
+            grep -q "modified copy" packages/frontend/dist/licenses.txt
+          '';
           format = mkCheck "yutooob-format" "pnpm format:check";
 
           formatting = pkgs.runCommand "check-formatting" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''

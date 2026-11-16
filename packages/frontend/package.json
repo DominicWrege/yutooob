@@ -7,9 +7,9 @@
     "dev": "vite",
     "build": "vue-tsc -b && vite build",
     "typecheck": "vue-tsc -b",
-    "lint": "oxlint src",
-    "format": "oxfmt --write src",
-    "format:check": "oxfmt --check src",
+    "lint": "oxlint src build",
+    "format": "oxfmt --write src build",
+    "format:check": "oxfmt --check src build",
     "preview": "vite preview"
   },
   "devDependencies": {
@@ -39,5 +39,6 @@
     "vue": "^3.5.40",
     "vue-router": "^4.6.4",
     "youtubei.js": "18.3.0"
-  }
+  },
+  "license": "(Unlicense OR MIT)"
 }

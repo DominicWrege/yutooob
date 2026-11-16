@@ -1,3 +1,13 @@
+/**
+ * Shaka Player adapter for googlevideo's SABR streaming adapter.
+ *
+ * Derived from kira's `src/streaming/ShakaPlayerAdapter.ts`
+ * (https://github.com/LuanRT/kira — MIT, Copyright (c) 2025 LuanRT) and
+ * substantially reworked since: every segment a UMP response carries is drained
+ * and cached, init/index requests are told apart from media, partial cache
+ * entries are refused, and PO-token rejection and playback statistics are
+ * reported. See NOTICE.md.
+ */
 import shaka from "shaka-player/dist/shaka-player.compiled";
 
 import {

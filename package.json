@@ -25,5 +25,11 @@
     "@playwright/test": "^1.61.1",
     "googlevideo": "5.0.1",
     "playwright": "^1.61.1"
+  },
+  "license": "(Unlicense OR MIT)",
+  "author": "foldu <foldu@protonmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://lab.home.5kw.li/foldu/yutooob.git"
   }
 }
