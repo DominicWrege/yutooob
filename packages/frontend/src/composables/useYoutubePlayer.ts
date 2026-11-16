@@ -177,6 +177,7 @@ export function useYoutubePlayer(
               storedSegments: adapterStats.segmentsStored,
               emptyResponses: adapterStats.emptyResponses,
               backoffRetries: adapterStats.backoffRetries,
+              attestationRetries: adapterStats.attestationRetries,
               cachedBytes: adapterStats.cacheBytes,
             }
           : {}),
@@ -645,6 +646,9 @@ export function useYoutubePlayer(
       if (sabrAdapter) sabrAdapter.dispose();
 
       playerAdapter = new ShakaPlayerAdapter();
+      // An attestation retry rebuilds the request outside Shaka's filter chain,
+      // so the adapter has to apply the same proxy rewrite itself.
+      playerAdapter.setUrlRewriter(proxySegmentUrl);
       // A SABR response can carry several segments, so the cache has to hold
       // more than the default 3 MB; the extras are served to the following
       // segment requests instead of asking the server for data it considers

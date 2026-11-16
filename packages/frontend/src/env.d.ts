@@ -33,6 +33,7 @@ interface YutooobPlaybackDebugHook {
     segmentsStored: number;
     emptyResponses: number;
     backoffRetries: number;
+    attestationRetries: number;
     cacheBytes: number;
   } | null;
 }

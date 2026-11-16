@@ -89,6 +89,8 @@ export interface PlaybackSabrState {
   emptyResponses?: number;
   /** Times the server asked for a backoff before a retry. */
   backoffRetries?: number;
+  /** Times a request was rebuilt with a fresh PO token after an attestation ask. */
+  attestationRetries?: number;
   /** Bytes currently held in the segment cache. */
   cachedBytes?: number;
 }
@@ -559,6 +561,7 @@ export function formatPlaybackReport(report: PlaybackReport): string {
     `sabr.storedSegments: ${playback.sabr?.storedSegments ?? "unknown"}`,
     `sabr.emptyResponses: ${playback.sabr?.emptyResponses ?? "unknown"}`,
     `sabr.backoffRetries: ${playback.sabr?.backoffRetries ?? "unknown"}`,
+    `sabr.attestationRetries: ${playback.sabr?.attestationRetries ?? "unknown"}`,
     `sabr.cachedBytes: ${playback.sabr?.cachedBytes ?? "unknown"}`,
     `backoff.attempts: ${formatNumber(playback.backoff?.attempts ?? 0)}`,
     `backoff.lastDelayMs: ${formatNumber(playback.backoff?.lastDelayMs)}`,

@@ -615,11 +615,26 @@ Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
    Shaka (where it surfaced as a parser failure); `sabr.emptyResponses` in the
    report counts them.
 
-4. **A rejected attestation needs a new token.** When the server answers
-   `streamProtectionStatus: 3` the adapter marks the video's token as rejected;
-   the next ABR request fetches a fresh one (`GET /api/youtube/po-token/:id?refresh=1`
-   bypasses the backend's cache), so a session recovers instead of replaying a
-   token the server already refused.
+4. **An attestation ask needs a new token *and* a rebuilt request.**
+   `STREAM_PROTECTION_STATUS` 2 (pending) and 3 (rejected) both mean "mint
+   another PO token" — googlevideo's own `SabrStream` refreshes for both, and a
+   stream that only renewed on 3 replayed a stale token until Shaka gave up with
+   `HTTP_ERROR 1002` ("SABR server sent no segment for byte range …"). Renewing
+   the token is not enough on its own: the token is embedded in the ABR request
+   body, and Shaka's network retries resend that body unchanged, so the retry
+   carries the same refused token. The adapter therefore snapshots each request
+   before the SABR interceptor rewrites it, marks the video's token rejected
+   (`GET /api/youtube/po-token/:id?refresh=1` bypasses the backend's cache),
+   rebuilds the request from the snapshot — which mints a fresh token and sends
+   current playback state — and retries it, up to `MAX_ATTESTATION_ATTEMPTS`.
+   The rebuilt URL goes through the same proxy rewrite as the original
+   (`setUrlRewriter`), because it never passed through Shaka's filter chain.
+
+   `streaming/sabrProtection.ts` owns the "no media, now what?" rules and is
+   unit-tested in `tests/sabr-protection.spec.ts`; `tests/sabr-attestation.spec.ts`
+   stubs a `status: 2` segment response and checks that a `?refresh=1` token is
+   minted and then appears in a rebuilt segment request. `sabr.attestationRetries`
+   in the playback report counts the rebuilds.
 5. **Anything that is not UMP is not media.** A segment request answered with
    another content type is failed with a recoverable error that names the
    content type instead of handing the bytes to Shaka, where an empty body would
@@ -1651,6 +1666,18 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Frontend: a chip beside Subscribe collapses/reopens the panel
 - [x] Test: panel appears for a playlist video, follows a click, hides and
       reopens, and is absent for a video watched on its own
+
+### Phase 15: SABR Attestation Renewal ✅
+- [x] Frontend: treat `STREAM_PROTECTION_STATUS` 2 as an attestation ask (not
+      just 3), so the PO token is renewed instead of replayed
+- [x] Frontend: rebuild the ABR request from a pre-rewrite snapshot with the
+      fresh token and retry it (`MAX_ATTESTATION_ATTEMPTS`), applying the proxy
+      rewrite to the rebuilt URL
+- [x] Frontend: `sabrProtection.ts` classification (server error, redirect or
+      context update, attestation, backoff, plain empty) with unit tests
+- [x] Frontend: `sabr.attestationRetries` in the playback report
+- [x] Test: stubbed `status: 2` segment response mints `?refresh=1` and the next
+      segment body carries the new token; the test fails on the old behaviour
 
 ---
 

@@ -22,6 +22,7 @@ import type { SabrFormat } from "googlevideo/shared-types";
 
 import {
   SabrUmpProcessor,
+  type PlayerHttpRequest,
   type RequestFilter,
   type ResponseFilter,
   type SabrPlayerAdapter,
@@ -31,6 +32,11 @@ import {
 import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
 
 import { selectSabrSegment, type SabrSegment } from "./sabrSegments";
+import {
+  ATTESTATION_PENDING,
+  ATTESTATION_REJECTED,
+  classifySabrEmptyResponse,
+} from "./sabrProtection";
 
 import {
   asMap,
@@ -85,10 +91,34 @@ function requestTypeName(requestType: shaka.net.NetworkingEngine.RequestType): s
  */
 const MAX_BACKOFF_ATTEMPTS = 4;
 
+/**
+ * How many times a request is rebuilt with a fresh PO token after the server
+ * answered it with `STREAM_PROTECTION_STATUS` 2 (attestation pending) or 3
+ * (rejected). One retry is normally enough: the first request carries whatever
+ * token the session started with, the retry carries a newly minted one.
+ */
+const MAX_ATTESTATION_ATTEMPTS = 2;
+
 /** The SABR server asked us to retry this request after a pause. */
 class SabrBackoff extends Error {
   constructor(readonly delayMs: number) {
     super("SABR server asked for a backoff");
+  }
+}
+
+/**
+ * The server wants a newly minted PO token before it will serve media.
+ *
+ * Status 2 means "attestation pending", 3 "rejected"; googlevideo's own
+ * `SabrStream` mints a new token for both. Resending the current request would
+ * only repeat the stale token, so the adapter rebuilds it instead.
+ */
+class SabrAttestation extends Error {
+  constructor(
+    readonly status: number,
+    readonly delayMs?: number,
+  ) {
+    super(`SABR stream protection status ${status}`);
   }
 }
 
@@ -112,6 +142,8 @@ export interface ShakaPlayerAdapterStats {
   emptyResponses: number;
   /** Times a server-requested backoff delayed a retry. */
   backoffRetries: number;
+  /** Times a request was rebuilt with a fresh PO token after an attestation ask. */
+  attestationRetries: number;
   /** Bytes currently held in the segment cache. */
   cacheBytes: number;
 }
@@ -136,11 +168,29 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
    */
   public onPoTokenRejected?: () => void;
 
+  /**
+   * Rebuilds a Shaka request into its SABR form. This is the SABR adapter's own
+   * interceptor, kept so an attestation retry can build the request again with
+   * a freshly minted PO token instead of resending the stale one.
+   */
+  private requestInterceptor?: RequestFilter;
+
+  /** Where each Shaka request started, before the SABR interceptor rewrote it. */
+  private readonly requestSnapshots = new WeakMap<shaka.extern.Request, PlayerHttpRequest>();
+
+  /** Rewrites a googlevideo URL for the same-origin proxy, if one is in use. */
+  private urlRewriter?: (url: string) => string;
+
+  public setUrlRewriter(rewriter: (url: string) => string): void {
+    this.urlRewriter = rewriter;
+  }
+
   private readonly stats = {
     segmentsFromCache: 0,
     segmentsStored: 0,
     emptyResponses: 0,
     backoffRetries: 0,
+    attestationRetries: 0,
   };
 
   private requestFilter?: (
@@ -437,46 +487,69 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       });
     }
 
-    // Nothing in the response answers the request. Some of those cases are
-    // protocol bookkeeping the response interceptor has to follow up on.
+    // Nothing in the response answers the request. Which policy part came with
+    // it decides how to react; see `sabrProtection.ts` for the rules.
     const streamInfo = requestMetadata.streamInfo;
+    const outcome = classifySabrEmptyResponse({
+      serverError: !!requestMetadata.error,
+      isSabr: !!requestMetadata.isSABR,
+      protectionStatus: streamInfo?.streamProtectionStatus?.status ?? null,
+      redirect: !!streamInfo?.redirect,
+      contextUpdate: !!streamInfo?.sabrContextUpdate,
+      reloadPlaybackContext: !!streamInfo?.reloadPlaybackContext,
+      backoffMs: streamInfo?.nextRequestPolicy?.backoffTimeMs ?? null,
+    });
 
-    if (
-      requestMetadata.error ||
-      (streamInfo?.streamProtectionStatus?.status === 3 && !streamInfo?.sabrContextUpdate)
-    ) {
-      playbackDiagnostics.noteSabrStatus(
-        "server-error",
-        this.describeSabrStatus(uri, requestMetadata),
-      );
-      if (streamInfo?.streamProtectionStatus?.status === 3) this.onPoTokenRejected?.();
-      throw createRecoverableError("Server streaming error", requestMetadata);
+    switch (outcome.kind) {
+      case "server-error":
+        playbackDiagnostics.noteSabrStatus(
+          "server-error",
+          this.describeSabrStatus(uri, requestMetadata),
+        );
+        if (
+          streamInfo?.streamProtectionStatus?.status === ATTESTATION_PENDING ||
+          streamInfo?.streamProtectionStatus?.status === ATTESTATION_REJECTED
+        ) {
+          this.onPoTokenRejected?.();
+        }
+        throw createRecoverableError("Server streaming error", requestMetadata);
+
+      case "redirect-or-context":
+        playbackDiagnostics.noteSabrStatus(
+          "redirect-or-context",
+          this.describeSabrStatus(uri, requestMetadata),
+        );
+        return this.createShakaResponse({
+          uri,
+          request,
+          requestType,
+          response,
+          arrayBuffer: undefined,
+        });
+
+      case "attestation":
+        playbackDiagnostics.noteSabrStatus("attestation-required", {
+          ...this.describeSabrStatus(uri, requestMetadata),
+          status: outcome.status,
+          delayMs: outcome.delayMs ?? null,
+        });
+        throw new SabrAttestation(outcome.status, outcome.delayMs);
+
+      case "backoff":
+        throw new SabrBackoff(outcome.delayMs);
+
+      default: {
+        this.stats.emptyResponses += 1;
+        playbackDiagnostics.noteSabrStatus(
+          "empty-response",
+          this.describeSabrStatus(uri, requestMetadata),
+        );
+
+        const range = requestMetadata.byteRange;
+        const requested = range ? ` for byte range ${range.start}-${range.end}` : "";
+        throw new SabrEmptyResponse(`SABR server sent no segment${requested}`);
+      }
     }
-
-    if (
-      requestMetadata.isSABR &&
-      (streamInfo?.redirect || streamInfo?.sabrContextUpdate || streamInfo?.reloadPlaybackContext)
-    ) {
-      playbackDiagnostics.noteSabrStatus(
-        "redirect-or-context",
-        this.describeSabrStatus(uri, requestMetadata),
-      );
-      return this.createShakaResponse({
-        uri,
-        request,
-        requestType,
-        response,
-        arrayBuffer: undefined,
-      });
-    }
-
-    this.stats.emptyResponses += 1;
-    playbackDiagnostics.noteSabrStatus(
-      "empty-response",
-      this.describeSabrStatus(uri, requestMetadata),
-    );
-
-    throw this.emptyResponseError(requestMetadata);
   }
 
   /**
@@ -534,17 +607,53 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   }
 
   /**
-   * A response that carried no segment. Servers ask clients to come back later
-   * with `nextRequestPolicy.backoffTimeMs` until the playback session is ready,
-   * so treat that as a retryable backoff instead of a failed segment.
+   * Rebuild a request through the SABR adapter's interceptor.
+   *
+   * A SABR request body embeds the PO token, the playback cookie and the SABR
+   * contexts. Once the server asks for attestation, resending that body only
+   * repeats the stale token, so the request is built again from the snapshot
+   * taken before the first rewrite — which mints a new token (the owner marks
+   * the old one rejected first) and sends current playback state.
    */
-  private emptyResponseError(requestMetadata: SabrRequestMetadata): Error {
-    const backoffMs = requestMetadata.streamInfo?.nextRequestPolicy?.backoffTimeMs;
-    if (backoffMs && backoffMs > 0) return new SabrBackoff(backoffMs);
+  private async rebuildRequest(
+    request: shaka.extern.Request,
+    abortController: AbortController,
+  ): Promise<{ uri: string; init: RequestInit } | null> {
+    const snapshot = this.requestSnapshots.get(request);
+    const interceptor = this.requestInterceptor;
+    if (!snapshot || !interceptor) return null;
 
-    const range = requestMetadata.byteRange;
-    const requested = range ? ` for byte range ${range.start}-${range.end}` : "";
-    return new SabrEmptyResponse(`SABR server sent no segment${requested}`);
+    try {
+      const rebuilt = await interceptor({
+        ...snapshot,
+        headers: { ...snapshot.headers },
+        segment: { ...snapshot.segment },
+      });
+      if (!rebuilt?.url) return null;
+
+      const uri = this.urlRewriter ? this.urlRewriter(rebuilt.url) : rebuilt.url;
+      const headers = new Headers();
+      for (const [name, value] of Object.entries(rebuilt.headers ?? snapshot.headers)) {
+        headers.append(name, String(value));
+      }
+      const body = (rebuilt.body as BodyInit | undefined) ?? undefined;
+
+      return {
+        uri,
+        init: {
+          body,
+          headers,
+          method: rebuilt.method ?? snapshot.method,
+          signal: abortController.signal,
+          ...(body ? { duplex: "half" } : {}),
+        } as RequestInit,
+      };
+    } catch (error) {
+      playbackDiagnostics.noteSabrStatus("attestation-rebuild-failed", {
+        error: error instanceof Error ? error.message : String(error),
+      });
+      return null;
+    }
   }
 
   private async request(
@@ -558,15 +667,19 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     headersReceived: shaka.extern.HeadersReceived,
     minBytes: number,
   ): Promise<shaka.extern.Response> {
+    let currentUri = uri;
+    let currentInit = init;
     let requestMetadata: SabrRequestMetadata | undefined;
+    let attestationAttempts = 0;
+
     try {
-      requestMetadata = this.requestMetadataManager?.getRequestMetadata(uri);
+      requestMetadata = this.requestMetadataManager?.getRequestMetadata(currentUri);
 
       // Check the cache first.
       if (requestMetadata) {
         const cachedResponse = await this.handleCachedRequest(
           requestMetadata,
-          uri,
+          currentUri,
           request,
           progressUpdated,
           headersReceived,
@@ -579,24 +692,27 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 
       // We only make one InnerTube request through the player, and it needs to be proxied properly.
       const fetchFn =
-        uri.includes("get_drm_license") && checkExtension() ? getInjectedProxyFunction() : fetch;
+        currentUri.includes("get_drm_license") && checkExtension()
+          ? getInjectedProxyFunction()
+          : fetch;
 
       // A SABR server that is not ready to serve media yet answers with policy
       // only and a backoff delay. Resend the same request after that delay
-      // instead of failing the segment.
+      // instead of failing the segment. An attestation ask is different: the
+      // request itself has to be rebuilt, so a retry there replaces the body.
       for (let attempt = 0; ; attempt += 1) {
         try {
-          playbackDiagnostics.noteSegmentRequest(uri, requestTypeName(requestType), attempt);
-          const response = await fetchFn(uri, init);
-          playbackDiagnostics.noteSegmentResponse(uri, response.status);
+          playbackDiagnostics.noteSegmentRequest(currentUri, requestTypeName(requestType), attempt);
+          const response = await fetchFn(currentUri, currentInit);
+          playbackDiagnostics.noteSegmentResponse(currentUri, response.status);
           headersReceived(headersToGenericObject(response.headers));
 
-          if (requestMetadata && init.method !== "HEAD") {
+          if (requestMetadata && currentInit.method !== "HEAD") {
             if (response.headers.get("content-type") === "application/vnd.yt-ump") {
               return await this.handleUmpResponse(
                 response,
                 requestMetadata,
-                uri,
+                currentUri,
                 request,
                 requestType,
                 progressUpdated,
@@ -612,7 +728,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
             // the content type in the report and let the request retry.
             const contentType = response.headers.get("content-type") ?? "none";
             playbackDiagnostics.noteSabrStatus("unexpected-content-type", {
-              ...this.describeSabrStatus(uri, requestMetadata),
+              ...this.describeSabrStatus(currentUri, requestMetadata),
               contentType,
               status: response.status,
             });
@@ -631,7 +747,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           progressUpdated(currentTime - lastTime, arrayBuffer.byteLength, 0);
 
           return this.createShakaResponse({
-            uri,
+            uri: currentUri,
             request,
             requestType,
             response,
@@ -645,7 +761,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
               "[ShakaPlayerAdapter] Server asked for a",
               error.delayMs,
               "ms backoff; retrying",
-              uri.slice(0, 100),
+              currentUri.slice(0, 100),
             );
             await new Promise((resolve) => setTimeout(resolve, error.delayMs));
             continue;
@@ -655,6 +771,32 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
               `SABR server asked for a ${error.delayMs}ms backoff after ${MAX_BACKOFF_ATTEMPTS} attempts`,
               MAX_BACKOFF_ATTEMPTS,
             );
+          }
+          if (
+            error instanceof SabrAttestation &&
+            attestationAttempts < MAX_ATTESTATION_ATTEMPTS &&
+            this.onPoTokenRejected &&
+            this.requestSnapshots.has(request)
+          ) {
+            // The token has to be renewed by the owner, and the body embedded
+            // the old one: rebuild the request instead of resending it.
+            attestationAttempts += 1;
+            this.stats.attestationRetries += 1;
+            playbackDiagnostics.noteSabrStatus("attestation-retry", {
+              status: error.status,
+              attempt: attestationAttempts,
+              delayMs: error.delayMs ?? null,
+            });
+            if (error.delayMs) await new Promise((resolve) => setTimeout(resolve, error.delayMs));
+            this.onPoTokenRejected();
+
+            const rebuilt = await this.rebuildRequest(request, abortController);
+            if (rebuilt) {
+              currentUri = rebuilt.uri;
+              currentInit = rebuilt.init;
+              requestMetadata = this.requestMetadataManager?.getRequestMetadata(currentUri);
+              continue;
+            }
           }
           throw error;
         }
@@ -666,7 +808,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           shaka.util.Error.Severity.RECOVERABLE,
           shaka.util.Error.Category.NETWORK,
           shaka.util.Error.Code.OPERATION_ABORTED,
-          uri,
+          currentUri,
           requestType,
         );
       } else if (abortStatus.timedOut) {
@@ -674,8 +816,15 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           shaka.util.Error.Severity.RECOVERABLE,
           shaka.util.Error.Category.NETWORK,
           shaka.util.Error.Code.TIMEOUT,
-          uri,
+          currentUri,
           requestType,
+        );
+      } else if (error instanceof SabrAttestation) {
+        // The server keeps asking for attestation even after a fresh token was
+        // minted; say so instead of reporting a bare HTTP error.
+        throw createRecoverableError(
+          `SABR stream protection status ${error.status} after ${attestationAttempts} token refresh${attestationAttempts === 1 ? "" : "es"}`,
+          requestMetadata,
         );
       } else if (error instanceof SabrEmptyResponse) {
         // Keep the reason visible in the playback report: a transport level
@@ -686,7 +835,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         shaka.util.Error.Severity.RECOVERABLE,
         shaka.util.Error.Category.NETWORK,
         shaka.util.Error.Code.HTTP_ERROR,
-        uri,
+        currentUri,
         error,
         requestType,
       );
@@ -760,12 +909,26 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     const networkingEngine = this.player.getNetworkingEngine();
     if (!networkingEngine) return;
 
+    this.requestInterceptor = interceptor;
     this.requestFilter = async (type, request, context) => {
       if (
         type !== shaka.net.NetworkingEngine.RequestType.SEGMENT ||
         !isGoogleVideoURL(request.uris[0])
       )
         return;
+
+      // Remember where this request started: an attestation retry has to build
+      // it again from the same point, not from the rewritten URL or body.
+      this.requestSnapshots.set(request, {
+        url: request.uris[0],
+        method: request.method,
+        headers: { ...request.headers },
+        segment: {
+          getStartTime: () => context?.segment?.getStartTime() ?? null,
+          isInit: () => !context?.segment,
+        },
+        body: request.body,
+      });
 
       const modifiedRequest = await interceptor({
         headers: request.headers,
