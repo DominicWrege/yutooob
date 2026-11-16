@@ -1,17 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import {
-  Check,
-  ChevronLeft,
-  ChevronRight,
-  Pause,
-  Play,
-  Settings,
-  StepBack,
-  StepForward,
-  Volume2,
-  VolumeX,
-} from "@lucide/vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { Check, Pause, Play, Settings, StepBack, StepForward, Volume2, VolumeX } from "@lucide/vue";
 import type { AudioTrack, QualityLevel, SubtitleTrack } from "@/composables/useYoutubePlayer";
 import { SETTINGS_LANGUAGES } from "@/lib/settings";
 
@@ -20,8 +9,11 @@ import { SETTINGS_LANGUAGES } from "@/lib/settings";
  *
  * Native controls are disabled: they cannot show a quality menu, and their
  * speed and caption entries are inconsistent across browsers. This bar keeps
- * the transport, the time and the volume, adds "Auto" and "Speed" shortcuts,
- * and a gear menu with the viewer's playback toggles and the track pickers.
+ * the transport, the time and the volume, and adds the shortcuts and the gear.
+ *
+ * Menus have no back button: each one opens centred above the button it belongs
+ * to (Auto → quality, Speed → speed, Subtitles → subtitles, gear → settings),
+ * so where it came from is visible, and a click anywhere else dismisses it.
  */
 const props = defineProps<{
   paused: boolean;
@@ -67,14 +59,20 @@ const emit = defineEmits<{
 /** Playback speeds, in the 0.25 steps the settings page also offers, fastest first. */
 const SPEEDS = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.5, 0.25];
 
-type MenuView = "settings" | "more" | "quality" | "subtitles" | "audio" | "speed";
+type MenuView = "settings" | "quality" | "subtitles" | "speed";
 
 const menu = ref<MenuView | null>(null);
+/** Panel position inside the bar: centred on its button, above the seek track. */
+const menuLeft = ref(0);
+const menuBottom = ref(0);
 const controlsVisible = ref(true);
 const seeking = ref(false);
 let hideTimer: number | null = null;
 
 const root = ref<HTMLElement | null>(null);
+const bar = ref<HTMLElement | null>(null);
+const seekTrack = ref<HTMLElement | null>(null);
+const panel = ref<HTMLElement | null>(null);
 
 const activeQuality = computed(
   () => props.qualityLevels.find((level) => level.id === props.activeQualityId) ?? null,
@@ -101,6 +99,22 @@ const audioLabel = computed(() => {
 const speedLabel = computed(() =>
   props.playbackRate === 1 ? "Speed" : speedText(props.playbackRate),
 );
+
+/** Each menu is only as wide as its entries need to be. */
+const panelWidth = computed(() => {
+  switch (menu.value) {
+    case "settings":
+      return "w-64";
+    case "speed":
+      return "w-max min-w-28";
+    case "subtitles":
+      return "w-max min-w-44";
+    case "quality":
+      return "w-max min-w-36";
+    default:
+      return "w-max";
+  }
+});
 
 const playedPercent = computed(() => {
   if (!props.duration || !Number.isFinite(props.duration)) return 0;
@@ -167,19 +181,43 @@ function showControls(): void {
   }
 }
 
-function openMenu(view: MenuView): void {
+/**
+ * Centre the panel on the button that opened it and sit it just above the seek
+ * track, so the playtime bar underneath stays visible while a menu is open.
+ * The left offset is clamped to the player: a button near the right edge must
+ * not push the panel off-screen.
+ */
+function positionMenu(trigger: HTMLElement | null): void {
+  const barElement = bar.value;
+  if (!barElement || !trigger) return;
+
+  const barRect = barElement.getBoundingClientRect();
+  const triggerRect = trigger.getBoundingClientRect();
+  const width = panel.value?.offsetWidth ?? 256;
+  const center = triggerRect.left - barRect.left + triggerRect.width / 2;
+  const maxLeft = Math.max(8, barRect.width - width - 8);
+
+  menuLeft.value = Math.round(Math.min(Math.max(center - width / 2, 8), maxLeft));
+
+  const trackRect = seekTrack.value?.getBoundingClientRect();
+  menuBottom.value = trackRect ? Math.round(barRect.bottom - trackRect.top + 8) : 48;
+}
+
+/** Open a panel on its button, or close it when that button is clicked again. */
+function toggleMenu(view: MenuView, trigger: EventTarget | null): void {
+  if (menu.value === view) {
+    closeMenu();
+    return;
+  }
+
   menu.value = view;
   showControls();
+  void nextTick(() => positionMenu(trigger instanceof HTMLElement ? trigger : null));
 }
 
 function closeMenu(): void {
   menu.value = null;
   showControls();
-}
-
-/** Back goes one level up: a track picker returns to "More", which returns to settings. */
-function back(): void {
-  menu.value = menu.value === "more" ? "settings" : "more";
 }
 
 function chooseQuality(auto: boolean, id?: number): void {
@@ -241,12 +279,19 @@ function onKeydown(event: KeyboardEvent): void {
   if (event.key === "Escape" && menu.value !== null) closeMenu();
 }
 
+/** A panel anchored to a button would drift if the player is resized. */
+function onResize(): void {
+  closeMenu();
+}
+
 onMounted(() => {
   document.addEventListener("keydown", onKeydown);
+  window.addEventListener("resize", onResize);
   showControls();
 });
 onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
+  window.removeEventListener("resize", onResize);
   if (hideTimer !== null) window.clearTimeout(hideTimer);
 });
 </script>
@@ -260,152 +305,101 @@ onBeforeUnmount(() => {
     @click="onBackgroundClick"
     @dblclick.stop="toggleFullscreen"
   >
-    <!-- Menus open above the bar, anchored bottom-right like the reference. -->
+    <!-- The bar itself, over a scrim so the white glyphs stay readable. -->
     <div
-      v-if="menu"
-      class="absolute bottom-16 right-2 w-64 overflow-hidden rounded-lg border border-white/15 bg-neutral-950/95 text-sm text-neutral-100 shadow-xl backdrop-blur"
-      role="dialog"
-      :aria-label="menu === 'settings' ? 'Player settings' : 'Playback settings'"
+      ref="bar"
+      class="relative px-3 pb-2 pt-8 transition-opacity duration-200"
+      :class="controlsVisible || menu !== null ? 'opacity-100' : 'opacity-0'"
+      style="background: linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0))"
       @click.stop
     >
-      <!-- Player toggles + entry into the track pickers. -->
-      <template v-if="menu === 'settings'">
-        <ul class="py-1">
-          <li class="flex items-center justify-between gap-3 px-3 py-2">
-            <span id="mirror-label">Mirror video</span>
-            <button
-              type="button"
-              role="switch"
-              :aria-checked="mirror"
-              aria-labelledby="mirror-label"
-              class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
-              :class="mirror ? 'bg-primary' : 'bg-white/25'"
-              @click="emit('mirror', !mirror)"
-            >
-              <span
-                class="absolute top-0.5 size-4 rounded-full bg-white transition-all"
-                :class="mirror ? 'left-[18px]' : 'left-0.5'"
-              />
-            </button>
-          </li>
-          <li class="flex items-center justify-between gap-3 px-3 py-2">
-            <span id="loop-label">Loop video</span>
-            <button
-              type="button"
-              role="switch"
-              :aria-checked="loop"
-              aria-labelledby="loop-label"
-              class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
-              :class="loop ? 'bg-primary' : 'bg-white/25'"
-              @click="emit('loop', !loop)"
-            >
-              <span
-                class="absolute top-0.5 size-4 rounded-full bg-white transition-all"
-                :class="loop ? 'left-[18px]' : 'left-0.5'"
-              />
-            </button>
-          </li>
-          <li class="flex items-center justify-between gap-3 px-3 py-2">
-            <span id="autoplay-label">Autoplay</span>
-            <button
-              type="button"
-              role="switch"
-              :aria-checked="autoplay"
-              aria-labelledby="autoplay-label"
-              class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
-              :class="autoplay ? 'bg-primary' : 'bg-white/25'"
-              @click="emit('autoplay', !autoplay)"
-            >
-              <span
-                class="absolute top-0.5 size-4 rounded-full bg-white transition-all"
-                :class="autoplay ? 'left-[18px]' : 'left-0.5'"
-              />
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-2 border-t border-white/10 px-3 py-2 text-left hover:bg-white/10"
-              @click="openMenu('more')"
-            >
-              <span>More playback settings</span>
-              <ChevronRight :size="14" class="text-neutral-400" />
-            </button>
-          </li>
-        </ul>
-      </template>
+      <!-- Panel, centred on the button that opened it. No header or back
+           button: which button it belongs to is the position itself. -->
+      <div
+        v-if="menu"
+        ref="panel"
+        class="absolute overflow-hidden rounded-lg border border-white/15 bg-neutral-950/95 text-sm text-neutral-100 shadow-xl backdrop-blur"
+        :class="panelWidth"
+        :style="{ left: `${menuLeft}px`, bottom: `${menuBottom}px` }"
+        role="dialog"
+        :aria-label="menu === 'settings' ? 'Player settings' : 'Playback settings'"
+      >
+        <!-- Gear: the sticky playback toggles, then the audio tracks. -->
+        <template v-if="menu === 'settings'">
+          <ul class="py-1">
+            <li class="flex items-center justify-between gap-3 px-3 py-2">
+              <span id="mirror-label">Mirror video</span>
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="mirror"
+                aria-labelledby="mirror-label"
+                class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+                :class="mirror ? 'bg-primary' : 'bg-white/25'"
+                @click="emit('mirror', !mirror)"
+              >
+                <span
+                  class="absolute top-0.5 size-4 rounded-full bg-white transition-all"
+                  :class="mirror ? 'left-[18px]' : 'left-0.5'"
+                />
+              </button>
+            </li>
+            <li class="flex items-center justify-between gap-3 px-3 py-2">
+              <span id="loop-label">Loop video</span>
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="loop"
+                aria-labelledby="loop-label"
+                class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+                :class="loop ? 'bg-primary' : 'bg-white/25'"
+                @click="emit('loop', !loop)"
+              >
+                <span
+                  class="absolute top-0.5 size-4 rounded-full bg-white transition-all"
+                  :class="loop ? 'left-[18px]' : 'left-0.5'"
+                />
+              </button>
+            </li>
+            <li class="flex items-center justify-between gap-3 px-3 py-2">
+              <span id="autoplay-label">Autoplay</span>
+              <button
+                type="button"
+                role="switch"
+                :aria-checked="autoplay"
+                aria-labelledby="autoplay-label"
+                class="relative h-5 w-9 shrink-0 rounded-full transition-colors"
+                :class="autoplay ? 'bg-primary' : 'bg-white/25'"
+                @click="emit('autoplay', !autoplay)"
+              >
+                <span
+                  class="absolute top-0.5 size-4 rounded-full bg-white transition-all"
+                  :class="autoplay ? 'left-[18px]' : 'left-0.5'"
+                />
+              </button>
+            </li>
+          </ul>
+          <div class="border-t border-white/10 pt-1">
+            <p class="px-3 pt-1 text-xs font-medium uppercase tracking-wide text-neutral-400">
+              Audio
+            </p>
+            <ul class="py-1">
+              <li v-for="track in audioTracks" :key="track.id">
+                <button
+                  type="button"
+                  class="flex w-full items-center justify-between gap-2 whitespace-nowrap px-3 py-1.5 text-left hover:bg-white/10"
+                  :aria-pressed="activeAudioId === track.id"
+                  @click="chooseAudio(track.id)"
+                >
+                  <span>{{ audioTrackLabel(track) }}</span>
+                  <Check v-if="activeAudioId === track.id" :size="14" class="text-primary" />
+                </button>
+              </li>
+            </ul>
+          </div>
+        </template>
 
-      <!-- Track pickers: quality, subtitles, audio, speed. -->
-      <template v-else>
-        <div class="flex items-center gap-1 border-b border-white/10 px-1 py-1">
-          <button
-            type="button"
-            class="flex size-7 items-center justify-center rounded hover:bg-white/10"
-            aria-label="Back"
-            @click="back"
-          >
-            <ChevronLeft :size="16" />
-          </button>
-          <span class="text-xs font-medium uppercase tracking-wide text-neutral-400">
-            {{ menu === "more" ? "Playback settings" : menu }}
-          </span>
-        </div>
-
-        <ul v-if="menu === 'more'" class="py-1">
-          <li>
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/10"
-              @click="openMenu('quality')"
-            >
-              <span>Quality</span>
-              <span class="flex items-center gap-1 text-neutral-400">
-                {{ qualityLabel }}
-                <ChevronRight :size="14" />
-              </span>
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/10"
-              @click="openMenu('subtitles')"
-            >
-              <span>Subtitles</span>
-              <span class="flex items-center gap-1 text-neutral-400">
-                {{ subtitleLabel }}
-                <ChevronRight :size="14" />
-              </span>
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/10"
-              @click="openMenu('audio')"
-            >
-              <span>Audio</span>
-              <span class="flex items-center gap-1 text-neutral-400">
-                {{ audioLabel }}
-                <ChevronRight :size="14" />
-              </span>
-            </button>
-          </li>
-          <li>
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-white/10"
-              @click="openMenu('speed')"
-            >
-              <span>Speed</span>
-              <span class="flex items-center gap-1 text-neutral-400">
-                {{ playbackRate }}×
-                <ChevronRight :size="14" />
-              </span>
-            </button>
-          </li>
-        </ul>
-
+        <!-- Quality -->
         <ul v-else-if="menu === 'quality'" class="max-h-72 overflow-y-auto py-1">
           <li v-for="level in qualityLevels" :key="level.height">
             <button
@@ -435,6 +429,7 @@ onBeforeUnmount(() => {
           </li>
         </ul>
 
+        <!-- Subtitles -->
         <ul v-else-if="menu === 'subtitles'" class="max-h-72 overflow-y-auto py-1">
           <li>
             <button
@@ -463,28 +458,12 @@ onBeforeUnmount(() => {
           </li>
         </ul>
 
-        <ul v-else-if="menu === 'audio'" class="max-h-72 overflow-y-auto py-1">
-          <li v-for="track in audioTracks" :key="track.id">
-            <button
-              type="button"
-              class="flex w-full items-center justify-between gap-2 px-3 py-1.5 text-left hover:bg-white/10"
-              :aria-pressed="activeAudioId === track.id"
-              @click="chooseAudio(track.id)"
-            >
-              <span>{{ audioTrackLabel(track) }}</span>
-              <Check v-if="activeAudioId === track.id" :size="14" class="text-primary" />
-            </button>
-          </li>
-          <li v-if="audioTracks.length === 0" class="px-3 py-2 text-neutral-400">
-            No alternative audio tracks.
-          </li>
-        </ul>
-
+        <!-- Speed -->
         <ul v-else class="py-1">
           <li v-for="speed in SPEEDS" :key="speed">
             <button
               type="button"
-              class="block w-full px-3 py-1.5 text-left hover:bg-white/10"
+              class="block w-full whitespace-nowrap px-3 py-1.5 text-left hover:bg-white/10"
               :class="playbackRate === speed ? 'text-primary' : ''"
               :aria-pressed="playbackRate === speed"
               @click="chooseSpeed(speed)"
@@ -493,18 +472,11 @@ onBeforeUnmount(() => {
             </button>
           </li>
         </ul>
-      </template>
-    </div>
+      </div>
 
-    <!-- The bar itself, over a scrim so the white glyphs stay readable. -->
-    <div
-      class="px-3 pb-2 pt-8 transition-opacity duration-200"
-      :class="controlsVisible || menu !== null ? 'opacity-100' : 'opacity-0'"
-      style="background: linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0))"
-      @click.stop
-    >
       <!-- Seek track: buffered behind, played in front, pointer drag to scrub. -->
       <div
+        ref="seekTrack"
         data-testid="player-seek"
         class="group relative -mx-1 h-5 cursor-pointer touch-none select-none"
         @pointerdown="onSeekDown"
@@ -569,65 +541,70 @@ onBeforeUnmount(() => {
 
         <span class="flex-1" />
 
-        <button
-          type="button"
-          class="rounded px-2 py-1 text-xs font-medium hover:bg-white/15"
-          :aria-label="`Quality: ${qualityLabel}`"
-          @click="openMenu('quality')"
-        >
-          {{ autoQuality ? "Auto" : (activeQuality?.label ?? "Auto") }}
-        </button>
+        <!-- The right cluster is spaced a little wider than the transport: each
+             button opens its own menu, and a roomier row keeps them from
+             reading as one control. -->
+        <div class="flex items-center gap-2">
+          <button
+            type="button"
+            class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
+            :aria-label="`Quality: ${qualityLabel}`"
+            @click="toggleMenu('quality', $event.currentTarget)"
+          >
+            {{ autoQuality ? "Auto" : (activeQuality?.label ?? "Auto") }}
+          </button>
 
-        <button
-          type="button"
-          class="rounded px-2 py-1 text-xs font-medium hover:bg-white/15"
-          :aria-label="`Speed: ${playbackRate}×`"
-          @click="openMenu('speed')"
-        >
-          {{ speedLabel }}
-        </button>
+          <button
+            type="button"
+            class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
+            :aria-label="`Speed: ${playbackRate}×`"
+            @click="toggleMenu('speed', $event.currentTarget)"
+          >
+            {{ speedLabel }}
+          </button>
 
-        <button
-          type="button"
-          class="rounded px-2 py-1 text-xs font-medium hover:bg-white/15"
-          :class="activeSubtitleId !== null ? 'text-primary' : ''"
-          :aria-label="`Subtitles: ${subtitleLabel}`"
-          @click="openMenu('subtitles')"
-        >
-          Subtitles
-        </button>
+          <button
+            type="button"
+            class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
+            :class="activeSubtitleId !== null ? 'text-primary' : ''"
+            :aria-label="`Subtitles: ${subtitleLabel}`"
+            @click="toggleMenu('subtitles', $event.currentTarget)"
+          >
+            Subtitles
+          </button>
 
-        <div class="group/volume flex items-center">
+          <div class="group/volume ml-1 flex items-center">
+            <button
+              type="button"
+              class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
+              :aria-label="muted ? 'Unmute' : 'Mute'"
+              @click="emit('mute', !muted)"
+            >
+              <VolumeX v-if="muted || volume === 0" :size="19" />
+              <Volume2 v-else :size="19" />
+            </button>
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              class="h-1 w-0 cursor-pointer appearance-none rounded-full bg-white/40 opacity-0 transition-all group-hover/volume:w-20 group-hover/volume:opacity-100 focus-visible:w-20 focus-visible:opacity-100"
+              :value="muted ? 0 : volume"
+              aria-label="Volume"
+              @input="emit('volume', Number(($event.target as HTMLInputElement).value))"
+            />
+          </div>
+
           <button
             type="button"
             class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
-            :aria-label="muted ? 'Unmute' : 'Mute'"
-            @click="emit('mute', !muted)"
+            :aria-label="menu === 'settings' ? 'Close player settings' : 'Player settings'"
+            :aria-expanded="menu === 'settings'"
+            @click="toggleMenu('settings', $event.currentTarget)"
           >
-            <VolumeX v-if="muted || volume === 0" :size="19" />
-            <Volume2 v-else :size="19" />
+            <Settings :size="18" />
           </button>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.05"
-            class="h-1 w-0 cursor-pointer appearance-none rounded-full bg-white/40 opacity-0 transition-all group-hover/volume:w-20 group-hover/volume:opacity-100 focus-visible:w-20 focus-visible:opacity-100"
-            :value="muted ? 0 : volume"
-            aria-label="Volume"
-            @input="emit('volume', Number(($event.target as HTMLInputElement).value))"
-          />
         </div>
-
-        <button
-          type="button"
-          class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
-          :aria-label="menu === 'settings' ? 'Close player settings' : 'Player settings'"
-          :aria-expanded="menu === 'settings'"
-          @click="menu === 'settings' ? closeMenu() : openMenu('settings')"
-        >
-          <Settings :size="18" />
-        </button>
       </div>
     </div>
   </div>
