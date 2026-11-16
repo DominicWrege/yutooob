@@ -643,7 +643,7 @@ Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
 
 ### 4.6 API Specification
 
-The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/openapi.yaml`](packages/backend/openapi.yaml). It covers all endpoints across six tag groups:
+The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/openapi.yaml`](packages/backend/openapi.yaml). It covers all endpoints across seven tag groups:
 
 | Tag | Endpoints |
 |---|---|
@@ -652,6 +652,7 @@ The complete API is formalised as an OpenAPI 3.1 document at [`packages/backend/
 | **YouTube** | `GET /api/youtube/search`, `/video/{id}`, `/comments/{videoId}`, `/channel/{id}`, `/channel/{id}/videos`, `/channel/{id}/shorts`, `/channel/{id}/playlists`, `/playlist/{id}`, `/home`, `/streaming/{videoId}`, `/po-token/{videoId}` |
 | **SponsorBlock** | `GET /api/sponsorblock/{videoId}` — cached skip segments |
 | **Settings** | `GET/PUT /api/settings` — the signed-in account's preferences |
+| **Progress** | `GET/PUT /api/progress/{videoId}` — the signed-in account's playback position |
 | **Proxy** | `ALL /api/proxy/{+path}` — CORS bypass for YouTube CDNs |
 
 The document is the contract for the finished app, so it also specifies
@@ -754,6 +755,29 @@ The server validates the same fields (a bad speed or an unknown quality answers
 `400`), so a tampered `localStorage` document can only choose from the real
 menus. The gear menu writes the three toggles through the same store, which is
 why they survive a reload and follow the account.
+
+### 4.9 Watch Progress
+
+Resuming a video needs a position per (account, video). The watch page reads
+`GET /api/progress/{videoId}` before playback and writes `PUT` every ten seconds
+while playing, on pause, when switching videos, and on
+`pagehide`/`visibilitychange` — the last one with `keepalive`, so closing the tab
+still lands its position. The `watch_progress` table is keyed by
+`(user_id, video_id)`, cascades with the user, and stores whole seconds.
+
+| Reported position | Stored |
+|---|---|
+| under 5 s, or within 10 s of the end | the row is deleted — nothing to resume |
+| anywhere else | the row is upserted, replacing the old one |
+
+Deleting on finish is what makes a rewatch start at 0:00 without a separate
+"finished" flag. A signed-out viewer has no account row to hang a position on,
+so the client composable (`useWatchProgress`) stops asking after the API's first
+`401` and playback starts at the beginning. The seek waits for both the player's
+duration and the position read, because a seek made before the manifest is ready
+is dropped by Shaka; only then does the resume toast ("Resumed at 12:34", with a
+**Start over** action) appear. A saved position that no longer fits the video
+(longer than its duration) is ignored client-side.
 
 ---
 

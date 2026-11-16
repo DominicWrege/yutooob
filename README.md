@@ -235,6 +235,8 @@ Current endpoints:
 | `GET` | `/api/sponsorblock/:videoId` | Cached SponsorBlock segments (empty when disabled) |
 | `GET` | `/api/settings` | The signed-in account's preferences (401 when signed out) |
 | `PUT` | `/api/settings` | Replace the account's preferences |
+| `GET` | `/api/progress/:videoId` | The signed-in account's saved playback position (401 when signed out) |
+| `PUT` | `/api/progress/:videoId` | Save that position; one at either end of the video clears it |
 | `GET` | `/api/health` | Health check |
 
 Pagination cursors are opaque: search, channel, playlist and comment cursors are
@@ -324,6 +326,15 @@ uploads playlists, which list the channel's public uploads in upload order, so
 opening a video from a channel starts a transient queue of that channel with the
 clicked video marked — no playlist of our own to create or keep. Related videos
 and search links carry no queue, so the step buttons stay disabled there.
+
+Playback position belongs to the account. While a video plays the watch page
+writes the current time to `/api/progress/:videoId` every ten seconds, and again
+on pause, on switching videos and when the page goes away; opening the video
+again seeks back to it and offers **Start over** in a toast. A position within
+ten seconds of the beginning or the end is discarded, so a finished video starts
+from 0:00. Positions live in SQLite (`watch_progress`), so they survive restarts
+and follow a signed-in account to other devices; signed-out viewing has no
+account to store against and always starts at the beginning.
 
 ## SponsorBlock
 
