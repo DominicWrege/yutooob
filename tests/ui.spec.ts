@@ -146,9 +146,7 @@ test.describe("Frontend UI", () => {
       .first();
     await recommendation.click();
 
-    await expect
-      .poll(() => heading.innerText(), { timeout: 30_000 })
-      .not.toBe(firstTitle);
+    await expect.poll(() => heading.innerText(), { timeout: 30_000 }).not.toBe(firstTitle);
     const nextTitle = (await heading.innerText()).trim();
     await expect.poll(() => page.title()).toBe(`${nextTitle} - Yutooob`);
   });
@@ -264,5 +262,26 @@ test.describe("Frontend UI", () => {
     await page.goto("/search?q=test");
     await page.click("text=Yutooob");
     await expect(page).toHaveURL(/\/watch\?v=dQw4w9WgXcQ/);
+  });
+
+  test("the brand icon is linked and served in every format", async ({ request }) => {
+    const document = await request.get("/");
+    expect(document.ok()).toBe(true);
+    const html = await document.text();
+    expect(html).toContain('href="/favicon.svg"');
+    expect(html).toContain('href="/favicon-32.png"');
+    expect(html).toContain('href="/apple-touch-icon.png"');
+
+    const svg = await request.get("/favicon.svg");
+    expect(svg.ok()).toBe(true);
+    expect(svg.headers()["content-type"]).toContain("image/svg+xml");
+    // The mark is our own artwork — a ":^)" in a pill, not the old export.
+    expect(await svg.text()).toContain(":^)");
+
+    for (const path of ["/favicon-32.png", "/apple-touch-icon.png"]) {
+      const png = await request.get(path);
+      expect(png.ok(), path).toBe(true);
+      expect(png.headers()["content-type"]).toContain("image/png");
+    }
   });
 });

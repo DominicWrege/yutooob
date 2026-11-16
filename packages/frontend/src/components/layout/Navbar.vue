@@ -25,7 +25,7 @@ function handleSearch() {
     <div class="flex h-full items-center gap-2 px-4 sm:gap-4 sm:px-6">
       <!-- Logo -->
       <RouterLink to="/" class="flex items-center gap-2 font-bold text-xl shrink-0">
-        <span class="text-primary">▶</span>
+        <img src="/favicon.svg" alt="" class="h-8 w-8" />
         <span class="hidden sm:inline">Yutooob</span>
       </RouterLink>
 

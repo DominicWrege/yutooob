@@ -120,7 +120,9 @@ yutooob/
 │       │   └── types/
 │       │       └── index.ts        ← shared TypeScript types
 │       └── public/
-│           └── favicon.svg
+│           ├── favicon.svg         ← brand mark (see §5.7)
+│           ├── favicon-32.png      ← raster fallback for Safari
+│           └── apple-touch-icon.png
 ```
 
 The tree above is the target layout. `packages/` currently holds `backend`,
@@ -919,6 +921,18 @@ the env var is the only way a Nix build can know its revision.
 | `Progress` | Video player buffer/loading | Playback progress indicator |
 
 ---
+
+### 5.7 Brand mark
+
+The icon is a `:^)` — a very pleased face — set in white inside a rounded red
+pill, i.e. the play-button silhouette played as a parody rather than a logo. It
+is drawn as SVG (`public/favicon.svg`) with a 32 px PNG and an Apple touch icon
+for browsers that do not take SVG favicons; the navbar renders the same file
+instead of a `▶` glyph.
+
+It is our own artwork. The placeholder it replaced was an unidentified
+design-tool export (Figma node ids in the file, no licence), which is the one
+thing the licence audit could not clear.
 
 ## 6. Data Flow Diagrams
 
