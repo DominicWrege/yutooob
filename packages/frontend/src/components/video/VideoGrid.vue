@@ -13,7 +13,7 @@ defineProps<{
 </script>
 
 <template>
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 p-4">
+  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 p-4">
     <template v-if="loading">
       <div v-for="i in 12" :key="i" class="space-y-2">
         <Skeleton class="aspect-video rounded-lg" />
