@@ -569,7 +569,7 @@ Minting runs on the backend (`services/poToken.ts`) because BotGuard needs a
 browser-ish global scope; jsdom supplies one. The token is content-bound, not
 user-bound, so one minted token per video serves every visitor.
 
-Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
+The server's expectations shaped the client adapter (`ShakaPlayerAdapter`):
 
 1. **A request must not announce its own track as fully buffered.** The SABR
    adapter marks every *other* active track as "fully buffered" to signal it
@@ -635,7 +635,21 @@ Three server-side expectations shaped the client adapter (`ShakaPlayerAdapter`):
    stubs a `status: 2` segment response and checks that a `?refresh=1` token is
    minted and then appears in a rebuilt segment request. `sabr.attestationRetries`
    in the playback report counts the rebuilds.
-5. **Anything that is not UMP is not media.** A segment request answered with
+5. **A PO token minter is single-use, and the Web Anti-Abuse API is not always
+   straightforward.** Minting starts from a BotGuard VM built from a watch
+   page's `ytAtN` challenge. That VM is good for exactly one snapshot: every
+   later snapshot grows an internal buffer, tokens minted from it come out
+   longer, and the streaming server refuses them (`streamProtectionStatus` never
+   leaves 2, which after the server's 1–2 MB cold-start budget becomes the same
+   `HTTP_ERROR 1002`). `services/poToken.ts` therefore installs a **fresh VM for
+   every new minter**, keeps that one minter minting many content-bound tokens,
+   and retries when the API answers with the non-attested integrity token
+   variant (`68` bytes instead of the attested `66`) — tokens minted from it are
+   refused the same way. A `?refresh=1` request drops the cached minter as well
+   as the token: when every freshly minted token is refused, the minter is the
+   suspect, and rebuilding it is the only way out.
+   `tests/po-token.spec.ts` covers the attested-token classification.
+6. **Anything that is not UMP is not media.** A segment request answered with
    another content type is failed with a recoverable error that names the
    content type instead of handing the bytes to Shaka, where an empty body would
    surface as `MP4_SIDX_WRONG_BOX_TYPE` far away from the cause.

@@ -666,9 +666,11 @@ export function useYoutubePlayer(
       } as any);
 
       // A rejected attestation needs a freshly minted token on the next request.
+      // The backend rebuilds its BotGuard minter for a refresh, so this also
+      // recovers when the old minter was the problem rather than the token.
       playerAdapter.onPoTokenRejected = () => {
         rejectContentPoToken(videoId);
-        playbackDiagnostics.pushEvent("po-token", "rejected by server");
+        playbackDiagnostics.pushEvent("po-token", "renewing after attestation ask");
       };
 
       // Every ABR request carries a content-bound token; asking for it each

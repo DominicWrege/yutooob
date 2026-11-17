@@ -14,14 +14,23 @@ import { logger } from "../lib/logger.js";
  * exchanging its snapshot for an integrity token at the Web Anti-Abuse API,
  * then minting a token bound to the video id.
  *
- * Two details decide whether the streaming server accepts the result:
+ * Details that decide whether the streaming server accepts the result:
  *
  * - The challenge has to come from a YouTube *watch page*: its `window.ytAtN`
  *   payload, together with that page's `ytcfg`. A challenge fetched through
  *   `/youtubei/v1/att/get` produces tokens the server always treats as a cold
  *   start, i.e. `streamProtectionStatus` never leaves 2.
  * - BotGuard reads its `EVENT_ID` from `yt.config_`, so the page's config has
- *   to be installed on the global object before the VM runs.
+ *   to be installed on the global object before the interpreter runs.
+ * - A BotGuard VM is single-use for minting. Each snapshot it takes grows an
+ *   internal buffer, and a token minted from a later snapshot is longer and is
+ *   refused by the streaming server. A *minter* (one snapshot) can mint any
+ *   number of tokens, which is how YouTube's own player works, but a new
+ *   minter needs a new VM — not another snapshot of the old one.
+ * - The Web Anti-Abuse API occasionally answers with a *non-attested*
+ *   integrity token (68 bytes instead of the attested 66). Tokens minted from
+ *   it are refused as a cold start, so a fresh VM is tried again before such a
+ *   minter is used.
  *
  * The VM needs a browser-ish global scope, so it runs against a jsdom window in
  * this process rather than in every visitor's browser: the result is
@@ -38,6 +47,24 @@ const REFRESH_AFTER_MS = 55 * 60 * 1000;
 const TOKEN_TTL_MS = 30 * 60 * 1000;
 const TOKEN_CACHE_LIMIT = 200;
 
+/**
+ * A watch page's challenge and `ytcfg` are reusable for many VMs; refetching
+ * them for every minter would cost a full page load. They age out with the
+ * page load they came from.
+ */
+const CHALLENGE_TTL_MS = 30 * 60 * 1000;
+const CHALLENGE_CACHE_LIMIT = 8;
+
+/**
+ * Byte length of the Web Anti-Abuse API's *attested* integrity token. The
+ * non-attested variant is two bytes longer and yields tokens the streaming
+ * server refuses with `streamProtectionStatus: 2`.
+ */
+export const ATTESTED_INTEGRITY_TOKEN_BYTES = 66;
+
+/** How often a fresh BotGuard VM is tried when the API answers non-attested. */
+const MINTER_ATTEMPTS = 8;
+
 interface CachedToken {
   token: string;
   expiresAt: number;
@@ -46,20 +73,64 @@ interface CachedToken {
 interface Challenge {
   /** The watch page's `ytcfg`, which BotGuard reads as `yt.config_`. */
   config: Record<string, unknown>;
+  /** Evaluated to install the VM as `globalThis[globalName]`. */
+  interpreterSource: string;
   globalName: string;
   program: string;
-  interpreterUrl: string;
+  expiresAt: number;
 }
 
 interface Minter {
   mint(videoId: string): Promise<string>;
   expiresAt: number;
+  /** Whether the integrity token behind this minter was the attested variant. */
+  attested: boolean;
+}
+
+interface IntegrityTokenData {
+  integrityToken: string;
+  estimatedTtlSecs: number;
+  mintRefreshThreshold: number;
+  websafeFallbackToken?: string;
 }
 
 const tokens = new Map<string, CachedToken>();
+const challenges = new Map<string, Challenge>();
+const challengeRequests = new Map<string, Promise<Challenge>>();
+
 let minter: Minter | null = null;
 let minterPromise: Promise<Minter> | null = null;
+/** Bumped when a minter is discarded, so an in-flight build cannot revive it. */
+let minterGeneration = 0;
 let dom: JSDOM | null = null;
+
+/** Name the installed BotGuard interpreter publishes on the global object. */
+let vmGlobalName: string | null = null;
+
+/** BotGuard runs on globals, so only one VM may be built at a time. */
+let vmQueue: Promise<unknown> = Promise.resolve();
+
+function exclusive<T>(operation: () => Promise<T>): Promise<T> {
+  const result = vmQueue.then(operation, operation);
+  vmQueue = result.then(
+    () => undefined,
+    () => undefined,
+  );
+  return result;
+}
+
+/**
+ * Byte length of a base64url integrity token. The API tags the token variant by
+ * length, so this is how an attested one is told apart.
+ */
+export function integrityTokenByteLength(token: string): number {
+  return Buffer.from(token, "base64url").length;
+}
+
+/** Whether the Web Anti-Abuse API issued an attested integrity token. */
+export function isAttestedIntegrityToken(token: string): boolean {
+  return integrityTokenByteLength(token) === ATTESTED_INTEGRITY_TOKEN_BYTES;
+}
 
 /**
  * BotGuard's interpreter expects a browser global scope. jsdom supplies one;
@@ -90,8 +161,34 @@ function ensureBrowserGlobals(): JSDOM {
 }
 
 /**
- * Read a video's watch page and pull out the attestation challenge and the
- * `ytcfg` it was issued with. Both are only usable together.
+ * Install a *fresh* BotGuard VM from the challenge's interpreter and return the
+ * client that drives it. The previous VM is dropped first: its snapshots grow
+ * an internal buffer, so reusing it would produce longer, refused tokens.
+ */
+async function createBotGuardVm(challenge: Challenge): Promise<BotGuardClient> {
+  const page = ensureBrowserGlobals();
+
+  if (vmGlobalName) delete (globalThis as Record<string, unknown>)[vmGlobalName];
+
+  // The interpreter reads `yt.config_.EVENT_ID` from the page config.
+  const config = { config_: challenge.config };
+  Object.assign(globalThis, { yt: config });
+  (page.window as Record<string, unknown>).yt = config;
+
+  new Function(challenge.interpreterSource)();
+  vmGlobalName = challenge.globalName;
+
+  return BotGuardClient.create({
+    program: challenge.program,
+    globalName: challenge.globalName,
+    globalObject: globalThis,
+  });
+}
+
+/**
+ * Read a video's watch page and pull out the attestation challenge, the
+ * `ytcfg` it was issued with, and the interpreter that runs it. All three are
+ * only usable together.
  */
 async function fetchChallenge(videoId: string): Promise<Challenge> {
   const response = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
@@ -122,15 +219,46 @@ async function fetchChallenge(videoId: string): Promise<Challenge> {
     throw new Error("YouTube watch page's attestation challenge is incomplete");
   }
 
+  const interpreter = await fetch(
+    interpreterUrl.startsWith("//") ? `https:${interpreterUrl}` : interpreterUrl,
+  );
+  if (!interpreter.ok) {
+    throw new Error(`Could not load the BotGuard interpreter (${interpreter.status})`);
+  }
+
   return {
     config: JSON.parse(configText),
+    interpreterSource: await interpreter.text(),
     globalName: String(challenge.globalName),
     program: String(challenge.program),
-    interpreterUrl: interpreterUrl.startsWith("//") ? `https:${interpreterUrl}` : interpreterUrl,
+    expiresAt: Date.now() + CHALLENGE_TTL_MS,
   };
 }
 
-async function generateIntegrityToken(botguardResponse: string): Promise<any> {
+async function getChallenge(videoId: string): Promise<Challenge> {
+  const cached = challenges.get(videoId);
+  if (cached && cached.expiresAt > Date.now()) return cached;
+
+  const pending = challengeRequests.get(videoId);
+  if (pending) return pending;
+
+  const request = fetchChallenge(videoId)
+    .then((challenge) => {
+      while (challenges.size >= CHALLENGE_CACHE_LIMIT) {
+        const oldest = challenges.keys().next().value;
+        if (oldest === undefined) break;
+        challenges.delete(oldest);
+      }
+      challenges.set(videoId, challenge);
+      return challenge;
+    })
+    .finally(() => challengeRequests.delete(videoId));
+
+  challengeRequests.set(videoId, request);
+  return request;
+}
+
+async function generateIntegrityToken(botguardResponse: string): Promise<IntegrityTokenData> {
   const response = await fetch("https://www.youtube.com/api/jnn/v1/GenerateIT", {
     method: "POST",
     headers: getHeaders() as Record<string, string>,
@@ -140,77 +268,110 @@ async function generateIntegrityToken(botguardResponse: string): Promise<any> {
   if (!response.ok) {
     throw new Error(`Web Anti-Abuse API answered ${response.status}`);
   }
-  return response.json();
-}
 
-async function createMinter(videoId: string): Promise<Minter> {
-  const page = ensureBrowserGlobals();
-  const challenge = await fetchChallenge(videoId);
-
-  // The interpreter is evaluated in this realm, so the page config has to be
-  // installed before it runs: BotGuard reads `yt.config_.EVENT_ID` from it.
-  const config = { config_: challenge.config };
-  Object.assign(globalThis, { yt: config });
-  (page.window as any).yt = config;
-
-  const interpreter = await fetch(challenge.interpreterUrl);
-  if (!interpreter.ok) {
-    throw new Error(`Could not load the BotGuard interpreter (${interpreter.status})`);
-  }
-  new Function(await interpreter.text())();
-
-  const botGuard = await BotGuardClient.create({
-    program: challenge.program,
-    globalName: challenge.globalName,
-    globalObject: globalThis,
-  });
-
-  // BotGuard fills this array with a function that produces the minter.
-  const webPoSignalOutput: WebPoSignalOutput = [];
-  const botguardResponse = await botGuard.snapshot({ webPoSignalOutput });
-
-  const integrity = await generateIntegrityToken(botguardResponse);
-  const [integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken] = integrity;
+  const [integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken] =
+    (await response.json()) as [string, number, number, string | undefined];
   if (!integrityToken) {
     throw new Error("Web Anti-Abuse API returned no integrity token");
   }
 
-  const webPoMinter = await WebPoMinter.create(
-    { integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken },
-    webPoSignalOutput,
-  );
+  return { integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken };
+}
 
-  const ttlMs =
-    Number.isFinite(estimatedTtlSecs) && estimatedTtlSecs > 0
-      ? Math.min(estimatedTtlSecs * 1000, REFRESH_AFTER_MS)
-      : REFRESH_AFTER_MS;
+function mintingTtlMs(estimatedTtlSecs: number): number {
+  return Number.isFinite(estimatedTtlSecs) && estimatedTtlSecs > 0
+    ? Math.min(estimatedTtlSecs * 1000, REFRESH_AFTER_MS)
+    : REFRESH_AFTER_MS;
+}
 
+function makeMinter(webPoMinter: WebPoMinter, estimatedTtlSecs: number, attested: boolean): Minter {
   return {
     mint: (contentId: string) => webPoMinter.mintAsWebsafeString(contentId),
-    expiresAt: Date.now() + ttlMs,
+    expiresAt: Date.now() + mintingTtlMs(estimatedTtlSecs),
+    attested,
   };
+}
+
+/**
+ * Build a minter from a freshly installed BotGuard VM.
+ *
+ * The Web Anti-Abuse API occasionally issues a non-attested integrity token;
+ * tokens minted from it are refused by the streaming server. When that happens
+ * the VM is rebuilt and the snapshot taken again, which is the only thing that
+ * changes the outcome.
+ */
+async function createMinter(videoId: string): Promise<Minter> {
+  return exclusive(async () => {
+    let lastMinter: Minter | null = null;
+
+    for (let attempt = 1; attempt <= MINTER_ATTEMPTS; attempt += 1) {
+      const challenge = await getChallenge(videoId);
+      const botGuard = await createBotGuardVm(challenge);
+
+      // BotGuard fills this array with a function that produces the minter.
+      const webPoSignalOutput: WebPoSignalOutput = [];
+      const botguardResponse = await botGuard.snapshot({ webPoSignalOutput });
+      const integrity = await generateIntegrityToken(botguardResponse);
+      const attested = isAttestedIntegrityToken(integrity.integrityToken);
+
+      const webPoMinter = await WebPoMinter.create(integrity, webPoSignalOutput);
+      const created = makeMinter(webPoMinter, integrity.estimatedTtlSecs, attested);
+      if (attested) return created;
+
+      lastMinter = created;
+      logger.warn(
+        {
+          videoId,
+          attempt,
+          integrityTokenBytes: integrityTokenByteLength(integrity.integrityToken),
+        },
+        "PO token minter is not attested; retrying with a fresh BotGuard VM",
+      );
+    }
+
+    // Every attempt came back non-attested: keep the last minter (unprotected
+    // videos do not need a token, and protected ones will ask for a renewal),
+    // and drop the challenge so the next call starts from a fresh page load.
+    challenges.delete(videoId);
+    logger.error(
+      { videoId, attempts: MINTER_ATTEMPTS },
+      "PO token minter stayed non-attested; serving its tokens anyway",
+    );
+    if (!lastMinter) throw new Error("Could not create a PO token minter");
+    return lastMinter;
+  });
 }
 
 async function getMinter(videoId: string): Promise<Minter> {
   if (minter && minter.expiresAt > Date.now()) return minter;
 
   if (!minterPromise) {
-    minterPromise = createMinter(videoId)
+    const generation = minterGeneration;
+    const request = createMinter(videoId)
       .then((created) => {
-        minter = created;
+        if (generation === minterGeneration) minter = created;
         return created;
       })
-      .catch((error) => {
-        // Do not cache failures: a later request may succeed.
-        minterPromise = null;
-        throw error;
-      })
       .finally(() => {
-        minterPromise = null;
+        // A discarded build must not clear the promise of the build that
+        // replaced it.
+        if (minterPromise === request) minterPromise = null;
       });
+    minterPromise = request;
   }
 
   return minterPromise;
+}
+
+/**
+ * Drop the cached minter. Called when the streaming server refused freshly
+ * minted tokens: at that point the minter's BotGuard snapshot is suspect, and
+ * rebuilding it (a new VM) is the only way to mint a token the server accepts.
+ */
+function discardMinter(): void {
+  minter = null;
+  minterPromise = null;
+  minterGeneration += 1;
 }
 
 function pruneTokens(now: number): void {
@@ -230,14 +391,19 @@ function pruneTokens(now: number): void {
  *
  * `refresh` drops the cached token first. The player asks for that when the
  * streaming server rejects the attestation: reusing the same token would keep
- * being rejected, and only a newly minted one can recover the session.
+ * being rejected, and only a newly minted one can recover the session. The
+ * minter is dropped too, because a minter whose tokens are all refused cannot
+ * be fixed by minting another token from it.
  */
 export async function getPoToken(
   videoId: string,
   options: { refresh?: boolean } = {},
 ): Promise<string | null> {
   const now = Date.now();
-  if (options.refresh) tokens.delete(videoId);
+  if (options.refresh) {
+    tokens.delete(videoId);
+    discardMinter();
+  }
   const cached = tokens.get(videoId);
   if (cached && cached.expiresAt > now) return cached.token;
 

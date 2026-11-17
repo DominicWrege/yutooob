@@ -111,7 +111,9 @@ class SabrBackoff extends Error {
  *
  * Status 2 means "attestation pending", 3 "rejected"; googlevideo's own
  * `SabrStream` mints a new token for both. Resending the current request would
- * only repeat the stale token, so the adapter rebuilds it instead.
+ * only repeat the stale token, so the adapter rebuilds it instead; the backend
+ * rebuilds its BotGuard minter for that refresh as well, because a minter whose
+ * tokens are all refused cannot be fixed by minting another token from it.
  */
 class SabrAttestation extends Error {
   constructor(
