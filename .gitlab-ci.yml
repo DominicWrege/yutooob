@@ -40,12 +40,22 @@ checks:
 # the runner never runs `pnpm install`. That matters here: pnpm would resolve
 # optional native bindings against the runner's musl userland while the glibc
 # node it runs under wants the gnu ones.
+#
+# The runner's default image is Alpine, and everything in the shell comes from
+# the Nix store: glibc, node, Chromium. Native addons pick their binding by
+# sniffing the host for musl (`/usr/bin/ldd`), so on Alpine rolldown looked for
+# a musl binary while the glibc node loaded gnu ones and vite could not start.
+# A glibc userland matches the toolchain.
 e2e:
   stage: check
   tags: [nix]
+  image: debian:stable-slim
   variables:
     # Outside the checkout, so the copy below cannot shadow it.
     TEST_DATABASE_PATH: /tmp/yutooob-e2e.db
+    # The node_modules below is the one Nix installed; a pnpm that reinstalls
+    # before running the script would resolve bindings against the runner again.
+    npm_config_verify_deps_before_run: "false"
   script:
     - cp -a "$(nix build .#e2e-tree --print-out-paths)/source/." .
     # Store paths are read-only, and the suite and vite both write next to the
