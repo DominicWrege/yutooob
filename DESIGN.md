@@ -1110,7 +1110,11 @@ the env var is the only way a Nix build can know its revision.
 ### 5.5.1 Control bar, menus and the playlist queue
 
 The player draws its own chrome (`components/video/PlayerControls.vue`) over the
-video element; the native controls are switched off in the composable. The bar
+video element; the native controls are switched off in the composable. The
+element itself is created once, imperatively, and reused when the next video of a
+queue is selected, so the watch page only replaces itself with a skeleton for the
+first video: unmounting the player subtree while it is playing would detach that
+element and leave the audio running with a black picture. The bar
 has the transport, the time, the seek track, the quality, speed and subtitle
 shortcuts, volume and a gear.
 

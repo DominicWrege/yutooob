@@ -62,6 +62,16 @@ test.describe("Playlist panel", () => {
     await expect(first).toHaveAttribute("aria-current", "true");
     await expect(second).not.toHaveAttribute("aria-current", "true");
 
+    // Let the first video build its player before switching: the player is
+    // created once and reused, so at this point it owns a live <video> element.
+    const video = page.locator("#player-container video");
+    await expect(video).toHaveCount(1);
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth), {
+        timeout: 60_000,
+      })
+      .toBeGreaterThan(0);
+
     await second.click();
     await expect(page).toHaveURL(new RegExp(`v=${SECOND}.*list=PLTEST123`));
     await expect(panel).toContainText("2 / 2");
@@ -73,6 +83,17 @@ test.describe("Playlist panel", () => {
       "aria-current",
       "true",
     );
+
+    // Switching must keep that player attached. Shaka is attached to the
+    // imperatively created <video>, so a page-level remount used to leave it
+    // detached: the next video played sound into a black rectangle while a
+    // fresh, empty container was mounted on screen.
+    await expect(video).toHaveCount(1);
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth), {
+        timeout: 60_000,
+      })
+      .toBeGreaterThan(0);
 
     // The panel closes from its header and reopens from the playlist chip.
     await panel.getByRole("button", { name: "Hide playlist" }).click();

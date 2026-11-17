@@ -561,6 +561,17 @@ export function useYoutubePlayer(
         throw new Error("No SABR streaming data available for this video");
       }
 
+      // The container is Vue's, the <video> is not: if the page swapped the
+      // player subtree out (an error state, a route change) while this player
+      // was alive, the element it is attached to is detached from the document
+      // and would play sound with no picture. Rebuild against the container
+      // that is on screen now.
+      if (player.value && !mediaElement.value?.isConnected) {
+        await player.value.destroy();
+        player.value = null;
+        mediaElement.value = null;
+      }
+
       // 2. Create Shaka player (once, reused across videos)
       if (!player.value) {
         const container = containerRef.value;

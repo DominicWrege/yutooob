@@ -452,7 +452,14 @@ onBeforeUnmount(() => {
 async function loadVideo() {
   const id = route.query.v as string;
   if (!id) return;
-  loading.value = true;
+  // Only the first video may swap the whole page for the skeleton. The player
+  // creates its `<video>` imperatively and Shaka is attached to that element,
+  // so unmounting this subtree to load the next video in a queue leaves the old
+  // element detached: it keeps playing sound into nothing while the remounted
+  // container stays empty (a black player). Keep the page mounted and let the
+  // player's own loading overlay cover the swap.
+  const firstVideo = video.value === null;
+  loading.value = firstVideo;
   error.value = null;
   try {
     const data = await getVideo(id);
