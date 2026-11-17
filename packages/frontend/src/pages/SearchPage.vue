@@ -72,7 +72,7 @@ watch(() => route.query.q, doSearch, { immediate: true });
   <div class="p-4">
     <h1 class="text-xl font-semibold mb-4">Results for "{{ route.query.q }}"</h1>
     <p v-if="error" class="text-destructive">{{ error }}</p>
-    <VideoGrid :videos="videos" :loading="loading" />
+    <VideoGrid :videos="videos" :loading="loading" auto-playlist />
 
     <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
     <div v-else-if="loadingMore" class="flex justify-center p-4">

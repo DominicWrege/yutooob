@@ -55,6 +55,9 @@ async function stubYouTube(page: Page): Promise<void> {
     if (pathname.endsWith(`/channel/${CHANNEL_ID}/videos`)) {
       return json({ items: VIDEOS, continuation: null, estimatedResults: VIDEOS.length });
     }
+    if (pathname.endsWith("/search")) {
+      return json({ items: VIDEOS, continuation: null, estimatedResults: VIDEOS.length });
+    }
     if (pathname.includes(`/playlist/${UPLOADS_ID}`)) {
       return json({
         playlist: {
@@ -136,6 +139,74 @@ test.describe("Channel auto playlist", () => {
       "aria-current",
       "true",
     );
+  });
+
+  test("opening a video from search loads its channel's uploads queue", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto("/search?q=stub");
+
+    const card = page.locator(`a[href^="/watch?v=${FIRST}"]`).first();
+    await expect(card).toBeVisible();
+    // Search results mix channels, so they carry each video's own uploads
+    // playlist rather than one playlist for the whole grid.
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${UPLOADS_ID}`);
+
+    await card.click();
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${UPLOADS_ID}$`));
+    const panel = page.getByTestId("playlist-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Uploads from Stub channel" })).toBeVisible();
+    await expect(panel).toContainText("1 / 2");
+  });
+
+  test("opening a video from the subscription feed loads its channel's uploads queue", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({
+        json: {
+          user: {
+            id: 1,
+            username: "alice",
+            email: "alice@example.test",
+            name: "Alice Anderson",
+            groups: [],
+            createdAt: "2026-01-01T00:00:00.000Z",
+          },
+        },
+      }),
+    );
+    await page.route("**/api/subscriptions/feed", (route) =>
+      route.fulfill({
+        json: { items: VIDEOS, continuation: null, refreshing: false },
+      }),
+    );
+    await page.route("**/api/subscriptions", (route) =>
+      route.fulfill({
+        json: {
+          channels: [
+            {
+              id: 1,
+              channelId: CHANNEL_ID,
+              channelName: "Stub channel",
+              channelThumbnail: null,
+              createdAt: "2026-01-01T00:00:00.000Z",
+            },
+          ],
+        },
+      }),
+    );
+
+    await page.goto("/subscriptions");
+
+    const card = page.locator(`a[href^="/watch?v=${FIRST}"]`).first();
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${UPLOADS_ID}`);
+
+    await card.click();
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${UPLOADS_ID}$`));
+    await expect(page.getByTestId("playlist-panel")).toContainText("1 / 2");
   });
 
   test("a video opened outside a channel has no queue", async ({ page }) => {

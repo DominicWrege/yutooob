@@ -120,6 +120,7 @@ async function unsubscribe(channelId: string): Promise<void> {
       <VideoGrid
         :videos="subscriptions.feed"
         :loading="subscriptions.feedLoading && subscriptions.feed.length === 0"
+        auto-playlist
       />
 
       <div

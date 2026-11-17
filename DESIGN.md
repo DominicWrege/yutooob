@@ -1160,6 +1160,13 @@ of that channel with the clicked video marked, and no playlist has to be created
 or cached on our side. Members-only videos are not in the uploads playlist (they
 never play anyway), so those clicks show the queue without a current row.
 
+The same queue follows cards on mixed-channel grids. `VideoCard` takes
+`autoPlaylist`, which derives the uploads playlist from the card video's own
+channel id (`lib/channel.ts`); search results and the subscription feed set it,
+so each card opens its channel's queue even though the grid as a whole belongs
+to no playlist. A grid that already knows its playlist (a playlist page) passes
+`listId` instead, and that always wins, so those cards keep their own queue.
+
 **Two layouts.** The watch page has a standard layout and a theater layout,
 toggled by the last button in the bar (`theater` prop/emit on `PlayerControls`,
 state owned by the page):

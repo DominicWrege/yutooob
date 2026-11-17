@@ -324,8 +324,10 @@ comes before and after. A card on a channel's **Videos** tab carries that
 channel's uploads playlist instead: YouTube mirrors `UC…` channel ids into `UU…`
 uploads playlists, which list the channel's public uploads in upload order, so
 opening a video from a channel starts a transient queue of that channel with the
-clicked video marked — no playlist of our own to create or keep. Related videos
-and search links carry no queue, so the step buttons stay disabled there.
+clicked video marked — no playlist of our own to create or keep. Search results
+and the subscription feed do the same for each card's own channel, so a click
+there also lands in that channel's queue; only related videos carry no queue, and
+there the step buttons stay disabled.
 
 Playback position belongs to the account. While a video plays the watch page
 writes the current time to `/api/progress/:videoId` every ten seconds, and again

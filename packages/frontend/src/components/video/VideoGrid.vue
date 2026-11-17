@@ -11,6 +11,8 @@ defineProps<{
   hideChannel?: boolean;
   /** Playlist these cards belong to, for previous/next on the watch page. */
   listId?: string;
+  /** Give every card its own channel uploads queue (mixed-channel grids). */
+  autoPlaylist?: boolean;
 }>();
 
 /**
@@ -61,6 +63,7 @@ const gridStyle = computed(() => ({
       :video="video"
       :hide-channel="hideChannel"
       :list-id="listId"
+      :auto-playlist="autoPlaylist"
     />
   </div>
 </template>

@@ -1,19 +1,40 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import type { NormalizedVideo } from "@/types";
+import { channelUploadsPlaylistId } from "@/lib/channel";
 import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
 
-const props = defineProps<{ video: NormalizedVideo; hideChannel?: boolean; listId?: string }>();
+const props = defineProps<{
+  video: NormalizedVideo;
+  hideChannel?: boolean;
+  /** Playlist this card belongs to, when the surrounding grid knows one. */
+  listId?: string;
+  /**
+   * Derive a transient queue from the video's own channel. Used where the grid
+   * mixes channels (search results, the subscription feed): the uploads
+   * playlist is not one grid-wide playlist but one per card.
+   */
+  autoPlaylist?: boolean;
+}>();
 
 /**
  * Where the card links. A card shown inside a playlist carries the playlist id,
- * so the watch page can offer previous/next within that playlist.
+ * so the watch page can offer previous/next within that playlist. With
+ * `autoPlaylist` the queue is the card's channel uploads playlist instead; an
+ * explicit `listId` always wins, so playlist pages keep their own queue.
  */
+const playlistId = computed(
+  () =>
+    props.listId ??
+    (props.autoPlaylist ? channelUploadsPlaylistId(props.video.channel.id) : undefined),
+);
+
 function watchLocation(videoId: string) {
   return {
     path: "/watch",
-    query: props.listId ? { v: videoId, list: props.listId } : { v: videoId },
+    query: playlistId.value ? { v: videoId, list: playlistId.value } : { v: videoId },
   };
 }
 

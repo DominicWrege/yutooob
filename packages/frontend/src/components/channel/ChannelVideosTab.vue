@@ -5,20 +5,17 @@ import { usePagedList } from "@/composables/usePagedList";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedVideo } from "@/types";
 import VideoGrid from "@/components/video/VideoGrid.vue";
+import { channelUploadsPlaylistId } from "@/lib/channel";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
 const props = defineProps<{ channelId: string }>();
 
 /**
  * A channel already has exactly the queue this page wants: its uploads
- * playlist. YouTube mirrors `UC…` channel ids into `UU…`, which lists the
- * channel's videos in upload order, so passing it with every card opens the
- * watch page in a transient channel queue — the clicked video marked, previous
- * and next walking the rest — without inventing a playlist of our own.
+ * playlist. Passing it with every card opens the watch page in a transient
+ * channel queue — the clicked video marked, previous and next walking the rest.
  */
-const uploadsListId = computed(() =>
-  props.channelId.startsWith("UC") ? `UU${props.channelId.slice(2)}` : undefined,
-);
+const uploadsListId = computed(() => channelUploadsPlaylistId(props.channelId));
 
 const { getChannelVideos } = useYouTube();
 const { items, continuation, loading, loadingMore, error, load, loadMore } =
