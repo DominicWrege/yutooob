@@ -129,8 +129,10 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
       feed.value = [...feed.value, ...data.items.filter((video) => !seen.has(video.id))];
       feedContinuation.value = data.continuation ?? null;
     } catch (e: any) {
-      // A stale cursor just ends the feed; anything else is worth showing.
-      if (isExpiredCursor(e)) feedContinuation.value = null;
+      // The backend keeps cursors in memory, so a restart (a deploy) or the
+      // cursor's time-to-live strands the feed: it would 410 on every scroll
+      // until the page was reloaded. Start over from the first page instead.
+      if (isExpiredCursor(e)) void fetchFeed();
       else error.value = e.message;
     } finally {
       feedLoadingMore.value = false;

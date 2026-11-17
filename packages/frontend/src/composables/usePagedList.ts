@@ -14,10 +14,17 @@ export interface PagedList<T> {
 }
 
 /**
- * Cursor-paged list state shared by the channel tabs and the playlist page.
- * A first page replaces the list, "load more" appends, a stale cursor stops
- * paging instead of retrying, and only the newest request may write results —
- * so a quick tab switch cannot be overwritten by a slower response.
+ * Cursor-paged list state shared by the channel tabs, the playlist page and
+ * search. A first page replaces the list, "load more" appends, and only the
+ * newest request may write results — so a quick tab switch cannot be
+ * overwritten by a slower response.
+ *
+ * The server holds cursors in memory, so one can be gone while its list is
+ * still on screen: a backend restart (a deploy) or the cursor's time-to-live
+ * invalidates it. That used to strand the list — every further scroll answered
+ * 410 and stopped — until the visitor reloaded the page. Such a list now
+ * restarts from its first page, which is the state a reload would have
+ * produced, and keeps paging.
  */
 export function usePagedList<T>(
   fetchPage: (continuation?: string) => Promise<PaginatedResponse<T>>,
@@ -52,6 +59,26 @@ export function usePagedList<T>(
     }
   }
 
+  /**
+   * Replace the list with a fresh first page because its cursor died. The items
+   * on screen stay until the replacement arrives, so this costs one request and
+   * no flicker; the caller keeps the old continuation otherwise.
+   */
+  async function restart(): Promise<void> {
+    const current = ++token;
+
+    try {
+      const page = await fetchPage();
+      if (current !== token) return;
+      items.value = page.items;
+      continuation.value = page.continuation ?? null;
+      total.value = page.estimatedResults ?? null;
+      error.value = null;
+    } catch (e: any) {
+      if (current === token) error.value = e?.message ?? "Could not load this list";
+    }
+  }
+
   async function loadMore(): Promise<void> {
     if (!continuation.value || loadingMore.value) return;
 
@@ -65,11 +92,18 @@ export function usePagedList<T>(
       total.value = page.estimatedResults ?? total.value;
     } catch (e: any) {
       if (current !== token) return;
-      // A dead cursor is not worth reporting: keep what is shown and stop paging.
-      if (isExpiredCursor(e)) continuation.value = null;
-      else error.value = e?.message ?? "Could not load more";
+      if (isExpiredCursor(e)) {
+        // The list is still on screen but the server no longer knows its
+        // cursor; starting over is the only way to keep loading.
+        await restart();
+        return;
+      }
+      error.value = e?.message ?? "Could not load more";
     } finally {
-      if (current === token) loadingMore.value = false;
+      // Clear the flag even when a newer request superseded this one: the flag
+      // guards this list, not one request, and leaving it set would stop the
+      // sentinel from ever firing again.
+      loadingMore.value = false;
     }
   }
 

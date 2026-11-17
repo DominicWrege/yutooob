@@ -21,6 +21,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useToast } from "@/composables/useToast";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { segmentLabel } from "@/lib/sponsorBlock";
+import { isExpiredCursor } from "@/lib/api";
 import type { NormalizedPlaylistDetails, NormalizedVideo, NormalizedVideoDetails } from "@/types";
 import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -148,6 +149,13 @@ async function loadPlaylistPage(cursor?: string): Promise<void> {
     playlistContinuation.value = page.continuation ?? null;
   } catch (error) {
     console.warn("[Playlist] Could not load the playlist queue", error);
+    // The backend keeps cursors in memory, so a restart (a deploy) strands the
+    // queue that is already on screen: the panel would never page again. Start
+    // it over from its first page instead.
+    if (cursor && isExpiredCursor(error)) {
+      await loadPlaylistPage();
+      return;
+    }
     if (!cursor) {
       playlistDetails.value = null;
       playlistQueue.value = [];

@@ -683,9 +683,12 @@ member, creator and hearted flags the watch page renders.
 
 All paginated endpoints return a `PaginatedResponse` envelope with a
 `continuation` cursor, and pass it back as `?continuation=`. Search and channel
-cursors refer to a live feed held by the backend: they are single-use, expire
-after ten minutes and answer `410` once stale, so a client restarts the listing
-rather than retrying forever. The subscription feed's cursor is an offset into
+cursors refer to a live feed held by the backend: they are single-use and expire
+after ten minutes, and a restart of the backend drops them all, so they answer
+`410` once stale. The SPA treats that as "the listing has to start over": it
+fetches the first page again, keeping the items already on screen until the
+replacement arrives, instead of stopping at the last loaded page until the
+visitor reloads. The subscription feed's cursor is an offset into
 its merged ordering and answers `400` when it cannot be decoded. Authenticated
 endpoints use the `yutooob_session` HttpOnly cookie.
 

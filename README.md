@@ -240,8 +240,10 @@ Current endpoints:
 | `GET` | `/api/health` | Health check |
 
 Pagination cursors are opaque: search, channel, playlist and comment cursors are
-single-use and answer `410` once stale, while the feed's offset cursor answers
-`400` if it cannot be decoded.
+single-use and answer `410` once stale (ten minutes, or any backend restart),
+while the feed's offset cursor answers `400` if it cannot be decoded. A grid
+holding a stale cursor restarts from its first page on its own, so it keeps
+loading instead of waiting for a page reload.
 API routes are rate limited per client (see `RATE_LIMIT_MAX`), and `429`
 responses carry `Retry-After`.
 
