@@ -1165,15 +1165,18 @@ possible: a video opened without `list` shows neither, and the first and last
 entries of a playlist show only the one that leads somewhere.
 
 Channel videos get the same queue without a stored playlist. YouTube mirrors a
-`UC…` channel id into a `UU…` uploads playlist holding that channel's public
-uploads in upload order, so `ChannelVideosTab` appends `?list=UU…` to every card
-it renders: opening a video from a channel's Videos tab starts a transient queue
-of that channel with the clicked video marked, and no playlist has to be created
-or cached on our side. Members-only videos are not in the uploads playlist (they
-never play anyway), so those clicks show the queue without a current row.
+`UC…` channel id into the generated channel playlists, and `ChannelVideosTab`
+uses the long-form one: `UULF…` lists the channel's non-Shorts, non-live uploads
+in upload order, so appending `?list=UULF…` to every card starts a transient
+queue of that channel with the clicked video marked, and no playlist has to be
+created or cached on our side. The all-uploads `UU…` mirror is deliberately not
+used — it also holds the channel's Shorts and past live streams, which the
+Videos tab never shows but which would appear as queue steps. Members-only
+videos are in neither list (they never play anyway), so those clicks show the
+queue without a current row.
 
 The same queue follows cards on mixed-channel grids. `VideoCard` takes
-`autoPlaylist`, which derives the uploads playlist from the card video's own
+`autoPlaylist`, which derives the video playlist from the card video's own
 channel id (`lib/channel.ts`); search results and the subscription feed set it,
 so each card opens its channel's queue even though the grid as a whole belongs
 to no playlist. A grid that already knows its playlist (a playlist page) passes
@@ -1225,7 +1228,7 @@ page; reaching the bottom of the list pulls the next playlist page. A chip besid
 Subscribe (`playlist-toggle`) shows the playlist title and position and
 collapses or reopens the panel; the state is per visit, not a stored preference.
 The subtitle leaves the channel out when the title already names it, so a
-channel's "Uploads from …" queue does not print the channel twice.
+playlist titled after its channel does not print the channel twice.
 
 ### 5.6 Key shadcn-vue Components Used
 

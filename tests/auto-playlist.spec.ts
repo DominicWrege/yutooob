@@ -1,16 +1,20 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { channelVideosPlaylistId } from "../packages/frontend/src/lib/channel";
+
 /**
  * Channel videos open in a transient queue: the card carries the channel's
- * uploads playlist (`UU…`, YouTube's own all-uploads playlist in upload order),
- * so the watch page shows the channel queue with the clicked video marked.
+ * video playlist (`UULF…`, YouTube's generated long-form uploads list in upload
+ * order), so the watch page shows the channel queue with the clicked video
+ * marked. The all-uploads `UU…` list is not used: it also holds the channel's
+ * Shorts and past live streams, which would appear as queue steps.
  *
  * Everything under `/api/youtube` is stubbed, so the test never touches
  * YouTube: the assertions are about the link the channel page builds and how
  * the watch page renders that queue.
  */
 const CHANNEL_ID = "UCStubStubStubStubStubSt";
-const UPLOADS_ID = "UUStubStubStubStubStubSt";
+const VIDEOS_ID = "UULFStubStubStubStubStubSt";
 const FIRST = "J2aJlb-bmuM";
 const SECOND = "dQw4w9WgXcQ";
 
@@ -58,11 +62,11 @@ async function stubYouTube(page: Page): Promise<void> {
     if (pathname.endsWith("/search")) {
       return json({ items: VIDEOS, continuation: null, estimatedResults: VIDEOS.length });
     }
-    if (pathname.includes(`/playlist/${UPLOADS_ID}`)) {
+    if (pathname.includes(`/playlist/${VIDEOS_ID}`)) {
       return json({
         playlist: {
-          id: UPLOADS_ID,
-          title: "Uploads from Stub channel",
+          id: VIDEOS_ID,
+          title: "Videos from Stub channel",
           description: null,
           thumbnails: [],
           videoCount: VIDEOS.length,
@@ -97,22 +101,30 @@ test.describe("Channel auto playlist", () => {
     await stubYouTube(page);
   });
 
-  test("opening a video from a channel loads the channel's uploads queue", async ({ page }) => {
+  test("the queue is the long-form video playlist, not the all-uploads one", () => {
+    // `UULF…` excludes Shorts and past live streams, which the Videos tab never
+    // shows; the all-uploads `UU…` mirror would put them between normal videos.
+    expect(channelVideosPlaylistId(CHANNEL_ID)).toBe("UULF" + CHANNEL_ID.slice(2));
+    expect(channelVideosPlaylistId("not-a-channel")).toBeUndefined();
+    expect(channelVideosPlaylistId(null)).toBeUndefined();
+  });
+
+  test("opening a video from a channel loads the channel's video queue", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/channel/${CHANNEL_ID}`);
 
     const card = page.locator(`a[href^="/watch?v=${FIRST}"]`).first();
     await expect(card).toBeVisible();
-    // The Videos tab opens a transient queue, not a bare video: the uploads
-    // playlist id rides along in the link.
-    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${UPLOADS_ID}`);
+    // The Videos tab opens a transient queue, not a bare video: the playlist
+    // id rides along in the link.
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${VIDEOS_ID}`);
 
     await card.click();
-    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${UPLOADS_ID}$`));
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${VIDEOS_ID}$`));
 
     const panel = page.getByTestId("playlist-panel");
     await expect(panel).toBeVisible();
-    await expect(panel.getByRole("link", { name: "Uploads from Stub channel" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Videos from Stub channel" })).toBeVisible();
     await expect(panel).toContainText("1 / 2");
     await expect(panel.getByRole("button", { name: /First channel video/ })).toHaveAttribute(
       "aria-current",
@@ -124,12 +136,12 @@ test.describe("Channel auto playlist", () => {
     );
     // The chip names the queue and the position within it.
     const chip = page.getByTestId("playlist-toggle");
-    await expect(chip).toContainText("Uploads from Stub channel");
+    await expect(chip).toContainText("Videos from Stub channel");
     await expect(chip).toContainText("1/2");
 
-    // Picking another upload continues in the same channel queue.
+    // Picking another video continues in the same channel queue.
     await panel.getByRole("button", { name: /Second channel video/ }).click();
-    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${SECOND}&list=${UPLOADS_ID}$`));
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${SECOND}&list=${VIDEOS_ID}$`));
     await expect(panel).toContainText("2 / 2");
     await expect(panel.getByRole("button", { name: /Second channel video/ })).toHaveAttribute(
       "aria-current",
@@ -141,25 +153,25 @@ test.describe("Channel auto playlist", () => {
     );
   });
 
-  test("opening a video from search loads its channel's uploads queue", async ({ page }) => {
+  test("opening a video from search loads its channel's video queue", async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/search?q=stub");
 
     const card = page.locator(`a[href^="/watch?v=${FIRST}"]`).first();
     await expect(card).toBeVisible();
-    // Search results mix channels, so they carry each video's own uploads
+    // Search results mix channels, so they carry each video's own video
     // playlist rather than one playlist for the whole grid.
-    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${UPLOADS_ID}`);
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${VIDEOS_ID}`);
 
     await card.click();
-    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${UPLOADS_ID}$`));
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${VIDEOS_ID}$`));
     const panel = page.getByTestId("playlist-panel");
     await expect(panel).toBeVisible();
-    await expect(panel.getByRole("link", { name: "Uploads from Stub channel" })).toBeVisible();
+    await expect(panel.getByRole("link", { name: "Videos from Stub channel" })).toBeVisible();
     await expect(panel).toContainText("1 / 2");
   });
 
-  test("opening a video from the subscription feed loads its channel's uploads queue", async ({
+  test("opening a video from the subscription feed loads its channel's video queue", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -202,10 +214,10 @@ test.describe("Channel auto playlist", () => {
 
     const card = page.locator(`a[href^="/watch?v=${FIRST}"]`).first();
     await expect(card).toBeVisible();
-    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${UPLOADS_ID}`);
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${VIDEOS_ID}`);
 
     await card.click();
-    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${UPLOADS_ID}$`));
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=${VIDEOS_ID}$`));
     await expect(page.getByTestId("playlist-panel")).toContainText("1 / 2");
   });
 

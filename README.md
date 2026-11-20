@@ -323,13 +323,15 @@ the rest of the settings and take effect immediately.
 The queue comes from the card that was clicked. A card on a playlist page links
 to `/watch?v=…&list=…`, and the watch page fetches that playlist to know what
 comes before and after. A card on a channel's **Videos** tab carries that
-channel's uploads playlist instead: YouTube mirrors `UC…` channel ids into `UU…`
-uploads playlists, which list the channel's public uploads in upload order, so
+channel's video playlist instead: YouTube mirrors `UC…` channel ids into `UULF…`
+playlists, which list the channel's long-form uploads in upload order, so
 opening a video from a channel starts a transient queue of that channel with the
-clicked video marked — no playlist of our own to create or keep. Search results
-and the subscription feed do the same for each card's own channel, so a click
-there also lands in that channel's queue; only related videos carry no queue, and
-there the step buttons stay disabled.
+clicked video marked — no playlist of our own to create or keep. The
+all-uploads `UU…` mirror is not used: it also holds the channel's Shorts and
+past live streams, which would appear as steps between ordinary videos. Search
+results and the subscription feed do the same for each card's own channel, so a
+click there also lands in that channel's queue; only related videos carry no
+queue, and there the step buttons stay disabled.
 
 Playback position belongs to the account. While a video plays the watch page
 writes the current time to `/api/progress/:videoId` every ten seconds, and again

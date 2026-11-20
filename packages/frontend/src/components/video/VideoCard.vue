@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { NormalizedVideo } from "@/types";
-import { channelUploadsPlaylistId } from "@/lib/channel";
+import { channelVideosPlaylistId } from "@/lib/channel";
 import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
@@ -13,8 +13,8 @@ const props = defineProps<{
   listId?: string;
   /**
    * Derive a transient queue from the video's own channel. Used where the grid
-   * mixes channels (search results, the subscription feed): the uploads
-   * playlist is not one grid-wide playlist but one per card.
+   * mixes channels (search results, the subscription feed): the playlist is not
+   * one grid-wide playlist but one per card.
    */
   autoPlaylist?: boolean;
 }>();
@@ -22,13 +22,13 @@ const props = defineProps<{
 /**
  * Where the card links. A card shown inside a playlist carries the playlist id,
  * so the watch page can offer previous/next within that playlist. With
- * `autoPlaylist` the queue is the card's channel uploads playlist instead; an
+ * `autoPlaylist` the queue is the card's channel video playlist instead; an
  * explicit `listId` always wins, so playlist pages keep their own queue.
  */
 const playlistId = computed(
   () =>
     props.listId ??
-    (props.autoPlaylist ? channelUploadsPlaylistId(props.video.channel.id) : undefined),
+    (props.autoPlaylist ? channelVideosPlaylistId(props.video.channel.id) : undefined),
 );
 
 function watchLocation(videoId: string) {

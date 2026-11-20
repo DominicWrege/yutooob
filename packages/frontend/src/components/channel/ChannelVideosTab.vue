@@ -5,17 +5,17 @@ import { usePagedList } from "@/composables/usePagedList";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedVideo } from "@/types";
 import VideoGrid from "@/components/video/VideoGrid.vue";
-import { channelUploadsPlaylistId } from "@/lib/channel";
+import { channelVideosPlaylistId } from "@/lib/channel";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
 const props = defineProps<{ channelId: string }>();
 
 /**
- * A channel already has exactly the queue this page wants: its uploads
- * playlist. Passing it with every card opens the watch page in a transient
- * channel queue — the clicked video marked, previous and next walking the rest.
+ * A channel already has exactly the queue this page wants: its video playlist.
+ * Passing it with every card opens the watch page in a transient channel queue —
+ * the clicked video marked, previous and next walking the rest.
  */
-const uploadsListId = computed(() => channelUploadsPlaylistId(props.channelId));
+const videosListId = computed(() => channelVideosPlaylistId(props.channelId));
 
 const { getChannelVideos } = useYouTube();
 const { items, continuation, loading, loadingMore, error, load, loadMore } =
@@ -29,7 +29,7 @@ onMounted(load);
 
 <template>
   <p v-if="error" class="px-4 pb-4 text-sm text-destructive">{{ error }}</p>
-  <VideoGrid :videos="items" :loading="loading" hide-channel :list-id="uploadsListId" />
+  <VideoGrid :videos="items" :loading="loading" hide-channel :list-id="videosListId" />
 
   <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
   <div v-else-if="loadingMore" class="flex justify-center p-4">
