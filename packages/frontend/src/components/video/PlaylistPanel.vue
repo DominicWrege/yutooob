@@ -2,7 +2,7 @@
 import { computed, nextTick, useTemplateRef, watch } from "vue";
 import { ListVideo, Play, X } from "@lucide/vue";
 import type { NormalizedPlaylistDetails, NormalizedVideo } from "@/types";
-import { formatDuration } from "@/lib/utils";
+import { formatDuration, formatViewCount } from "@/lib/utils";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
@@ -74,6 +74,12 @@ watch(
 
 function thumbnail(video: NormalizedVideo): string {
   return video.thumbnails.at(-1)?.url ?? "";
+}
+
+/** The second line of a row: who published it, and how often it was watched. */
+function byline(video: NormalizedVideo): string {
+  const views = formatViewCount(video.viewCount);
+  return views ? `${video.channel.name} · ${views}` : video.channel.name;
 }
 
 /**
@@ -156,7 +162,7 @@ const channelLabel = computed(() => {
           <span class="min-w-0 flex-1 pt-0.5">
             <span class="line-clamp-2 text-xs leading-snug font-medium">{{ video.title }}</span>
             <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">
-              {{ video.channel.name }}
+              {{ byline(video) }}
             </span>
           </span>
         </button>
@@ -211,7 +217,7 @@ const channelLabel = computed(() => {
             {{ video.title }}
           </span>
           <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">
-            {{ video.channel.name }}
+            {{ byline(video) }}
           </span>
         </button>
       </li>

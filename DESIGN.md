@@ -345,7 +345,11 @@ link to the normal watch page. Channel metadata carries `hasShorts` and
 
 A playlist page is a header plus paged videos. YouTube's continuation response
 has no header, so the header rides in the cursor and comes back on every page —
-the same trick the comments endpoint uses for the thread count.
+the same trick the comments endpoint uses for the thread count. Playlists that
+mix in Shorts list those rows as `ShortsLockupView`s instead of video renderers:
+the id sits on the tap endpoint, the title and view count in the overlay and the
+picture is the portrait frame, so they are normalised into ordinary video cards
+(otherwise they arrived with no id, title, thumbnail or view count).
 
 ### 4.3 User System (Authelia OIDC)
 
@@ -1155,7 +1159,8 @@ Two details matter for SABR:
 The playlist queue lives in the watch page: cards inside a playlist carry
 `?list=`, the page fetches that playlist (walking continuations to find a deep
 link), and the step buttons move to the previous/next entry by pushing a new
-`/watch?v=…&list=…` location. The step buttons are only drawn when stepping is
+`/watch?v=…&list=…` location. Each row names its channel and, when the playlist
+row carries one, the view count. The step buttons are only drawn when stepping is
 possible: a video opened without `list` shows neither, and the first and last
 entries of a playlist show only the one that leads somewhere.
 

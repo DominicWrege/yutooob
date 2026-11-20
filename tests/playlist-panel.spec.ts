@@ -61,6 +61,8 @@ test.describe("Playlist panel", () => {
     const second = panel.getByRole("button", { name: /Second video/ });
     await expect(first).toHaveAttribute("aria-current", "true");
     await expect(second).not.toHaveAttribute("aria-current", "true");
+    // Each row names its channel and the video's view count.
+    await expect(first).toContainText("Test channel · 10 views");
 
     // Let the first video build its player before switching: the player is
     // created once and reused, so at this point it owns a live <video> element.

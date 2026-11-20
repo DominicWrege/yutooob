@@ -55,7 +55,7 @@ function bestThumbnail(thumbnails: { url: string }[]) {
             loading="lazy"
           />
         </AspectRatio>
-        <Badge variant="secondary" class="absolute bottom-1 right-1 text-xs">
+        <Badge v-if="video.duration" variant="secondary" class="absolute bottom-1 right-1 text-xs">
           {{ formatDuration(video.duration) }}
         </Badge>
       </div>

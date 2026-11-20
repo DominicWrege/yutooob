@@ -362,13 +362,37 @@ function normalizeLockup(node: any, channel: NormalizedChannelSnippet): Normaliz
 }
 
 /**
+ * A playlist that also holds Shorts lists them as `ShortsLockupView`s: the id
+ * sits on the tap endpoint, the title and view count in the overlay, and the
+ * picture is the portrait frame. None of the video-shaped fields `normalizeVideo`
+ * reads exist, so without this a Short in a playlist came out with no id, no
+ * title, no picture and no view count.
+ */
+function normalizeShortsLockup(node: any, channel: NormalizedChannelSnippet): NormalizedVideo {
+  const short = normalizeShort(node);
+  return {
+    id: short.id,
+    title: short.title,
+    description: null,
+    thumbnails: short.thumbnails,
+    channel,
+    // Shorts carry no length in the playlist row; the card hides the badge.
+    duration: 0,
+    viewCount: short.viewCount,
+    publishedAt: null,
+    isLive: false,
+  };
+}
+
+/**
  * Normalise any node a feed can hand back, filling in the channel snippet when
  * the node itself does not carry one (channel listings).
  */
 export function normalizeFeedVideo(node: any, channel?: NormalizedChannelSnippet): NormalizedVideo {
-  if (node?.type === "LockupView") {
-    return normalizeLockup(node, channel ?? normalizeChannelSnippet({}));
-  }
+  const snippet = channel ?? normalizeChannelSnippet({});
+  if (node?.type === "LockupView") return normalizeLockup(node, snippet);
+  if (node?.type === "ShortsLockupView") return normalizeShortsLockup(node, snippet);
+
   const video = normalizeVideo(node);
   return channel ? { ...video, channel } : video;
 }
