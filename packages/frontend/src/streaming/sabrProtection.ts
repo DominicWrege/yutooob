@@ -5,9 +5,14 @@
  * only. Which part decides how the client must react:
  *
  * - `SABR_ERROR` — the request is broken; don't retry it as-is.
- * - `SABR_REDIRECT` / `SABR_CONTEXT_UPDATE` / `RELOAD_PLAYER_RESPONSE` — the
- *   SABR adapter's response interceptor has to follow up; the player gets an
- *   empty response and the adapter re-requests.
+ * - `SABR_REDIRECT` / `SABR_CONTEXT_UPDATE` — the SABR adapter's response
+ *   interceptor follows it up (new streaming URL / new context) and re-requests;
+ *   the player gets an empty response for that one request.
+ * - `RELOAD_PLAYER_RESPONSE` — the server wants a *new* player response (fresh
+ *   streaming URL and ustreamer config) before it serves media again. The
+ *   player adapter has to reload the playback context and rebuild the request;
+ *   handing the empty response to Shaka instead is what surfaced as
+ *   `MP4_SIDX_WRONG_BOX_TYPE` (3004) on an index request.
  * - `STREAM_PROTECTION_STATUS` 2 (pending) or 3 (rejected) — the server is
  *   waiting for a *fresh* PO token. Retrying the same request would resend the
  *   same stale token, which is exactly how a playback ends up in code 1002
@@ -38,8 +43,12 @@ export interface SabrEmptyResponseState {
 export type SabrEmptyResponseOutcome =
   /** Fail the request; the stream is broken. */
   | { kind: "server-error" }
-  /** Hand the empty response to the adapter's response interceptor. */
-  | { kind: "redirect-or-context" }
+  /** Follow the server's redirect, then request again. */
+  | { kind: "redirect" }
+  /** Store the sent context, then request again. */
+  | { kind: "context-update" }
+  /** Reload the player response, then rebuild and resend the request. */
+  | { kind: "reload" }
   /** Renew the PO token, rebuild the request and retry (after `delayMs`, if any). */
   | { kind: "attestation"; status: number; delayMs?: number }
   /** Sleep and retry the same request. */
@@ -50,11 +59,17 @@ export type SabrEmptyResponseOutcome =
 export function classifySabrEmptyResponse(state: SabrEmptyResponseState): SabrEmptyResponseOutcome {
   // A broken request is not fixed by attestation; and the SABR adapter follows
   // redirects and context updates itself, which can be the first step of a
-  // re-attestation, so both come before the protection status below.
+  // re-attestation, so all of them come before the protection status below.
   if (state.serverError) return { kind: "server-error" };
 
-  if (state.isSabr && (state.redirect || state.contextUpdate || state.reloadPlaybackContext)) {
-    return { kind: "redirect-or-context" };
+  if (state.isSabr) {
+    if (state.redirect) return { kind: "redirect" };
+    if (state.contextUpdate) return { kind: "context-update" };
+    // A reloaded player response carries a new streaming URL and ustreamer
+    // config. The adapter cannot apply that on its own, and an empty response
+    // handed to Shaka kills the stream at the next index parse, so this needs
+    // its own outcome.
+    if (state.reloadPlaybackContext) return { kind: "reload" };
   }
 
   const status = state.protectionStatus ?? null;

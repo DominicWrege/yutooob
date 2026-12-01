@@ -1,3 +1,5 @@
+import { maxHeaderSize } from "node:http";
+
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
@@ -13,10 +15,24 @@ import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
 import { warmChannelUploads } from "./services/channelUploads.js";
 import { listAllSubscribedChannelIds } from "./services/subscriptions.js";
+import { DEFAULT_MAX_RESPONSE_HEADERS } from "./lib/httpText.js";
 import { logger } from "./lib/logger.js";
 import { HttpError } from "./lib/errors.js";
 import { isValidLandingUrl } from "./lib/landingUrl.js";
 import { rateLimit } from "./middleware/rateLimit.js";
+
+// YouTube answers with 17–19 KiB of response headers (report-only CSP,
+// `reporting-endpoints`, origin trials) and both Node's parser and undici stop
+// at 16 KiB, which surfaces as `Headers Overflow Error` on every Innertube and
+// BotGuard request. Every launcher therefore passes
+// `--max-http-header-size=65536`; this warns when a new one forgets, because the
+// symptom (unattested playback, metadata 500s) does not name the cause.
+if (maxHeaderSize < DEFAULT_MAX_RESPONSE_HEADERS) {
+  logger.warn(
+    { maxHeaderSize },
+    "Node's response header limit is below YouTube's; start node with --max-http-header-size=65536",
+  );
+}
 
 const app = new Hono();
 

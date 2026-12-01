@@ -46,22 +46,42 @@ test("a redirect or context update is followed up before attestation is consider
       protectionStatus: 3,
       contextUpdate: true,
     }),
-  ).toEqual({ kind: "redirect-or-context" });
+  ).toEqual({ kind: "context-update" });
 
   expect(classifySabrEmptyResponse({ ...PLAIN, redirect: true })).toEqual({
-    kind: "redirect-or-context",
+    kind: "redirect",
   });
 });
 
-test("plain UMP requests have no redirect/context follow-up", () => {
-  // `isSABR: false` downloads never ask the SABR adapter to follow up.
+test("a reload ask is not a redirect: it needs a new player response", () => {
+  // The regression behind Shaka 3004 (MP4_SIDX_WRONG_BOX_TYPE): a
+  // RELOAD_PLAYER_RESPONSE was handed to Shaka as an empty response, and its
+  // index parser threw instead of the adapter reloading and retrying.
+  expect(classifySabrEmptyResponse({ ...PLAIN, reloadPlaybackContext: true })).toEqual({
+    kind: "reload",
+  });
+});
+
+test("a reload ask outranks attestation and backoff", () => {
+  // The server can attach both while it waits for the client to rebuild the
+  // session; reloading is what it is actually asking for.
   expect(
     classifySabrEmptyResponse({
       ...PLAIN,
-      isSabr: false,
-      contextUpdate: true,
+      protectionStatus: 2,
+      backoffMs: 2000,
+      reloadPlaybackContext: true,
     }),
-  ).toEqual({ kind: "empty" });
+  ).toEqual({ kind: "reload" });
+});
+
+test("plain UMP requests have no redirect/context/reload follow-up", () => {
+  // `isSABR: false` downloads never ask the SABR adapter to follow up.
+  for (const policy of [{ contextUpdate: true }, { redirect: true }, { reloadPlaybackContext: true }]) {
+    expect(classifySabrEmptyResponse({ ...PLAIN, isSabr: false, ...policy })).toEqual({
+      kind: "empty",
+    });
+  }
 });
 
 test("a backoff policy asks for the same request later", () => {

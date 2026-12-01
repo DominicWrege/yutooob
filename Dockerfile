@@ -44,7 +44,10 @@ COPY --from=build /app/packages/backend/dist ./packages/backend/dist
 COPY --from=build /app/packages/backend/drizzle ./packages/backend/drizzle
 WORKDIR /app/packages/backend
 EXPOSE 3001
-CMD ["node", "dist/index.js"]
+# YouTube answers with 17–19 KiB of response headers and Node's parser (and
+# undici) stop at 16 KiB, which breaks Innertube and BotGuard with
+# "Headers Overflow Error". `pnpm dev` and the Nix wrapper pass the same flag.
+CMD ["node", "--max-http-header-size=65536", "dist/index.js"]
 
 # ── Web (static SPA + reverse proxy) ────────────────────────────────────
 FROM nginx:1.29-alpine AS web

@@ -19,6 +19,7 @@ import {
 } from "googlevideo/utils";
 
 import type { SabrFormat } from "googlevideo/shared-types";
+import type { ReloadPlaybackContext } from "googlevideo/protos";
 
 import {
   SabrUmpProcessor,
@@ -99,10 +100,32 @@ const MAX_BACKOFF_ATTEMPTS = 4;
  */
 const MAX_ATTESTATION_ATTEMPTS = 2;
 
+/**
+ * How many times a request is rebuilt after a `RELOAD_PLAYER_RESPONSE`. The
+ * server asks for a new player response (streaming URL and ustreamer config)
+ * and will not serve media until the request is built against it.
+ */
+const MAX_RELOAD_ATTEMPTS = 2;
+
 /** The SABR server asked us to retry this request after a pause. */
 class SabrBackoff extends Error {
   constructor(readonly delayMs: number) {
     super("SABR server asked for a backoff");
+  }
+}
+
+/**
+ * The server wants the player response reloaded before it serves media.
+ *
+ * Unlike a redirect, this is not something the SABR adapter's response
+ * interceptor can complete on its own: the player response has to be fetched
+ * again and the adapter pointed at the new streaming URL and ustreamer config.
+ * The empty response that used to be handed to Shaka here was parsed as an
+ * MP4 index and surfaced as `MP4_SIDX_WRONG_BOX_TYPE` (3004).
+ */
+class SabrReload extends Error {
+  constructor(readonly context?: ReloadPlaybackContext) {
+    super("SABR server asked to reload the playback context");
   }
 }
 
@@ -146,6 +169,8 @@ export interface ShakaPlayerAdapterStats {
   backoffRetries: number;
   /** Times a request was rebuilt with a fresh PO token after an attestation ask. */
   attestationRetries: number;
+  /** Times the playback context was reloaded after the server asked for it. */
+  playbackReloads: number;
   /** Bytes currently held in the segment cache. */
   cacheBytes: number;
 }
@@ -171,6 +196,13 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   public onPoTokenRejected?: () => void;
 
   /**
+   * Fetches the player response again and points the SABR adapter at the new
+   * streaming URL and ustreamer config. Registered by the owner, which knows
+   * how to talk to YouTube.js.
+   */
+  public onPlaybackReload?: (context?: ReloadPlaybackContext) => Promise<void>;
+
+  /**
    * Rebuilds a Shaka request into its SABR form. This is the SABR adapter's own
    * interceptor, kept so an attestation retry can build the request again with
    * a freshly minted PO token instead of resending the stale one.
@@ -193,6 +225,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     emptyResponses: 0,
     backoffRetries: 0,
     attestationRetries: 0,
+    playbackReloads: 0,
   };
 
   private requestFilter?: (
@@ -516,9 +549,14 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         }
         throw createRecoverableError("Server streaming error", requestMetadata);
 
-      case "redirect-or-context":
+      case "redirect":
+      case "context-update":
+        // The SABR adapter's own response interceptor follows the redirect or
+        // stores the context and re-requests, so this empty response is the
+        // hand-off it expects. It reads the policy part off the request
+        // metadata the UMP processor just filled in.
         playbackDiagnostics.noteSabrStatus(
-          "redirect-or-context",
+          outcome.kind,
           this.describeSabrStatus(uri, requestMetadata),
         );
         return this.createShakaResponse({
@@ -528,6 +566,16 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
           response,
           arrayBuffer: undefined,
         });
+
+      case "reload":
+        // Only the owner can fetch a new player response. Rethrown to the
+        // request loop, which reloads and rebuilds instead of returning the
+        // empty response to Shaka (an empty MP4 index response is Shaka 3004).
+        playbackDiagnostics.noteSabrStatus(
+          "reload-requested",
+          this.describeSabrStatus(uri, requestMetadata),
+        );
+        throw new SabrReload(streamInfo?.reloadPlaybackContext ?? undefined);
 
       case "attestation":
         playbackDiagnostics.noteSabrStatus("attestation-required", {
@@ -602,6 +650,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       range: requestMetadata.byteRange ?? null,
       streamProtectionStatus: streamInfo?.streamProtectionStatus?.status ?? null,
       sabrContextUpdate: !!streamInfo?.sabrContextUpdate,
+      reloadPlaybackContext: !!streamInfo?.reloadPlaybackContext,
       redirect: !!streamInfo?.redirect,
       backoffMs: streamInfo?.nextRequestPolicy?.backoffTimeMs ?? null,
       serverError: !!requestMetadata.error,
@@ -673,6 +722,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     let currentInit = init;
     let requestMetadata: SabrRequestMetadata | undefined;
     let attestationAttempts = 0;
+    let reloadAttempts = 0;
 
     try {
       requestMetadata = this.requestMetadataManager?.getRequestMetadata(currentUri);
@@ -800,6 +850,38 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
               continue;
             }
           }
+          if (
+            error instanceof SabrReload &&
+            reloadAttempts < MAX_RELOAD_ATTEMPTS &&
+            this.onPlaybackReload &&
+            this.requestSnapshots.has(request)
+          ) {
+            // The server will not serve media until the request is built
+            // against a new player response, and Shaka's own retry resends the
+            // old body: reload here, then rebuild the request from the
+            // snapshot so the new streaming URL and ustreamer config are used.
+            reloadAttempts += 1;
+            this.stats.playbackReloads += 1;
+            playbackDiagnostics.noteSabrStatus("reload-retry", {
+              attempt: reloadAttempts,
+            });
+            try {
+              await this.onPlaybackReload(error.context);
+            } catch (reloadError) {
+              playbackDiagnostics.noteSabrStatus("reload-failed", {
+                error: reloadError instanceof Error ? reloadError.message : String(reloadError),
+              });
+              throw error;
+            }
+
+            const rebuilt = await this.rebuildRequest(request, abortController);
+            if (rebuilt) {
+              currentUri = rebuilt.uri;
+              currentInit = rebuilt.init;
+              requestMetadata = this.requestMetadataManager?.getRequestMetadata(currentUri);
+              continue;
+            }
+          }
           throw error;
         }
       }
@@ -826,6 +908,15 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         // minted; say so instead of reporting a bare HTTP error.
         throw createRecoverableError(
           `SABR stream protection status ${error.status} after ${attestationAttempts} token refresh${attestationAttempts === 1 ? "" : "es"}`,
+          requestMetadata,
+        );
+      } else if (error instanceof SabrReload) {
+        // Say what the server wanted: this used to be handed to Shaka as an
+        // empty index response and surfaced as MP4_SIDX_WRONG_BOX_TYPE.
+        throw createRecoverableError(
+          reloadAttempts > 0
+            ? `SABR server asked to reload the playback context after ${reloadAttempts} reload${reloadAttempts === 1 ? "" : "s"}`
+            : "SABR server asked to reload the playback context, but the player cannot",
           requestMetadata,
         );
       } else if (error instanceof SabrEmptyResponse) {

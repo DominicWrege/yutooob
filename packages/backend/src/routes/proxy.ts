@@ -3,6 +3,7 @@ import { Agent, request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 
 import { Hono } from "hono";
+import { DEFAULT_MAX_RESPONSE_HEADERS } from "../lib/httpText.js";
 import { logger } from "../lib/logger.js";
 
 /**
@@ -34,13 +35,6 @@ import { logger } from "../lib/logger.js";
 const proxy = new Hono();
 
 const PREFIX = "/api/proxy";
-
-/**
- * Node's http parser and undici both default to 16 KiB of response headers.
- * YouTube exceeds that for browser user agents, so give the upstream room; the
- * bound is still finite so a hostile host cannot exhaust memory.
- */
-const MAX_UPSTREAM_HEADER_BYTES = 64 * 1024;
 
 const MAX_REDIRECTS = 5;
 const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);
@@ -181,7 +175,12 @@ function requestUpstream(
 
     const req = httpsRequest(
       url,
-      { method, headers: outgoing, agent: upstreamAgent, maxHeaderSize: MAX_UPSTREAM_HEADER_BYTES },
+      {
+        method,
+        headers: outgoing,
+        agent: upstreamAgent,
+        maxHeaderSize: DEFAULT_MAX_RESPONSE_HEADERS,
+      },
       (res) => {
         const status = res.statusCode ?? 502;
         const location = res.headers.location;

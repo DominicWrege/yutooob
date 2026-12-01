@@ -3,6 +3,7 @@ import { BotGuardClient } from "bgutils-js/botguard";
 import { WebPoMinter } from "bgutils-js/webpo";
 import type { WebPoSignalOutput } from "bgutils-js/shared-types";
 import { getHeaders, parseLooseJSON, USER_AGENT } from "bgutils-js/utils";
+import { fetchText } from "../lib/httpText.js";
 import { logger } from "../lib/logger.js";
 
 /**
@@ -191,18 +192,25 @@ async function createBotGuardVm(challenge: Challenge): Promise<BotGuardClient> {
  * only usable together.
  */
 async function fetchChallenge(videoId: string): Promise<Challenge> {
-  const response = await fetch(`https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`, {
-    headers: {
-      accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-      "accept-language": "en-US,en;q=0.9",
-      "user-agent": USER_AGENT,
+  // `fetch` cannot be used here: YouTube answers a browser user agent with
+  // roughly 17–19 KiB of response headers and Node's parser (and undici) stops
+  // at 16 KiB, which surfaced as `Headers Overflow Error` and left the whole
+  // SABR session unattested. See `lib/httpText.ts`.
+  const response = await fetchText(
+    `https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}`,
+    {
+      headers: {
+        accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "accept-language": "en-US,en;q=0.9",
+        "user-agent": USER_AGENT,
+      },
     },
-  });
+  );
 
   if (!response.ok) {
     throw new Error(`YouTube watch page answered ${response.status}`);
   }
-  const html = await response.text();
+  const html = response.text;
 
   const configText = html.match(/ytcfg\.set\(({.+?})\);/s)?.[1];
   if (!configText) throw new Error("YouTube watch page carries no ytcfg");
@@ -219,7 +227,7 @@ async function fetchChallenge(videoId: string): Promise<Challenge> {
     throw new Error("YouTube watch page's attestation challenge is incomplete");
   }
 
-  const interpreter = await fetch(
+  const interpreter = await fetchText(
     interpreterUrl.startsWith("//") ? `https:${interpreterUrl}` : interpreterUrl,
   );
   if (!interpreter.ok) {
@@ -228,7 +236,7 @@ async function fetchChallenge(videoId: string): Promise<Challenge> {
 
   return {
     config: JSON.parse(configText),
-    interpreterSource: await interpreter.text(),
+    interpreterSource: interpreter.text,
     globalName: String(challenge.globalName),
     program: String(challenge.program),
     expiresAt: Date.now() + CHALLENGE_TTL_MS,
@@ -259,18 +267,20 @@ async function getChallenge(videoId: string): Promise<Challenge> {
 }
 
 async function generateIntegrityToken(botguardResponse: string): Promise<IntegrityTokenData> {
-  const response = await fetch("https://www.youtube.com/api/jnn/v1/GenerateIT", {
+  const response = await fetchText("https://www.youtube.com/api/jnn/v1/GenerateIT", {
     method: "POST",
     headers: getHeaders() as Record<string, string>,
     body: JSON.stringify([WAA_REQUEST_KEY, botguardResponse]),
+    maxBytes: 256 * 1024,
   });
 
   if (!response.ok) {
     throw new Error(`Web Anti-Abuse API answered ${response.status}`);
   }
 
-  const [integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken] =
-    (await response.json()) as [string, number, number, string | undefined];
+  const [integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken] = JSON.parse(
+    response.text,
+  ) as [string, number, number, string | undefined];
   if (!integrityToken) {
     throw new Error("Web Anti-Abuse API returned no integrity token");
   }

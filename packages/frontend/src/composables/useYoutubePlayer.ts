@@ -6,6 +6,7 @@ import { ShakaPlayerAdapter } from "@/streaming/ShakaPlayerAdapter";
 import { getInnertube } from "@/composables/useInnertube";
 import { getContentPoToken, rejectContentPoToken } from "@/streaming/poToken";
 import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
+import type { ReloadPlaybackContext } from "googlevideo/protos";
 import type {
   PlaybackBufferedRange,
   PlaybackFormat,
@@ -155,6 +156,9 @@ export function useYoutubePlayer(
   let proxyFilter: Parameters<shaka.net.NetworkingEngine["registerRequestFilter"]>[0] | null = null;
   let manifestUrl: string | null = null;
 
+  /** Coalesces the video and audio side's reload asks into one player request. */
+  let reloadInFlight: Promise<void> | null = null;
+
   let currentVideoId: string | null = null;
   let sabrSetup: PlaybackSabrState = {
     streamingUrl: "unknown",
@@ -178,6 +182,7 @@ export function useYoutubePlayer(
               emptyResponses: adapterStats.emptyResponses,
               backoffRetries: adapterStats.backoffRetries,
               attestationRetries: adapterStats.attestationRetries,
+              playbackReloads: adapterStats.playbackReloads,
               cachedBytes: adapterStats.cacheBytes,
             }
           : {}),
@@ -503,6 +508,89 @@ export function useYoutubePlayer(
     element.style.transform = options.mirror ? "scaleX(-1)" : "";
   }
 
+  /**
+   * Fetch a new player response and point the SABR adapter at it.
+   *
+   * The streaming server answers a request with `RELOAD_PLAYER_RESPONSE` when
+   * it wants the client to start over with a new streaming URL and ustreamer
+   * config (typically together with a fresh PO token). Only this side knows how
+   * to talk to YouTube.js, so the adapter hands the reload here and then
+   * rebuilds the segment request against whatever this updated.
+   */
+  async function reloadPlaybackContext(
+    videoId: string,
+    context?: ReloadPlaybackContext,
+  ): Promise<void> {
+    const adapter = sabrAdapter;
+    if (!adapter) throw new Error("SABR adapter is not attached");
+
+    const innertube = await getInnertube();
+    const session = innertube.session;
+    // A reload often means the stream wants re-attestation; a token minted
+    // during playback is reused, and minting here is what makes the reloaded
+    // session attested when the initial mint had failed.
+    const poToken = await getContentPoToken(videoId).catch(() => null);
+
+    // Mirror YouTube.js's own player request (`Innertube.getInfo`) and add the
+    // server's `reloadPlaybackContext` to it.
+    const reloaded = await innertube.actions.execute("/player", {
+      videoId,
+      racyCheckOk: true,
+      contentCheckOk: true,
+      playbackContext: {
+        contentPlaybackContext: {
+          vis: 0,
+          splay: false,
+          lactMilliseconds: "-1",
+          signatureTimestamp: session.player?.signature_timestamp,
+        },
+        ...(context ? { reloadPlaybackContext: context } : {}),
+      },
+      ...(poToken ? { serviceIntegrityDimensions: { poToken } } : {}),
+    });
+
+    const data = reloaded.data;
+    const rawStreamingUrl = data.streamingData?.serverAbrStreamingUrl;
+    if (!rawStreamingUrl) {
+      const status = data.playabilityStatus?.status ?? `HTTP ${reloaded.status_code}`;
+      const reason = data.playabilityStatus?.reason;
+      throw new Error(
+        `Player reload returned no SABR streaming URL (${status}${reason ? `: ${reason}` : ""})`,
+      );
+    }
+
+    // The SABR URL carries the obfuscated `n` parameter, exactly like the one
+    // from the first player response.
+    const streamingUrl =
+      typeof session.player?.decipher === "function"
+        ? await session.player.decipher(rawStreamingUrl)
+        : rawStreamingUrl;
+    adapter.setStreamingURL(streamingUrl);
+
+    const ustreamerConfig =
+      data.playerConfig?.mediaCommonConfig?.mediaUstreamerRequestConfig
+        ?.videoPlaybackUstreamerConfig;
+    if (ustreamerConfig) adapter.setUstreamerConfig(ustreamerConfig);
+
+    sabrSetup.streamingUrl = "set";
+    sabrSetup.poToken = poToken ? "present" : sabrSetup.poToken;
+    playbackDiagnostics.pushEvent("sabr", "playback context reloaded");
+  }
+
+  /**
+   * Reload once even when both tracks notice the ask: the video and audio
+   * segment requests routinely fail together, and one player request answers
+   * both.
+   */
+  function reloadStreamingData(videoId: string, context?: ReloadPlaybackContext): Promise<void> {
+    if (!reloadInFlight) {
+      reloadInFlight = reloadPlaybackContext(videoId, context).finally(() => {
+        reloadInFlight = null;
+      });
+    }
+    return reloadInFlight;
+  }
+
   /** Change the playback speed for this video. */
   function setPlaybackRate(rate: number): void {
     const element = mediaElement.value;
@@ -516,6 +604,7 @@ export function useYoutubePlayer(
     error.value = null;
     errorReport.value = null;
     currentVideoId = videoId;
+    reloadInFlight = null;
     sabrSetup = {
       streamingUrl: "unknown",
       poToken: "unknown",
@@ -684,14 +773,32 @@ export function useYoutubePlayer(
         playbackDiagnostics.pushEvent("po-token", "renewing after attestation ask");
       };
 
-      // Every ABR request carries a content-bound token; asking for it each
-      // time lets a long playback pick up a renewed one. Without a token,
-      // unprotected videos still play, so a missing token is only a warning.
-      if (poToken) {
-        sabrAdapter.onMintPoToken(() => getContentPoToken(videoId));
-      } else {
-        console.warn("[Player] No PO token; protected videos will not play");
-      }
+      // The server asks for a new player response when it wants the session
+      // rebuilt (new streaming URL, ustreamer config and usually a new token).
+      // Reloading is the owner's job; the adapter then rebuilds the segment
+      // request instead of handing Shaka an empty body.
+      playerAdapter.onPlaybackReload = (context) => reloadStreamingData(videoId, context);
+
+      // Every ABR request carries a content-bound token, so ask for it each
+      // time: a long playback picks up a renewed token, and a video whose first
+      // mint failed can still start playing once the backend recovers. The
+      // minter must never throw — a rejected promise would abort request
+      // building instead of merely sending an unattested one.
+      sabrAdapter.onMintPoToken(async () => {
+        try {
+          const token = await getContentPoToken(videoId);
+          if (token && sabrSetup.poToken !== "present") {
+            sabrSetup.poToken = "present";
+            playbackDiagnostics.pushEvent("po-token", "acquired during playback");
+          }
+          return token ?? "";
+        } catch (mintError: any) {
+          playbackDiagnostics.pushEvent("po-token", "mint failed during playback", {
+            error: mintError?.message,
+          });
+          return "";
+        }
+      });
 
       // 5. Decipher the streaming URL (YouTube obfuscates the `n` param).
       // decipher() is a Player method that reads `this.data`: it must be

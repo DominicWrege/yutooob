@@ -13,12 +13,22 @@ import { api } from "@/lib/api";
  */
 const TOKEN_TTL_MS = 25 * 60 * 1000;
 
+/**
+ * How long a failed mint is remembered. The minter runs on every ABR request,
+ * and a backend that cannot mint (expired BotGuard challenge, Web Anti-Abuse
+ * outage) would otherwise see one expensive attempt per segment request.
+ */
+const MINT_FAILURE_COOLDOWN_MS = 30 * 1000;
+
 interface CachedToken {
   token: string;
   expiresAt: number;
 }
 
 const tokens = new Map<string, CachedToken>();
+
+/** When minting last failed, so the next attempts back off instead of hammering. */
+const failedAt = new Map<string, number>();
 
 /**
  * Videos whose cached token the streaming server rejected. The next mint has to
@@ -34,12 +44,23 @@ export async function getContentPoToken(videoId: string): Promise<string> {
     return cached.token;
   }
 
+  const lastFailure = failedAt.get(videoId);
+  if (lastFailure !== undefined && now - lastFailure < MINT_FAILURE_COOLDOWN_MS) {
+    throw new Error("PO token minting is cooling down after a failure");
+  }
+
   const refresh = rejected.delete(videoId);
-  const { token } = await api.get<{ token: string }>(
-    `/youtube/po-token/${videoId}${refresh ? "?refresh=1" : ""}`,
-  );
-  tokens.set(videoId, { token, expiresAt: now + TOKEN_TTL_MS });
-  return token;
+  try {
+    const { token } = await api.get<{ token: string }>(
+      `/youtube/po-token/${videoId}${refresh ? "?refresh=1" : ""}`,
+    );
+    failedAt.delete(videoId);
+    tokens.set(videoId, { token, expiresAt: now + TOKEN_TTL_MS });
+    return token;
+  } catch (error) {
+    failedAt.set(videoId, Date.now());
+    throw error;
+  }
 }
 
 /**

@@ -100,7 +100,10 @@ stdenvNoCC.mkDerivation {
     # Nothing imports it at runtime and its target is not shipped.
     rm -rf $out/lib/yutooob/node_modules/@yutooob
 
+    # YouTube's ~19 KiB response headers exceed Node's 16 KiB default; without
+    # this, Innertube and BotGuard fail with "Headers Overflow Error".
     makeWrapper ${nodejs_24}/bin/node $out/bin/yutooob \
+      --add-flags "--max-http-header-size=65536" \
       --add-flags $out/lib/yutooob/backend/dist/index.js
 
     runHook postInstall

@@ -450,6 +450,13 @@ The app then listens on `http://localhost:8080`. Point your reverse proxy at it
 for TLS, and register `<origin>/api/auth/callback` as a redirect URI on the
 Authelia client.
 
+> **Launching the backend by hand?** Pass `--max-http-header-size=65536` to
+> `node` (`pnpm start`, the Docker `CMD` and the Nix wrapper already do). YouTube
+> answers with roughly 17–19 KiB of response headers while Node and undici stop
+> at 16 KiB, and the resulting `Headers Overflow Error` shows up as metadata
+> 500s and missing PO tokens — not as a header error. The backend logs a warning
+> at startup when the limit is still the default.
+
 ### NixOS
 
 The flake exposes `packages.default` — the backend plus the built SPA — and

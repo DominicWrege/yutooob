@@ -534,6 +534,16 @@ yields tokens the streaming server treats as cold-start forever, so
 challenge, with its `ytcfg` installed as `yt.config_` before the VM runs, mints
 tokens the server accepts.
 
+The watch page cannot be fetched with plain `fetch`: YouTube answers a browser
+user agent with roughly 17–19 KiB of response headers (report-only CSP,
+`reporting-endpoints`, origin trials) while Node's `http` parser and undici cap
+those at 16 KiB, so the request failed with `Headers Overflow Error` before a
+byte was read. That left every SABR session unattested — the player played for
+as long as the server's cold-start budget lasted, then died. `lib/httpText.ts`
+is the `fetch` replacement for those three requests (watch page, BotGuard
+interpreter, Web Anti-Abuse API): it raises the header limit per request, follows
+redirects like `fetch`, and bounds the body.
+
 **Frontend's role — run the SABR client:**
 
 ```
@@ -612,8 +622,8 @@ The server's expectations shaped the client adapter (`ShakaPlayerAdapter`):
    The cache is sized for a burst of readahead (128 MB, entries kept for the
    session): an evicted segment would be requested again, which is exactly the
    case the server refuses to answer. `sabr.cachedSegments`, `sabr.storedSegments`,
-   `sabr.emptyResponses`, `sabr.cachedBytes` and `sabr.backoffRetries` in the
-   playback report show how that is going.
+   `sabr.emptyResponses`, `sabr.cachedBytes`, `sabr.backoffRetries` and
+   `sabr.playbackReloads` in the playback report show how that is going.
    A policy-only answer still fails the request with a recoverable
    "sent no segment for byte range …" error instead of handing zero bytes to
    Shaka (where it surfaced as a parser failure); `sabr.emptyResponses` in the
@@ -639,7 +649,29 @@ The server's expectations shaped the client adapter (`ShakaPlayerAdapter`):
    stubs a `status: 2` segment response and checks that a `?refresh=1` token is
    minted and then appears in a rebuilt segment request. `sabr.attestationRetries`
    in the playback report counts the rebuilds.
-5. **A PO token minter is single-use, and the Web Anti-Abuse API is not always
+
+   The token minter is registered even when the initial mint failed. Otherwise
+   the attestation retry above rebuilt the request without any token at all
+   (the retry was a no-op), and a video whose first mint failed could never
+   recover. A failed mint is remembered for 30 s so a broken backend is not
+   asked once per segment request.
+
+5. **A `RELOAD_PLAYER_RESPONSE` needs a new player response, not an empty
+   answer.** When the server wants the session rebuilt it answers with
+   `RELOAD_PLAYER_RESPONSE` (new streaming URL, new ustreamer config, usually a
+   new token) and no media. Handing that empty answer to Shaka is what produced
+   `MP4_SIDX_WRONG_BOX_TYPE` (3004): the response to an `indexRange` request
+   contained no `sidx` box to parse. `ShakaPlayerAdapter.onPlaybackReload` gives
+   the owner the reload (`useYoutubePlayer` re-requests `/player` with the
+   server's `reloadPlaybackContext`, re-decipher the SABR URL, updates the
+   adapter), and the adapter then rebuilds the segment request from its snapshot
+   — Shaka's own retry would resend the old body — up to `MAX_RELOAD_ATTEMPTS`.
+   Redirects and context updates still go back to the SABR adapter's response
+   interceptor as an empty response, because that interceptor is what follows
+   them; the classifier now tells all three apart so only those two take that
+   path.
+
+6. **A PO token minter is single-use, and the Web Anti-Abuse API is not always
    straightforward.** Minting starts from a BotGuard VM built from a watch
    page's `ytAtN` challenge. That VM is good for exactly one snapshot: every
    later snapshot grows an internal buffer, tokens minted from it come out
@@ -653,11 +685,10 @@ The server's expectations shaped the client adapter (`ShakaPlayerAdapter`):
    as the token: when every freshly minted token is refused, the minter is the
    suspect, and rebuilding it is the only way out.
    `tests/po-token.spec.ts` covers the attested-token classification.
-6. **Anything that is not UMP is not media.** A segment request answered with
+7. **Anything that is not UMP is not media.** A segment request answered with
    another content type is failed with a recoverable error that names the
    content type instead of handing the bytes to Shaka, where an empty body would
    surface as `MP4_SIDX_WRONG_BOX_TYPE` far away from the cause.
-
 
 ### 4.6 API Specification
 
@@ -1750,6 +1781,23 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Frontend: `sabr.attestationRetries` in the playback report
 - [x] Test: stubbed `status: 2` segment response mints `?refresh=1` and the next
       segment body carries the new token; the test fails on the old behaviour
+
+### Phase 16: PO Token and Reload Recovery ✅
+- [x] Backend: fetch the watch page, the BotGuard interpreter and the Web
+      Anti-Abuse API with a raised response header limit (`lib/httpText.ts`) —
+      YouTube's ~19 KiB of headers exceeded Node's/undici's 16 KiB cap, so every
+      mint failed with `Headers Overflow Error` and playback ran unattested until
+      the server's cold-start budget ran out
+- [x] Frontend: always register the PO token minter, tolerant of failures and
+      with a 30 s cooldown, so attestation retries carry a token and a video
+      whose first mint failed can still recover
+- [x] Frontend: handle `RELOAD_PLAYER_RESPONSE` by re-requesting `/player` with
+      the server's context and rebuilding the segment request, instead of
+      handing Shaka an empty index response (`MP4_SIDX_WRONG_BOX_TYPE`, 3004)
+- [x] Frontend: `sabrProtection.ts` tells redirect, context update and reload
+      apart; `sabr.playbackReloads` in the playback report
+- [x] Test: `fetchText` survives >16 KiB response headers where `fetch` does not;
+      classifier tests cover the reload outcome
 
 ---
 
