@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, useTemplateRef } from "vue";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
+import { useLeaveOnOutsideClick } from "@/composables/useLeaveOnOutsideClick";
 import { useToast } from "@/composables/useToast";
 import { SEGMENT_CATEGORIES } from "@/lib/sponsorBlock";
 import { PLAYBACK_SPEEDS, QUALITY_PREFERENCES, SETTINGS_LANGUAGES } from "@/lib/settings";
@@ -10,8 +11,10 @@ import { useSettingsStore } from "@/stores/settings";
 const settings = useSettingsStore();
 const auth = useAuthStore();
 const toast = useToast();
+const content = useTemplateRef<HTMLElement>("content");
 
 useDocumentTitle("Settings");
+useLeaveOnOutsideClick(content);
 
 const sponsorBlock = computed(() => settings.sponsorBlock);
 const player = computed(() => settings.player);
@@ -56,167 +59,175 @@ function setDefaultSpeed(event: Event): void {
 </script>
 
 <template>
-  <div class="mx-auto max-w-2xl px-4 py-8">
-    <h1 class="text-2xl font-bold">Settings</h1>
-    <p class="mt-1 text-sm text-muted-foreground">
-      <template v-if="auth.isAuthenticated">
-        Saved to your account, so these settings follow you to every device you sign in on.
-      </template>
-      <template v-else>
-        Saved in this browser.
-        <button
-          type="button"
-          class="font-medium text-foreground hover:underline"
-          @click="auth.login()"
-        >
-          Sign in
-        </button>
-        to keep these settings across devices.
-      </template>
-    </p>
-
-    <section class="mt-8 rounded-xl border p-5">
-      <h2 class="font-semibold">SponsorBlock</h2>
+  <div class="min-h-[calc(100dvh-4rem)]" data-testid="settings-backdrop">
+    <div ref="content" class="mx-auto max-w-2xl px-4 py-8">
+      <h1 class="text-2xl font-bold">Settings</h1>
       <p class="mt-1 text-sm text-muted-foreground">
-        Skip sponsor reads, self-promos, intros and other segments the crowd-sourced
-        <a
-          href="https://sponsor.ajay.app"
-          target="_blank"
-          rel="noreferrer noopener"
-          class="font-medium hover:underline"
-          >SponsorBlock</a
-        >
-        map knows about. The segments come from this instance, which caches them; your browser never
-        talks to SponsorBlock.
+        <template v-if="auth.isAuthenticated">
+          Saved to your account, so these settings follow you to every device you sign in on.
+        </template>
+        <template v-else>
+          Saved in this browser.
+          <button
+            type="button"
+            class="font-medium text-foreground hover:underline"
+            @click="auth.login()"
+          >
+            Sign in
+          </button>
+          to keep these settings across devices.
+        </template>
       </p>
 
-      <div class="mt-4 flex items-center gap-2">
-        <input
-          id="sponsorblock-enabled"
-          type="checkbox"
-          class="size-4 shrink-0 accent-primary"
-          :checked="sponsorBlock.enabled"
-          aria-label="Skip SponsorBlock segments"
-          @change="toggleSponsorBlock(($event.target as HTMLInputElement).checked)"
-        />
-        <label for="sponsorblock-enabled" class="text-sm font-medium">Skip segments</label>
-      </div>
+      <section class="mt-8 rounded-xl border p-5">
+        <h2 class="font-semibold">SponsorBlock</h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Skip sponsor reads, self-promos, intros and other segments the crowd-sourced
+          <a
+            href="https://sponsor.ajay.app"
+            target="_blank"
+            rel="noreferrer noopener"
+            class="font-medium hover:underline"
+            >SponsorBlock</a
+          >
+          map knows about. The segments come from this instance, which caches them; your browser
+          never talks to SponsorBlock.
+        </p>
 
-      <fieldset class="mt-5 space-y-4 border-t pt-5" :disabled="!sponsorBlock.enabled">
-        <legend class="sr-only">Categories to skip</legend>
-        <label
-          v-for="category in SEGMENT_CATEGORIES"
-          :key="category.id"
-          class="flex items-start gap-3"
-          :class="{ 'opacity-50': !sponsorBlock.enabled }"
-        >
+        <div class="mt-4 flex items-center gap-2">
           <input
+            id="sponsorblock-enabled"
             type="checkbox"
-            class="mt-0.5 size-4 shrink-0 accent-primary"
-            :checked="sponsorBlock.categories.includes(category.id)"
-            :disabled="!sponsorBlock.enabled"
-            @change="toggleCategory(category.id, ($event.target as HTMLInputElement).checked)"
+            class="size-4 shrink-0 accent-primary"
+            :checked="sponsorBlock.enabled"
+            aria-label="Skip SponsorBlock segments"
+            @change="toggleSponsorBlock(($event.target as HTMLInputElement).checked)"
           />
-          <span class="min-w-0">
-            <span class="block text-sm font-medium">{{ category.label }}</span>
-            <span class="block text-sm text-muted-foreground">{{ category.description }}</span>
-          </span>
-        </label>
-      </fieldset>
-
-      <p v-if="!sponsorBlock.enabled" class="mt-4 text-sm text-muted-foreground">
-        Segments are not skipped at all while this is off.
-      </p>
-    </section>
-
-    <section class="mt-6 rounded-xl border p-5">
-      <h2 class="font-semibold">Playback</h2>
-      <p class="mt-1 text-sm text-muted-foreground">
-        Defaults applied when a video starts. The menu inside the player changes only the video you
-        are watching.
-      </p>
-
-      <div class="mt-4 grid gap-4 sm:grid-cols-2">
-        <div>
-          <label for="player-quality" class="block text-sm font-medium">Default quality</label>
-          <p class="mt-0.5 text-sm text-muted-foreground">
-            A ceiling for the automatic quality; the video can still drop lower.
-          </p>
-          <select
-            id="player-quality"
-            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-            :value="player.quality"
-            @change="setDefaultQuality"
-          >
-            <option value="auto">Auto</option>
-            <option v-for="quality in QUALITY_PREFERENCES.slice(1)" :key="quality" :value="quality">
-              {{ quality }}
-            </option>
-          </select>
+          <label for="sponsorblock-enabled" class="text-sm font-medium">Skip segments</label>
         </div>
 
-        <div>
-          <label for="player-speed" class="block text-sm font-medium">Default speed</label>
-          <p class="mt-0.5 text-sm text-muted-foreground">
-            In 0.25 steps; the player menu can change it per video.
-          </p>
-          <select
-            id="player-speed"
-            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-            :value="player.playbackRate"
-            @change="setDefaultSpeed"
+        <fieldset class="mt-5 space-y-4 border-t pt-5" :disabled="!sponsorBlock.enabled">
+          <legend class="sr-only">Categories to skip</legend>
+          <label
+            v-for="category in SEGMENT_CATEGORIES"
+            :key="category.id"
+            class="flex items-start gap-3"
+            :class="{ 'opacity-50': !sponsorBlock.enabled }"
           >
-            <option v-for="speed in PLAYBACK_SPEEDS" :key="speed" :value="speed">
-              {{ speed }}×
-            </option>
-          </select>
-        </div>
+            <input
+              type="checkbox"
+              class="mt-0.5 size-4 shrink-0 accent-primary"
+              :checked="sponsorBlock.categories.includes(category.id)"
+              :disabled="!sponsorBlock.enabled"
+              @change="toggleCategory(category.id, ($event.target as HTMLInputElement).checked)"
+            />
+            <span class="min-w-0">
+              <span class="block text-sm font-medium">{{ category.label }}</span>
+              <span class="block text-sm text-muted-foreground">{{ category.description }}</span>
+            </span>
+          </label>
+        </fieldset>
 
-        <div>
-          <label for="player-subtitles" class="block text-sm font-medium">Default subtitles</label>
-          <p class="mt-0.5 text-sm text-muted-foreground">
-            A language is shown when the video has it; otherwise subtitles stay off.
-          </p>
-          <select
-            id="player-subtitles"
-            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-            :value="player.subtitles"
-            @change="setDefaultSubtitles"
-          >
-            <option value="off">Off</option>
-            <option value="auto">Automatic (the video's own track)</option>
-            <option
-              v-for="language in SETTINGS_LANGUAGES"
-              :key="language.code"
-              :value="language.code"
+        <p v-if="!sponsorBlock.enabled" class="mt-4 text-sm text-muted-foreground">
+          Segments are not skipped at all while this is off.
+        </p>
+      </section>
+
+      <section class="mt-6 rounded-xl border p-5">
+        <h2 class="font-semibold">Playback</h2>
+        <p class="mt-1 text-sm text-muted-foreground">
+          Defaults applied when a video starts. The menu inside the player changes only the video
+          you are watching.
+        </p>
+
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <div>
+            <label for="player-quality" class="block text-sm font-medium">Default quality</label>
+            <p class="mt-0.5 text-sm text-muted-foreground">
+              A ceiling for the automatic quality; the video can still drop lower.
+            </p>
+            <select
+              id="player-quality"
+              class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              :value="player.quality"
+              @change="setDefaultQuality"
             >
-              {{ language.label }}
-            </option>
-          </select>
-        </div>
+              <option value="auto">Auto</option>
+              <option
+                v-for="quality in QUALITY_PREFERENCES.slice(1)"
+                :key="quality"
+                :value="quality"
+              >
+                {{ quality }}
+              </option>
+            </select>
+          </div>
 
-        <div>
-          <label for="player-audio" class="block text-sm font-medium">Default audio</label>
-          <p class="mt-0.5 text-sm text-muted-foreground">
-            A language is chosen when the video offers it; otherwise its original audio plays.
-          </p>
-          <select
-            id="player-audio"
-            class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
-            :value="player.audio"
-            @change="setDefaultAudio"
-          >
-            <option value="original">Original audio</option>
-            <option
-              v-for="language in SETTINGS_LANGUAGES"
-              :key="language.code"
-              :value="language.code"
+          <div>
+            <label for="player-speed" class="block text-sm font-medium">Default speed</label>
+            <p class="mt-0.5 text-sm text-muted-foreground">
+              In 0.25 steps; the player menu can change it per video.
+            </p>
+            <select
+              id="player-speed"
+              class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              :value="player.playbackRate"
+              @change="setDefaultSpeed"
             >
-              {{ language.label }}
-            </option>
-          </select>
+              <option v-for="speed in PLAYBACK_SPEEDS" :key="speed" :value="speed">
+                {{ speed }}×
+              </option>
+            </select>
+          </div>
+
+          <div>
+            <label for="player-subtitles" class="block text-sm font-medium"
+              >Default subtitles</label
+            >
+            <p class="mt-0.5 text-sm text-muted-foreground">
+              A language is shown when the video has it; otherwise subtitles stay off.
+            </p>
+            <select
+              id="player-subtitles"
+              class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              :value="player.subtitles"
+              @change="setDefaultSubtitles"
+            >
+              <option value="off">Off</option>
+              <option value="auto">Automatic (the video's own track)</option>
+              <option
+                v-for="language in SETTINGS_LANGUAGES"
+                :key="language.code"
+                :value="language.code"
+              >
+                {{ language.label }}
+              </option>
+            </select>
+          </div>
+
+          <div>
+            <label for="player-audio" class="block text-sm font-medium">Default audio</label>
+            <p class="mt-0.5 text-sm text-muted-foreground">
+              A language is chosen when the video offers it; otherwise its original audio plays.
+            </p>
+            <select
+              id="player-audio"
+              class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm"
+              :value="player.audio"
+              @change="setDefaultAudio"
+            >
+              <option value="original">Original audio</option>
+              <option
+                v-for="language in SETTINGS_LANGUAGES"
+                :key="language.code"
+                :value="language.code"
+              >
+                {{ language.label }}
+              </option>
+            </select>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
   </div>
 </template>

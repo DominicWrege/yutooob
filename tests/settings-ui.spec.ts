@@ -13,6 +13,24 @@ test.describe("Settings page", () => {
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
 
+  test("clicking outside or re-clicking Settings returns to the previous page", async ({
+    page,
+  }) => {
+    await page.goto("/about");
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+
+    // Click the page margin, outside the settings controls.
+    await page.mouse.click(10, 300);
+    await expect(page).toHaveURL(/\/about$/);
+
+    // Opening it again and clicking the settings icon closes it too.
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/about$/);
+  });
+
   test("anonymous preferences live in this browser", async ({ page }) => {
     await page.goto("/settings");
     await expect(page.getByText("Saved in this browser", { exact: false })).toBeVisible();
@@ -41,7 +59,9 @@ test.describe("Settings page", () => {
     await expect(master).toBeChecked();
 
     await master.uncheck();
-    await expect(page.getByText("Segments are not skipped at all while this is off.")).toBeVisible();
+    await expect(
+      page.getByText("Segments are not skipped at all while this is off."),
+    ).toBeVisible();
     await expect(page.getByRole("checkbox", { name: /Intro/ })).toBeDisabled();
 
     const stored = await page.evaluate(

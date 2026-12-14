@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { useRouter } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Info, Moon, Search, Settings, Sun } from "@lucide/vue";
 import UserMenu from "@/components/layout/UserMenu.vue";
 import { useTheme } from "@/composables/useTheme";
+import { leavePage } from "@/lib/navigation";
 
 const router = useRouter();
+const route = useRoute();
 const { isDark, toggleDark } = useTheme();
 const query = ref("");
 
@@ -15,6 +17,16 @@ function handleSearch() {
   if (query.value.trim()) {
     router.push({ name: "search", query: { q: query.value.trim() } });
   }
+}
+
+/** Clicking a temporary page's icon again while it is open returns back. */
+function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
+  if (route.name !== routeName) return;
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+    return;
+  }
+  event.preventDefault();
+  leavePage(router);
 }
 </script>
 
@@ -66,13 +78,21 @@ function handleSearch() {
       </Button>
 
       <Button as-child variant="ghost" size="icon" class="shrink-0">
-        <RouterLink to="/settings" aria-label="Settings">
+        <RouterLink
+          to="/settings"
+          aria-label="Settings"
+          @click.capture="onTemporaryPageClick($event, 'settings')"
+        >
           <Settings :size="18" />
         </RouterLink>
       </Button>
 
       <Button as-child variant="ghost" size="icon" class="shrink-0">
-        <RouterLink to="/about" aria-label="About Yutooob">
+        <RouterLink
+          to="/about"
+          aria-label="About Yutooob"
+          @click.capture="onTemporaryPageClick($event, 'about')"
+        >
           <Info :size="18" />
         </RouterLink>
       </Button>
