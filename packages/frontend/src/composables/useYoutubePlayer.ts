@@ -471,6 +471,11 @@ export function useYoutubePlayer(
     }
   }
 
+  /** Stop the current video without touching its saved position. */
+  function stop(): void {
+    mediaElement.value?.pause();
+  }
+
   /** Seek to an absolute time, clamped to the video. */
   function seekTo(seconds: number): void {
     const element = mediaElement.value;
@@ -600,6 +605,9 @@ export function useYoutubePlayer(
   }
 
   async function loadVideo(videoId: string) {
+    // The old video must not keep playing while the next one is fetched and
+    // prepared; its media element is reused for the new manifest.
+    stop();
     state.value = "loading";
     error.value = null;
     errorReport.value = null;
@@ -985,6 +993,7 @@ export function useYoutubePlayer(
     selectAudio,
     setPlaybackRate,
     togglePlay,
+    stop,
     seekTo,
     seekBy,
     setVolume,

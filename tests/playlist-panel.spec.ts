@@ -128,6 +128,36 @@ test.describe("Playlist panel", () => {
     await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=PLTEST123$`));
   });
 
+  test("switching videos stops the current one before the next one loads", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto(`/watch?v=${FIRST}&list=PLTEST123`);
+
+    const video = page.locator("#player-container video");
+    await expect(video).toHaveCount(1);
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.videoWidth), {
+        timeout: 60_000,
+      })
+      .toBeGreaterThan(0);
+
+    const paused = () => video.evaluate((element: HTMLVideoElement) => element.paused);
+    if (await paused()) {
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+    }
+    await expect.poll(paused).toBe(false);
+
+    // Hold the next video's metadata response so we can observe the old video
+    // while the next one is still loading.
+    await page.route(`**/api/youtube/video/${SECOND}`, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 3_000));
+      await route.continue();
+    });
+
+    const panel = page.getByTestId("playlist-panel");
+    await panel.getByRole("link", { name: /Second video/ }).click();
+    await expect.poll(paused, { timeout: 1_500 }).toBe(true);
+  });
+
   test("a video watched on its own has no playlist panel", async ({ page }) => {
     test.setTimeout(120_000);
     await page.goto(`/watch?v=${SECOND}`);

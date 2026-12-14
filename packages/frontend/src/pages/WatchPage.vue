@@ -72,6 +72,7 @@ const {
   selectAudio,
   setPlaybackRate,
   togglePlay,
+  stop,
   seekTo,
   seekBy,
   setVolume,
@@ -453,6 +454,9 @@ onBeforeUnmount(() => {
 async function loadVideo() {
   const id = route.query.v as string;
   if (!id) return;
+  // Stop the previous video immediately when the route changes, before the
+  // new video's metadata request finishes.
+  stop();
   // Only the first video may swap the whole page for the skeleton. The player
   // creates its `<video>` imperatively and Shaka is attached to that element,
   // so unmounting this subtree to load the next video in a queue leaves the old
