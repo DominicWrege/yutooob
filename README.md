@@ -2,7 +2,7 @@
 
 Another YouTube frontend powered by [YouTube.js](https://github.com/LuanRT/YouTube.js).
 
-![Yutooob in dark mode](https://media.githubusercontent.com/media/foldu/yutooob/refs/heads/master/screenshot.png)
+![Yutooob in dark mode](screenshot-dark.png)
 
 ```bash
 pnpm install
