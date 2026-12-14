@@ -58,6 +58,29 @@ youtube.get("/search", zValidator("query", searchSchema), async (c) => {
   }
 });
 
+const suggestionsSchema = z.object({ q: z.string().trim().min(1).max(200) });
+
+async function fetchSuggestions(q: string): Promise<string[]> {
+  try {
+    const yt = await getInnertube();
+    return await yt.getSearchSuggestions(q);
+  } catch (err) {
+    logger.warn({ err, query: q }, "search suggestions failed");
+    return [];
+  }
+}
+
+// GET /api/youtube/suggestions?q=...
+// Also reachable as /api/youtube/search/suggestions for older callers.
+youtube.get("/suggestions", zValidator("query", suggestionsSchema), async (c) => {
+  const { q } = c.req.valid("query");
+  return c.json({ suggestions: await fetchSuggestions(q) });
+});
+youtube.get("/search/suggestions", zValidator("query", suggestionsSchema), async (c) => {
+  const { q } = c.req.valid("query");
+  return c.json({ suggestions: await fetchSuggestions(q) });
+});
+
 // GET /api/youtube/video/:id
 youtube.get("/video/:id", zValidator("param", z.object({ id: videoId })), async (c) => {
   const videoIdParam = c.req.valid("param").id;

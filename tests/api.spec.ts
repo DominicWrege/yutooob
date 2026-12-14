@@ -72,6 +72,19 @@ test.describe("API endpoints", () => {
     expect(res.status()).toBe(400);
   });
 
+  test("search suggestions answer a list of query strings", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/suggestions?q=never+gonna`);
+    expect(res.status()).toBe(200);
+    const body = await res.json();
+    expect(Array.isArray(body.suggestions)).toBe(true);
+    expect(body.suggestions.every((item: unknown) => typeof item === "string")).toBe(true);
+  });
+
+  test("search suggestions reject an empty query", async ({ request }) => {
+    const res = await request.get(`${API_BASE}/youtube/suggestions?q=`);
+    expect(res.status()).toBe(400);
+  });
+
   test("video info returns details", async ({ request }) => {
     const res = await request.get(`${API_BASE}/youtube/video/J2aJlb-bmuM`);
     expect(res.status()).toBe(200);
@@ -329,7 +342,9 @@ test.describe("API endpoints", () => {
   });
 
   test("channel playlists page through a continuation", async ({ request }) => {
-    const first = await request.get(`${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/playlists`);
+    const first = await request.get(
+      `${API_BASE}/youtube/channel/UCXuqSBlHAE6Xw-yeJA0Tunw/playlists`,
+    );
     const page = await first.json();
     expect(typeof page.continuation).toBe("string");
 
@@ -369,7 +384,9 @@ test.describe("API endpoints", () => {
   });
 
   test("playlist continuation keeps the header", async ({ request }) => {
-    const first = await request.get(`${API_BASE}/youtube/playlist/PL8mG-RkN2uTyhr1Wjms1wAsWs_7yhlKmY`);
+    const first = await request.get(
+      `${API_BASE}/youtube/playlist/PL8mG-RkN2uTyhr1Wjms1wAsWs_7yhlKmY`,
+    );
     const page = await first.json();
     test.skip(typeof page.continuation !== "string", "playlist fits on one page");
 

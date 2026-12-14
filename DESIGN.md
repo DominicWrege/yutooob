@@ -289,6 +289,7 @@ export async function getInnertube(): Promise<Innertube> {
 | Endpoint | YouTube.js call | Description |
 |---|---|---|
 | `GET /api/youtube/search?q=...` | `innertube.search(q)` | Search videos/channels |
+| `GET /api/youtube/suggestions?q=...` | `innertube.getSearchSuggestions(q)` | Search-bar autocomplete |
 | `GET /api/youtube/video/:id` | `innertube.getInfo(id)` | Video metadata + streaming data |
 | `GET /api/youtube/channel/:id` | `innertube.getChannel(id)` | Channel metadata |
 | `GET /api/youtube/channel/:id/videos` | `innertube.getChannel(id).getVideos()` | Channel uploads |

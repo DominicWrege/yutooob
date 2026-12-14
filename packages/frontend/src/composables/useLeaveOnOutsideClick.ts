@@ -14,7 +14,10 @@ export function useLeaveOnOutsideClick(content: Ref<HTMLElement | null>): void {
     const target = event.target;
     if (!(target instanceof Node)) return;
     if (content.value?.contains(target)) return;
-    if (target instanceof Element && target.closest("a, button, input, select, textarea, label")) {
+    if (
+      target instanceof Element &&
+      target.closest("a, button, input, select, textarea, label, [role='option'], [role='listbox']")
+    ) {
       return;
     }
     leavePage(router);

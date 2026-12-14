@@ -22,6 +22,15 @@ export function useYouTube() {
     return api.get(`/youtube/search?${params.toString()}`);
   }
 
+  /** Search-bar autocomplete suggestions for the text being typed. */
+  async function getSearchSuggestions(query: string): Promise<string[]> {
+    const params = new URLSearchParams({ q: query });
+    const data = await api.get<{ suggestions: string[] }>(
+      `/youtube/suggestions?${params.toString()}`,
+    );
+    return data.suggestions;
+  }
+
   async function getVideo(id: string): Promise<NormalizedVideoDetails> {
     return api.get(`/youtube/video/${id}`);
   }
@@ -92,6 +101,7 @@ export function useYouTube() {
 
   return {
     search,
+    getSearchSuggestions,
     getVideo,
     getRelated,
     getComments,

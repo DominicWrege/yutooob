@@ -842,6 +842,37 @@ paths:
                           cold cache. The page is a valid newest-first subset;
                           asking again in a second or two returns more.
 
+  /youtube/suggestions:
+    get:
+      tags: [YouTube]
+      summary: Search suggestions
+      description: Query completions from YouTube's suggest endpoint for the search bar.
+      security: []
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          description: Text being typed in the search box.
+      responses:
+        "200":
+          description: Suggested search queries.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [suggestions]
+                properties:
+                  suggestions:
+                    type: array
+                    items:
+                      type: string
+        "400":
+          description: The query is empty or too long.
+
   /youtube/video/{id}:
     get:
       tags: [YouTube]
