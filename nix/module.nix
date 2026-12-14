@@ -35,12 +35,28 @@ let
   # sandbox instead.
   stateDirManaged = lib.hasPrefix "/var/lib/" cfg.dataDir;
 
+  sessionSecret =
+    if cfg.session.secretFile != null then
+      ''"$(cat "$CREDENTIALS_DIRECTORY/session_secret")"''
+    else
+      ''"$(cat "${cfg.dataDir}/session-secret")"'';
+
+  generateSessionSecret = pkgs.writeShellScript "yutooob-session-secret" ''
+    set -eu
+    if [ ! -s "${cfg.dataDir}/session-secret" ]; then
+      umask 077
+      ${pkgs.openssl}/bin/openssl rand -hex 32 > "${cfg.dataDir}/session-secret"
+    fi
+  '';
+
   startScript = pkgs.writeShellScript "yutooob-start" ''
     set -eu
     # Secrets arrive as systemd credentials, so the service user never needs
     # read access to the files they were declared from.
-    export OIDC_CLIENT_SECRET="$(cat "$CREDENTIALS_DIRECTORY/oidc_client_secret")"
-    export SESSION_SECRET="$(cat "$CREDENTIALS_DIRECTORY/session_secret")"
+    ${lib.optionalString (cfg.oidc.clientSecretFile != null) ''
+      export OIDC_CLIENT_SECRET="$(cat "$CREDENTIALS_DIRECTORY/oidc_client_secret")"
+    ''}
+    export SESSION_SECRET=${sessionSecret}
     exec ${lib.getExe cfg.package}
   '';
 in
@@ -113,9 +129,13 @@ in
 
     oidc = {
       issuer = mkOption {
-        type = types.str;
+        type = types.nullOr types.str;
+        default = null;
         example = "https://auth.example.com";
-        description = "OIDC issuer URL, normally an Authelia instance.";
+        description = ''
+          OIDC issuer URL, normally an Authelia instance. Leave this and
+          <literal>clientSecretFile</literal> unset to run without sign-in.
+        '';
       };
 
       clientId = mkOption {
@@ -125,13 +145,15 @@ in
       };
 
       clientSecretFile = mkOption {
-        type = types.str;
+        type = types.nullOr types.str;
+        default = null;
         example = "/run/secrets/yutooob-oidc-client";
         description = ''
           Absolute path to the file containing the OIDC client secret. The client
           must use <literal>client_secret_post</literal> and PKCE. A relative path
           would be copied into the world-readable Nix store, so only absolute
-          paths are accepted — secret-manager paths are already absolute.
+          paths are accepted — secret-manager paths are already absolute. Set
+          together with <literal>issuer</literal> to enable sign-in.
         '';
       };
 
@@ -150,11 +172,13 @@ in
 
     session = {
       secretFile = mkOption {
-        type = types.str;
+        type = types.nullOr types.str;
+        default = null;
         example = "/run/secrets/yutooob-session";
         description = ''
           Absolute path to the file containing the session signing secret (32+
-          random bytes).
+          random bytes). When unset, one is generated in <literal>dataDir</literal>
+          on first start.
         '';
       };
 
@@ -314,11 +338,15 @@ in
         message = "services.yutooob.dataDir must be an absolute directory path.";
       }
       {
-        assertion = lib.hasPrefix "/" cfg.oidc.clientSecretFile;
+        assertion = (cfg.oidc.issuer == null) == (cfg.oidc.clientSecretFile == null);
+        message = "services.yutooob.oidc.issuer and oidc.clientSecretFile must be set together (or both left unset to disable sign-in).";
+      }
+      {
+        assertion = cfg.oidc.clientSecretFile == null || lib.hasPrefix "/" cfg.oidc.clientSecretFile;
         message = "services.yutooob.oidc.clientSecretFile must be an absolute path (a relative one is copied into the Nix store).";
       }
       {
-        assertion = lib.hasPrefix "/" cfg.session.secretFile;
+        assertion = cfg.session.secretFile == null || lib.hasPrefix "/" cfg.session.secretFile;
         message = "services.yutooob.session.secretFile must be an absolute path (a relative one is copied into the Nix store).";
       }
       {
@@ -362,10 +390,6 @@ in
         CORS_ORIGIN = cfg.publicUrl;
         # Rate limits key on the real client only if the proxy is believed.
         TRUST_PROXY = lib.boolToString cfg.trustProxy;
-        OIDC_ISSUER = cfg.oidc.issuer;
-        OIDC_CLIENT_ID = cfg.oidc.clientId;
-        OIDC_REDIRECT_URI = redirectUri;
-        OIDC_SCOPE = cfg.oidc.scope;
         SESSION_TTL = cfg.session.ttl;
         RATE_LIMIT_WINDOW_MS = toString cfg.rateLimit.windowMs;
         RATE_LIMIT_MAX = toString cfg.rateLimit.max;
@@ -373,6 +397,12 @@ in
         SPONSORBLOCK_API_URL = cfg.sponsorBlock.apiUrl;
         SPONSORBLOCK_TTL_HOURS = toString cfg.sponsorBlock.ttlHours;
         SPONSORBLOCK_STALE_HOURS = toString cfg.sponsorBlock.staleHours;
+      }
+      // lib.optionalAttrs (cfg.oidc.issuer != null) {
+        OIDC_ISSUER = cfg.oidc.issuer;
+        OIDC_CLIENT_ID = cfg.oidc.clientId;
+        OIDC_REDIRECT_URI = redirectUri;
+        OIDC_SCOPE = cfg.oidc.scope;
       }
       // lib.optionalAttrs (cfg.landingUrl != null) { LANDING_URL = cfg.landingUrl; }
       // cfg.extraEnvironment;
@@ -389,10 +419,13 @@ in
         Restart = "on-failure";
         RestartSec = 5;
 
-        LoadCredential = [
-          "oidc_client_secret:${toString cfg.oidc.clientSecretFile}"
-          "session_secret:${toString cfg.session.secretFile}"
-        ];
+        LoadCredential =
+          lib.optionals (cfg.oidc.clientSecretFile != null) [
+            "oidc_client_secret:${toString cfg.oidc.clientSecretFile}"
+          ]
+          ++ lib.optionals (cfg.session.secretFile != null) [
+            "session_secret:${toString cfg.session.secretFile}"
+          ];
 
         # The backend only needs its database, the network and its own runtime.
         NoNewPrivileges = true;
@@ -412,6 +445,9 @@ in
         RestrictSUIDSGID = true;
         LockPersonality = true;
         SystemCallArchitectures = "native";
+      }
+      // lib.optionalAttrs (cfg.session.secretFile == null) {
+        ExecStartPre = toString generateSessionSecret;
       };
     };
 
