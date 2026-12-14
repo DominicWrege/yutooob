@@ -11,9 +11,7 @@ test.describe("Subscriptions in the UI", () => {
     await expect(page.getByRole("heading", { name: "Latest" })).toBeVisible({ timeout: 30_000 });
   });
 
-  test("subscribes from a channel page and lists it on the subscriptions page", async ({
-    page,
-  }) => {
+  test("subscribes from a channel page and lists it on the channels page", async ({ page }) => {
     test.setTimeout(120_000);
     await signIn(page);
     await unsubscribeAll(page);
@@ -30,13 +28,18 @@ test.describe("Subscriptions in the UI", () => {
 
     await page.goto("/subscriptions");
     await expect(page.getByRole("heading", { name: "Latest" })).toBeVisible();
+    // The subscription feed only carries videos; channels have their own page.
+    await expect(page.getByRole("heading", { name: "Channels" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Unsubscribe" })).toHaveCount(0);
+
+    await page.goto("/channels");
     await expect(page.getByText(TEST_CHANNEL.channelName).first()).toBeVisible({
       timeout: 30_000,
     });
 
     // Manage list: unsubscribing empties the page again.
     await page.getByRole("button", { name: "Unsubscribe" }).first().click();
-    await expect(page.getByText("You are not subscribed to any channel yet.")).toBeVisible({
+    await expect(page.getByText("Import an OPML file", { exact: false })).toBeVisible({
       timeout: 15_000,
     });
   });
@@ -62,8 +65,8 @@ test.describe("Subscriptions in the UI", () => {
     await signIn(page);
     await unsubscribeAll(page);
 
-    await page.goto("/subscriptions");
-    await expect(page.getByText("You are not subscribed to any channel yet.")).toBeVisible({
+    await page.goto("/channels");
+    await expect(page.getByText("Import an OPML file", { exact: false })).toBeVisible({
       timeout: 30_000,
     });
 
@@ -88,7 +91,7 @@ test.describe("Subscriptions in the UI", () => {
     expect((await download).suggestedFilename()).toBe("yutooob-subscriptions.opml");
 
     await page.getByRole("button", { name: "Unsubscribe" }).first().click();
-    await expect(page.getByText("You are not subscribed to any channel yet.")).toBeVisible({
+    await expect(page.getByText("Import an OPML file", { exact: false })).toBeVisible({
       timeout: 15_000,
     });
   });

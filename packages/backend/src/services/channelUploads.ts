@@ -96,18 +96,18 @@ export async function readChannelUploads(
  */
 export async function readRecentVideos(
   channelIds: string[],
-  limit: number,
+  limit?: number,
 ): Promise<NormalizedVideo[]> {
   if (channelIds.length === 0) return [];
 
   const videos: NormalizedVideo[] = [];
   for (const chunk of chunked(channelIds, QUERY_CHUNK)) {
-    const rows = await db
+    const query = db
       .select({ payload: channelVideos.payload })
       .from(channelVideos)
       .where(inArray(channelVideos.channelId, chunk))
-      .orderBy(desc(channelVideos.publishedAt), desc(channelVideos.videoId))
-      .limit(limit);
+      .orderBy(desc(channelVideos.publishedAt), desc(channelVideos.videoId));
+    const rows = limit === undefined ? await query : await query.limit(limit);
 
     for (const row of rows) {
       const video = parseVideo(row.payload);
@@ -116,7 +116,7 @@ export async function readRecentVideos(
   }
 
   videos.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
-  return videos.slice(0, limit);
+  return limit === undefined ? videos : videos.slice(0, limit);
 }
 
 /** Replace one chunk of channels: videos first, then the confirming state row. */

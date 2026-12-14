@@ -113,6 +113,7 @@ yutooob/
 │       │   │   │   ├── ChannelVideosTab.vue
 │       │   │   │   ├── ChannelShortsTab.vue
 │       │   │   │   ├── ChannelPlaylistsTab.vue
+│       │   │   │   ├── ChannelPlaylistShelf.vue
 │       │   │   │   ├── PlaylistCard.vue
 │       │   │   │   └── SubscribeButton.vue
 │       │   ├── pages/
@@ -121,6 +122,7 @@ yutooob/
 │       │   │   ├── ChannelPage.vue
 │       │   │   ├── PlaylistPage.vue
 │       │   │   ├── SubscriptionsPage.vue
+│       │   │   ├── ChannelsPage.vue
 │       │   │   ├── SettingsPage.vue
 │       │   │   └── AboutPage.vue
 │       │   ├── lib/
@@ -477,11 +479,11 @@ and backed off for six hours, so a Shorts-only or deleted channel is not
 retried on every page load. Channels that publish no long-form videos are
 detected via `has_videos` and stored as empty rather than as an error.
 
-The merged list is capped at 120 videos — a "latest uploads" shelf, not an
-archive; the browser fetches a page of 24 at a time. The cursor is an offset
-into the sorted list rather than a YouTube continuation. If a channel refreshes
-mid-scroll, an item can shift between pages; the client de-duplicates by video
-id.
+The merged list includes every cached upload across the subscribed channels;
+the browser fetches a page of 24 at a time and keeps scrolling through it. The
+cursor is an offset into the sorted list rather than a YouTube continuation. If
+a channel refreshes mid-scroll, an item can shift between pages; the client
+de-duplicates by video id.
 
 #### OPML import/export
 
@@ -844,7 +846,8 @@ is dropped by Shaka; only then does the resume toast ("Resumed at 12:34", with a
 | `/watch` | `WatchPage` | no | Video player (`?v=videoId`, plus `?list=playlistId` when opened from a playlist) |
 | `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and Videos/Shorts/Playlists tabs |
 | `/playlist/:id` | `PlaylistPage` | no | Playlist header and its videos |
-| `/subscriptions` | `SubscriptionsPage` | required | Subscription feed + manage list |
+| `/subscriptions` | `SubscriptionsPage` | required | Infinitely scrolling subscription feed |
+| `/channels` | `ChannelsPage` | required | Subscribed channels, playlist shelves, and channel management |
 | `/about` | `AboutPage` | no | Build identity, licence, credits and the SponsorBlock attribution |
 | `/settings` | `SettingsPage` | no | Viewer preferences: SponsorBlock master switch and categories; account-synced when signed in, this browser otherwise |
 
@@ -908,9 +911,11 @@ App.vue
     │   └── VideoGrid.vue (playlist videos)
     │
     ├── SubscriptionsPage.vue
-    │   ├── Tabs: "Feed" | "Manage Channels"
-    │   ├── Feed tab → VideoGrid.vue
-    │   └── Manage tab → channel list with unsubscribe buttons
+    │   └── VideoGrid.vue (infinitely scrolling feed)
+    │
+    ├── ChannelsPage.vue
+    │   ├── OPML import/export
+    │   └── channel sections (unsubscribe + ChannelPlaylistShelf.vue)
     │
     └── (no auth pages — sign-in is a redirect to Authelia, triggered from
         Navbar → UserMenu.vue)

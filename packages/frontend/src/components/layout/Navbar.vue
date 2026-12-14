@@ -29,6 +29,23 @@ function handleSearch() {
         <span class="hidden sm:inline">Yutooob</span>
       </RouterLink>
 
+      <nav class="flex items-center gap-1 shrink-0">
+        <RouterLink
+          to="/subscriptions"
+          class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
+          active-class="bg-accent text-accent-foreground"
+        >
+          Subscriptions
+        </RouterLink>
+        <RouterLink
+          to="/channels"
+          class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
+          active-class="bg-accent text-accent-foreground"
+        >
+          Channels
+        </RouterLink>
+      </nav>
+
       <!-- Search -->
       <form class="flex-1 min-w-0 max-w-2xl mx-auto flex gap-0" @submit.prevent="handleSearch">
         <Input v-model="query" placeholder="Search" class="rounded-r-none border-r-0" />

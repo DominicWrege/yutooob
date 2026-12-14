@@ -32,12 +32,6 @@ import {
 /** Videos per feed page. */
 const FEED_PAGE_SIZE = 24;
 /**
- * Ceiling on the merged feed. This is a "latest uploads" shelf, not an archive:
- * every page costs the browser a screenful of thumbnails, and the per-channel
- * cache already holds more history than anyone scrolls.
- */
-const FEED_MAX_ITEMS = 120;
-/**
  * A cold import can have a hundred channels to fetch. Rather than block the
  * first page for the whole fetch, wait this long, answer with what has landed,
  * and let the client ask again (`refreshing: true`) while the rest arrives.
@@ -112,7 +106,7 @@ async function collectRecent(subs: SubscriptionView[]): Promise<FeedSnapshot> {
     );
   }
 
-  return { items: await readRecentVideos(channelIds, FEED_MAX_ITEMS), refreshing };
+  return { items: await readRecentVideos(channelIds), refreshing };
 }
 
 const subscribeSchema = z.object({

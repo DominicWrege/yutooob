@@ -4,7 +4,7 @@ import { ListVideo, Play } from "@lucide/vue";
 import type { NormalizedPlaylist } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
 
-const props = defineProps<{ playlist: NormalizedPlaylist }>();
+const props = defineProps<{ playlist: NormalizedPlaylist; hideChannel?: boolean }>();
 
 const thumbnail = computed(() => {
   const thumbnails = props.playlist.thumbnails;
@@ -41,7 +41,7 @@ const thumbnail = computed(() => {
     </RouterLink>
     <!-- Sibling anchor, not nested: anchors cannot contain anchors. -->
     <RouterLink
-      v-if="playlist.channel.id"
+      v-if="!hideChannel && playlist.channel.id"
       :to="`/channel/${playlist.channel.id}`"
       class="mt-1 block truncate text-xs text-muted-foreground hover:text-foreground"
     >
