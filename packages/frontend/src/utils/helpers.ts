@@ -3,7 +3,7 @@
  *
  * Taken from kira's `src/utils/helpers.ts`
  * (https://github.com/LuanRT/kira — MIT, Copyright (c) 2025 LuanRT) and trimmed
- * to what this app needs. See NOTICE.md.
+ * to what this app needs. See docs/NOTICE.md.
  */
 import shaka from "shaka-player/dist/shaka-player.compiled";
 

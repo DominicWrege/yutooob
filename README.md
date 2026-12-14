@@ -2,14 +2,14 @@
 
 Another YouTube frontend powered by [YouTube.js](https://github.com/LuanRT/YouTube.js).
 
-![Yutooob in dark mode](screenshot-dark.png)
+![Yutooob in dark mode](docs/screenshot-dark.png)
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-See [DESIGN.md](DESIGN.md) for architecture and deployment details.
+See [DESIGN.md](docs/DESIGN.md) for architecture and deployment details.
 
 ## NixOS
 

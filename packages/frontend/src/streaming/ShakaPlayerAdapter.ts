@@ -6,7 +6,7 @@
  * substantially reworked since: every segment a UMP response carries is drained
  * and cached, init/index requests are told apart from media, partial cache
  * entries are refused, and PO-token rejection and playback statistics are
- * reported. See NOTICE.md.
+ * reported. See docs/NOTICE.md.
  */
 import shaka from "shaka-player/dist/shaka-player.compiled";
 

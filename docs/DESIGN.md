@@ -32,7 +32,10 @@ Its SABR player was the starting point for our `ShakaPlayerAdapter`; see
 
 ```
 yutooob/
-├── DESIGN.md                  ← this document
+├── docs/
+│   ├── DESIGN.md              ← this document
+│   ├── NOTICE.md              ← third-party attribution
+│   └── screenshot-dark.png
 ├── package.json               ← root workspace config (pnpm workspaces)
 ├── pnpm-workspace.yaml        ← pnpm workspace definition
 ├── tsconfig.base.json         ← shared TypeScript settings

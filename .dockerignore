@@ -16,5 +16,5 @@ test-results
 playwright-report
 tests
 AGENTS.md
-DESIGN.md
+docs
 .oxfmtrc.json

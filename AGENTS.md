@@ -19,7 +19,7 @@ yutooob/
 │   └── frontend/      ← Vue 3 + Vite + shadcn-vue SPA
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
-├── DESIGN.md
+├── docs/DESIGN.md
 └── AGENTS.md
 ```
 

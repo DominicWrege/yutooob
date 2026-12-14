@@ -4,8 +4,8 @@ Yutooob — a self-hosted YouTube frontend.
 Copyright (C) 2026 foldu <foldu@protonmail.com>
 
 Yutooob is dual-licensed under the Unlicense or the MIT License, at your
-option. See [LICENSE](LICENSE), [UNLICENSE](UNLICENSE) and
-[LICENSE-MIT](LICENSE-MIT).
+option. See [LICENSE](../LICENSE), [UNLICENSE](../UNLICENSE) and
+[LICENSE-MIT](../LICENSE-MIT).
 
 This file records the third-party works Yutooob is built on and, where source
 code was taken rather than linked, which files derive from them. License texts
@@ -59,9 +59,9 @@ SOFTWARE.
 MIT License — Copyright (c) 2024 LuanRT
 
 Yutooob ships a modified copy of `googlevideo@5.0.1`. The patch is
-[`patches/googlevideo@5.0.1.patch`](patches/googlevideo@5.0.1.patch) and is
+[`patches/googlevideo@5.0.1.patch`](../patches/googlevideo@5.0.1.patch) and is
 applied by pnpm's `patchedDependencies`; see
-[`patches/README.md`](patches/README.md). The patched files remain under the
+[`patches/README.md`](../patches/README.md). The patched files remain under the
 MIT license above and keep their copyright notice.
 
 ## Prior art

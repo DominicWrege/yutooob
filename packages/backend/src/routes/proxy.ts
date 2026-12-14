@@ -16,7 +16,7 @@ import { logger } from "../lib/logger.js";
  *
  * Header handling follows kira's companion proxy
  * (https://github.com/LuanRT/kira — MIT, Copyright (c) 2025 LuanRT; see
- * NOTICE.md): YouTube.js serialises the headers it wants into `__headers` (the
+ * docs/NOTICE.md): YouTube.js serialises the headers it wants into `__headers` (the
  * browser cannot send some of them), we replay those, then overlay the headers
  * the browser *did* send (Range, User-Agent, Authorization).
  *
