@@ -622,11 +622,11 @@ watch(() => route.query.v, loadVideo, { immediate: true });
           <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
         </p>
 
-        <VideoDescription :description="video.description" />
+        <VideoDescription :description="video.description" @seek="seekTo" />
 
         <RelatedVideos :video-id="video.id" />
 
-        <CommentSection :video-id="video.id" />
+        <CommentSection :video-id="video.id" @seek="seekTo" />
       </div>
 
       <PlaylistPanel

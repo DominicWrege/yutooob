@@ -2,8 +2,10 @@
 import { computed, ref } from "vue";
 import { ChevronDown, ChevronUp } from "@lucide/vue";
 import { Button } from "@/components/ui/button";
+import { parseRichText } from "@/lib/richText";
 
 const props = defineProps<{ description: string | null }>();
+const emit = defineEmits<{ seek: [seconds: number] }>();
 
 const expanded = ref(false);
 
@@ -13,16 +15,9 @@ const collapsible = computed(() => {
   return text.length > 320 || text.split("\n").length > 3;
 });
 
-// YouTube descriptions are plain text with bare URLs. Split on them so they
-// become real links without ever handing the text to `v-html`.
-const URL_PATTERN = /(https?:\/\/[^\s<>"']+)/g;
-const parts = computed(() =>
-  (props.description ?? "").split(URL_PATTERN).map((text, index) => ({
-    text,
-    // `split` with a capture group puts the matches at the odd indices.
-    href: index % 2 === 1 ? text : null,
-  })),
-);
+// YouTube descriptions are plain text. Bare URLs become links and timestamps
+// become seek buttons, without ever handing the text to `v-html`.
+const parts = computed(() => parseRichText(props.description ?? ""));
 </script>
 
 <template>
@@ -33,7 +28,7 @@ const parts = computed(() =>
     >
       <template v-for="(part, index) in parts" :key="index">
         <a
-          v-if="part.href"
+          v-if="part.kind === 'url'"
           :href="part.href"
           target="_blank"
           rel="noopener noreferrer nofollow"
@@ -41,6 +36,14 @@ const parts = computed(() =>
         >
           {{ part.text }}
         </a>
+        <button
+          v-else-if="part.kind === 'timestamp'"
+          type="button"
+          class="font-medium text-primary hover:underline"
+          @click="emit('seek', part.seconds)"
+        >
+          {{ part.text }}
+        </button>
         <template v-else>{{ part.text }}</template>
       </template>
     </p>

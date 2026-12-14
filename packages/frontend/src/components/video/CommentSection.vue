@@ -9,6 +9,7 @@ import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import CommentItem from "@/components/video/CommentItem.vue";
 
 const props = defineProps<{ videoId: string }>();
+const emit = defineEmits<{ seek: [seconds: number] }>();
 
 const { getComments } = useYouTube();
 
@@ -122,7 +123,12 @@ watch(() => props.videoId, load, { immediate: true });
 
     <template v-else>
       <ul class="space-y-5">
-        <CommentItem v-for="comment in comments" :key="comment.id" :comment="comment" />
+        <CommentItem
+          v-for="comment in comments"
+          :key="comment.id"
+          :comment="comment"
+          @seek="emit('seek', $event)"
+        />
       </ul>
 
       <Button

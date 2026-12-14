@@ -309,7 +309,8 @@ endpoints do not carry:
   `/youtube/video/:id` takes the full description from the watch page's
   secondary info, falling back to the truncated copy when that block is absent.
   The text keeps its newlines; the SPA renders it as text (never HTML) and
-  linkifies bare URLs itself.
+  linkifies bare URLs itself and turns timestamps (in descriptions and comments)
+  into seekable buttons.
 - Comments are fetched separately, only when the watch page asks for them. The
   thread's header count becomes `estimatedResults` on the first page, and the
   cursor carries it forward because continuation pages have no header. Ages are

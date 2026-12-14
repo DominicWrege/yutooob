@@ -3,12 +3,15 @@ import { computed } from "vue";
 import { Heart, MessageSquare, Pin, ThumbsUp } from "@lucide/vue";
 import type { NormalizedComment } from "@/types";
 import { formatCompactNumber, formatRelativeDate } from "@/lib/utils";
+import { parseRichText } from "@/lib/richText";
 import { Badge } from "@/components/ui/badge";
 
 const props = defineProps<{ comment: NormalizedComment }>();
+const emit = defineEmits<{ seek: [seconds: number] }>();
 
 const avatar = computed(() => props.comment.author.thumbnails[0]?.url ?? null);
 const replies = computed(() => props.comment.replyCount ?? 0);
+const parts = computed(() => parseRichText(props.comment.content));
 </script>
 
 <template>
@@ -48,7 +51,28 @@ const replies = computed(() => props.comment.replyCount ?? 0);
         </span>
       </div>
 
-      <p class="mt-1 text-sm whitespace-pre-wrap break-words">{{ comment.content }}</p>
+      <p class="mt-1 text-sm whitespace-pre-wrap break-words">
+        <template v-for="(part, index) in parts" :key="index">
+          <a
+            v-if="part.kind === 'url'"
+            :href="part.href"
+            target="_blank"
+            rel="noopener noreferrer nofollow"
+            class="text-primary hover:underline"
+          >
+            {{ part.text }}
+          </a>
+          <button
+            v-else-if="part.kind === 'timestamp'"
+            type="button"
+            class="font-medium text-primary hover:underline"
+            @click="emit('seek', part.seconds)"
+          >
+            {{ part.text }}
+          </button>
+          <template v-else>{{ part.text }}</template>
+        </template>
+      </p>
 
       <div class="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
         <span v-if="comment.likeCount" class="inline-flex items-center gap-1">

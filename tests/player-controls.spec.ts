@@ -405,4 +405,81 @@ test.describe("Player controls", () => {
       .toBeLessThan(31);
     expect(page.url()).toBe(beforeUrl);
   });
+
+  test("description and comment timestamps seek the video", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.route(`**/api/youtube/video/${VIDEO_ID}`, (route) =>
+      route.fulfill({
+        json: {
+          id: VIDEO_ID,
+          title: "Never Gonna Give You Up",
+          description: "Tracklist:\n00:30 First song\n1:05 Second song https://example.com/00:45",
+          thumbnails: [],
+          channel: {
+            id: "UCuAXFkgsw1L7xaCfnd5JJOw",
+            name: "Rick Astley",
+            handle: null,
+            thumbnails: [],
+          },
+          duration: 213,
+          viewCount: 1000,
+          publishedAt: "2009-10-25T00:00:00.000Z",
+          isLive: false,
+          keywords: [],
+          category: null,
+          allowRatings: true,
+        },
+      }),
+    );
+    await page.route("**/api/youtube/comments/**", (route) =>
+      route.fulfill({
+        json: {
+          items: [
+            {
+              id: "comment-1",
+              author: {
+                id: null,
+                name: "Viewer",
+                handle: null,
+                thumbnails: [],
+                isChannelOwner: false,
+                isMember: false,
+              },
+              content: "Jump to 1:30 for the chorus",
+              likeCount: 1,
+              replyCount: 0,
+              publishedAt: "2026-01-01T00:00:00.000Z",
+              isPinned: false,
+              isHearted: false,
+            },
+          ],
+          continuation: null,
+          estimatedResults: 1,
+        },
+      }),
+    );
+
+    await openPlayer(page);
+    const video = page.locator("video").first();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Space");
+    await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true);
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.currentTime = 0;
+    });
+
+    const description = page.getByTestId("video-description");
+    await expect(
+      description.getByRole("link", { name: "https://example.com/00:45" }),
+    ).toBeVisible();
+    await description.getByRole("button", { name: "00:30", exact: true }).click();
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeGreaterThan(29);
+
+    await page.getByTestId("comments").getByRole("button", { name: "1:30", exact: true }).click();
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeGreaterThan(89);
+  });
 });
