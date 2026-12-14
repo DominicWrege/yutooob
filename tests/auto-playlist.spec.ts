@@ -126,11 +126,11 @@ test.describe("Channel auto playlist", () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("link", { name: "Videos from Stub channel" })).toBeVisible();
     await expect(panel).toContainText("1 / 2");
-    await expect(panel.getByRole("button", { name: /First channel video/ })).toHaveAttribute(
+    await expect(panel.getByRole("link", { name: /First channel video/ })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    await expect(panel.getByRole("button", { name: /Second channel video/ })).not.toHaveAttribute(
+    await expect(panel.getByRole("link", { name: /Second channel video/ })).not.toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -140,14 +140,14 @@ test.describe("Channel auto playlist", () => {
     await expect(chip).toContainText("1/2");
 
     // Picking another video continues in the same channel queue.
-    await panel.getByRole("button", { name: /Second channel video/ }).click();
+    await panel.getByRole("link", { name: /Second channel video/ }).click();
     await expect(page).toHaveURL(new RegExp(`/watch\\?v=${SECOND}&list=${VIDEOS_ID}$`));
     await expect(panel).toContainText("2 / 2");
-    await expect(panel.getByRole("button", { name: /Second channel video/ })).toHaveAttribute(
+    await expect(panel.getByRole("link", { name: /Second channel video/ })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    await expect(panel.getByRole("button", { name: /First channel video/ })).not.toHaveAttribute(
+    await expect(panel.getByRole("link", { name: /First channel video/ })).not.toHaveAttribute(
       "aria-current",
       "true",
     );

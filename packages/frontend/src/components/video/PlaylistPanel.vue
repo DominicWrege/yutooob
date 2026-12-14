@@ -19,6 +19,8 @@ const props = withDefaults(
     playlist: NormalizedPlaylistDetails | null;
     videos: NormalizedVideo[];
     activeVideoId: string | null;
+    /** Playlist id to keep in the watch URL; falls back to the header's id. */
+    listId?: string | null;
     continuation?: string | null;
     loadingMore?: boolean;
     orientation?: "vertical" | "horizontal";
@@ -27,10 +29,22 @@ const props = withDefaults(
 );
 
 const emit = defineEmits<{
-  select: [video: NormalizedVideo];
   close: [];
   loadMore: [];
 }>();
+
+const effectiveListId = computed(() => props.listId ?? props.playlist?.id ?? null);
+
+/**
+ * Playlist rows are real links, so a middle click (or ctrl/cmd click) opens the
+ * video in a new tab with the same queue instead of only working as a button.
+ */
+function watchLocation(video: NormalizedVideo) {
+  return {
+    path: "/watch",
+    query: effectiveListId.value ? { v: video.id, list: effectiveListId.value } : { v: video.id },
+  };
+}
 
 const activeIndex = computed(() =>
   props.activeVideoId ? props.videos.findIndex((video) => video.id === props.activeVideoId) : -1,
@@ -129,13 +143,12 @@ const channelLabel = computed(() => {
     <!-- Side column: one video per row. -->
     <ol v-if="orientation === 'vertical'" ref="list" class="min-h-0 flex-1 overflow-y-auto py-1">
       <li v-for="(video, index) in videos" :key="video.id">
-        <button
-          type="button"
+        <RouterLink
+          :to="watchLocation(video)"
           :data-active="video.id === activeVideoId ? 'true' : undefined"
           :aria-current="video.id === activeVideoId ? 'true' : undefined"
           class="flex w-full items-start gap-2 border-l-2 border-transparent px-1.5 py-1.5 text-left hover:bg-accent"
           :class="{ 'border-primary bg-accent': video.id === activeVideoId }"
-          @click="emit('select', video)"
         >
           <span class="mt-3 flex w-4 shrink-0 items-center justify-center text-xs tabular-nums">
             <Play v-if="video.id === activeVideoId" :size="12" class="fill-primary text-primary" />
@@ -165,7 +178,7 @@ const channelLabel = computed(() => {
               {{ byline(video) }}
             </span>
           </span>
-        </button>
+        </RouterLink>
       </li>
 
       <li v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
@@ -177,13 +190,12 @@ const channelLabel = computed(() => {
     <!-- Theater strip: cards scrolling sideways under the player. -->
     <ol v-else ref="list" class="flex gap-2 overflow-x-auto p-2" data-testid="playlist-strip">
       <li v-for="(video, index) in videos" :key="video.id" class="w-48 shrink-0">
-        <button
-          type="button"
+        <RouterLink
+          :to="watchLocation(video)"
           :data-active="video.id === activeVideoId ? 'true' : undefined"
           :aria-current="video.id === activeVideoId ? 'true' : undefined"
           class="block w-full rounded-md p-1 text-left hover:bg-accent"
           :class="{ 'bg-accent': video.id === activeVideoId }"
-          @click="emit('select', video)"
         >
           <span class="relative block aspect-video overflow-hidden rounded bg-muted">
             <img
@@ -219,7 +231,7 @@ const channelLabel = computed(() => {
           <span class="mt-0.5 block truncate text-[11px] text-muted-foreground">
             {{ byline(video) }}
           </span>
-        </button>
+        </RouterLink>
       </li>
 
       <li

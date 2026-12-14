@@ -39,7 +39,10 @@ test.describe("Playlist panel", () => {
             lastUpdated: null,
             channel: { id: "UCTest", name: "Test channel", handle: null, thumbnails: [] },
           },
-          items: [item(FIRST, "First video", "Test channel"), item(SECOND, "Second video", "Other channel")],
+          items: [
+            item(FIRST, "First video", "Test channel"),
+            item(SECOND, "Second video", "Other channel"),
+          ],
           continuation: null,
           estimatedResults: 2,
         }),
@@ -55,12 +58,13 @@ test.describe("Playlist panel", () => {
     await expect(panel).toBeVisible();
     await expect(panel.getByRole("link", { name: "Test playlist" })).toBeVisible();
     await expect(panel).toContainText("1 / 2");
-    await expect(panel.getByRole("button")).toHaveCount(3); // two rows + hide
+    await expect(panel.getByRole("button")).toHaveCount(1); // hide
 
-    const first = panel.getByRole("button", { name: /First video/ });
-    const second = panel.getByRole("button", { name: /Second video/ });
+    const first = panel.getByRole("link", { name: /First video/ });
+    const second = panel.getByRole("link", { name: /Second video/ });
     await expect(first).toHaveAttribute("aria-current", "true");
     await expect(second).not.toHaveAttribute("aria-current", "true");
+    await expect(second).toHaveAttribute("href", `/watch?v=${SECOND}&list=PLTEST123`);
     // Each row names its channel and the video's view count.
     await expect(first).toContainText("Test channel · 10 views");
 
@@ -77,11 +81,11 @@ test.describe("Playlist panel", () => {
     await second.click();
     await expect(page).toHaveURL(new RegExp(`v=${SECOND}.*list=PLTEST123`));
     await expect(panel).toContainText("2 / 2");
-    await expect(panel.getByRole("button", { name: /Second video/ })).toHaveAttribute(
+    await expect(panel.getByRole("link", { name: /Second video/ })).toHaveAttribute(
       "aria-current",
       "true",
     );
-    await expect(panel.getByRole("button", { name: /First video/ })).not.toHaveAttribute(
+    await expect(panel.getByRole("link", { name: /First video/ })).not.toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -102,6 +106,26 @@ test.describe("Playlist panel", () => {
     await expect(panel).toBeHidden();
     await page.getByTestId("playlist-toggle").click();
     await expect(page.getByTestId("playlist-panel")).toBeVisible();
+  });
+
+  test("middle-clicking a playlist item opens it in a new tab with the queue", async ({
+    page,
+    context,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.goto(`/watch?v=${FIRST}&list=PLTEST123`);
+
+    const panel = page.getByTestId("playlist-panel");
+    const second = panel.getByRole("link", { name: /Second video/ });
+    await expect(second).toBeVisible();
+
+    const [opened] = await Promise.all([
+      context.waitForEvent("page"),
+      second.click({ button: "middle" }),
+    ]);
+    await expect(opened).toHaveURL(new RegExp(`/watch\\?v=${SECOND}&list=PLTEST123$`));
+    // The current tab stays on the video it was playing.
+    await expect(page).toHaveURL(new RegExp(`/watch\\?v=${FIRST}&list=PLTEST123$`));
   });
 
   test("a video watched on its own has no playlist panel", async ({ page }) => {
