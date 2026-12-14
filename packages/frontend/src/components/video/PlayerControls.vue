@@ -647,7 +647,7 @@ onBeforeUnmount(() => {
         />
       </div>
 
-      <div class="flex items-center gap-1 text-white">
+      <div class="flex flex-wrap items-center gap-1 gap-y-1 text-white">
         <!-- The step buttons exist only where stepping is possible: no playlist,
              or a first/last entry, leaves them out rather than greying them. -->
         <button
@@ -701,7 +701,7 @@ onBeforeUnmount(() => {
         <!-- The right cluster is spaced a little wider than the transport: each
              button opens its own menu, and a roomier row keeps them from
              reading as one control. -->
-        <div class="flex items-center gap-2">
+        <div class="ml-auto flex items-center gap-2">
           <button
             v-if="!compact"
             type="button"

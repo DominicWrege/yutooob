@@ -22,15 +22,22 @@ async function signOut(): Promise<void> {
       >
         {{ auth.user.name || auth.user.username }}
       </span>
-      <Button variant="ghost" size="sm" class="gap-2" @click="signOut">
+      <Button variant="ghost" size="sm" class="gap-2" aria-label="Sign out" @click="signOut">
         <LogOut :size="16" />
-        Sign out
+        <span class="hidden sm:inline">Sign out</span>
       </Button>
     </template>
 
-    <Button v-else variant="secondary" size="sm" class="gap-2" @click="auth.login()">
+    <Button
+      v-else
+      variant="secondary"
+      size="sm"
+      class="gap-2"
+      aria-label="Sign in"
+      @click="auth.login()"
+    >
       <LogIn :size="16" />
-      Sign in
+      <span class="hidden sm:inline">Sign in</span>
     </Button>
   </div>
 </template>

@@ -60,7 +60,7 @@ function setDefaultSpeed(event: Event): void {
 
 <template>
   <div
-    class="fixed inset-x-0 top-16 bottom-0 z-40 overflow-y-auto bg-black/50 p-4 sm:p-6"
+    class="fixed inset-x-0 top-28 bottom-0 sm:top-16 z-40 overflow-y-auto bg-black/50 p-4 sm:p-6"
     data-testid="settings-backdrop"
   >
     <div class="flex min-h-full items-center justify-center">

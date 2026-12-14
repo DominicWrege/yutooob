@@ -23,7 +23,7 @@ onMounted(() => {
 <template>
   <div class="min-h-screen bg-background text-foreground">
     <Navbar />
-    <main class="pt-16">
+    <main class="pt-28 sm:pt-16">
       <BackgroundPage />
       <RouterView v-if="route.meta.overlay === true" />
     </main>
