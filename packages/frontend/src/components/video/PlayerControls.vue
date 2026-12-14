@@ -81,6 +81,8 @@ const SPEEDS = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.5, 0.25];
 type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume";
 
 const menu = ref<MenuView | null>(null);
+/** Button that opened the menu; clicks on it toggle rather than dismiss. */
+const menuTrigger = ref<HTMLElement | null>(null);
 /** Panel position inside the bar: centred on its button, above the seek track. */
 const menuLeft = ref(0);
 const menuBottom = ref(0);
@@ -291,6 +293,7 @@ function toggleMenu(view: MenuView, trigger: EventTarget | null): void {
   }
 
   menu.value = view;
+  menuTrigger.value = trigger instanceof HTMLElement ? trigger : null;
   hint.value = null;
   showControls();
   void nextTick(() => positionMenu(trigger instanceof HTMLElement ? trigger : null));
@@ -298,7 +301,21 @@ function toggleMenu(view: MenuView, trigger: EventTarget | null): void {
 
 function closeMenu(): void {
   menu.value = null;
+  menuTrigger.value = null;
   showControls();
+}
+
+/**
+ * Any click outside the open panel dismisses it. The bar stops its own clicks
+ * from bubbling, so listen in the capture phase on the document; clicks on the
+ * opening button are left to its own toggle handler.
+ */
+function onDocumentClick(event: MouseEvent): void {
+  if (menu.value === null) return;
+  const target = event.target;
+  if (!(target instanceof Node)) return;
+  if (panel.value?.contains(target) || menuTrigger.value?.contains(target)) return;
+  closeMenu();
 }
 
 function chooseQuality(auto: boolean, id?: number): void {
@@ -367,11 +384,13 @@ function onResize(): void {
 
 onMounted(() => {
   document.addEventListener("keydown", onKeydown);
+  document.addEventListener("click", onDocumentClick, true);
   window.addEventListener("resize", onResize);
   showControls();
 });
 onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
+  document.removeEventListener("click", onDocumentClick, true);
   window.removeEventListener("resize", onResize);
   if (hideTimer !== null) window.clearTimeout(hideTimer);
 });

@@ -267,10 +267,11 @@ function playPlaylistVideo(video: NormalizedVideo | null): void {
   });
 }
 
-// Space, `]` and `[` — on `window`, so focus does not matter except in a text
-// field (the search box), which `usePlayerShortcuts` ignores.
+// Space, arrows, `]` and `[` — on `window`, so focus does not matter except a
+// text field (the search box), which `usePlayerShortcuts` ignores.
 usePlayerShortcuts({
   togglePlay,
+  seekBy,
   next: () => playPlaylistVideo(nextVideo.value),
   previous: () => playPlaylistVideo(previousVideo.value),
 });

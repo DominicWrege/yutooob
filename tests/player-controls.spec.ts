@@ -57,9 +57,7 @@ test.describe("Player controls", () => {
     await page.getByRole("button", { name: /^Quality: / }).click();
     await dialog.getByRole("button", { name: "360p", exact: true }).click();
     await expect
-      .poll(() =>
-        page.evaluate(() => window.__yutooobPlaybackDebug?.tracks?.().autoQuality),
-      )
+      .poll(() => page.evaluate(() => window.__yutooobPlaybackDebug?.tracks?.().autoQuality))
       .toBe(false);
 
     const before = await page.evaluate(() => document.querySelector("video")?.currentTime ?? 0);
@@ -105,12 +103,32 @@ test.describe("Player controls", () => {
     await dialog.getByRole("switch", { name: "Loop video" }).click();
     await expect.poll(() => page.evaluate(() => document.querySelector("video")?.loop)).toBe(true);
 
-    const stored = await page.evaluate(
-      () => JSON.parse(localStorage.getItem("yutooob.settings.v1") ?? "null"),
+    const stored = await page.evaluate(() =>
+      JSON.parse(localStorage.getItem("yutooob.settings.v1") ?? "null"),
     );
     expect(stored.player.mirror).toBe(true);
     expect(stored.player.loop).toBe(true);
     expect(stored.player.autoplay).toBe(true);
+  });
+
+  test("clicking outside a player menu closes it", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    const settings = page.getByRole("button", { name: "Player settings" });
+    await settings.click();
+    const dialog = page.getByRole("dialog", { name: "Player settings" });
+    await expect(dialog).toBeVisible();
+
+    // A click on the page outside the player dismisses the panel.
+    await page.locator("h1").click();
+    await expect(dialog).toHaveCount(0);
+
+    // So does a click elsewhere on the control bar.
+    await settings.click();
+    await expect(dialog).toBeVisible();
+    await page.locator("span.font-mono").first().click();
+    await expect(dialog).toHaveCount(0);
   });
 
   test("subtitles can be turned on and off from the menu", async ({ page }) => {
@@ -355,6 +373,36 @@ test.describe("Player controls", () => {
     await page.getByRole("textbox", { name: "Search" }).click();
     await page.keyboard.press("[");
     await page.keyboard.press("]");
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowRight");
     expect(page.url()).toBe(before);
+  });
+
+  test("arrow keys move a few seconds within the video", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    const video = page.locator("video").first();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Space");
+    await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true);
+
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.currentTime = 30;
+    });
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeGreaterThan(29);
+
+    const beforeUrl = page.url();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeGreaterThan(34);
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeLessThan(31);
+    expect(page.url()).toBe(beforeUrl);
   });
 });

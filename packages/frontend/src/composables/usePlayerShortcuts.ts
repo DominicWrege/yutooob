@@ -3,15 +3,20 @@ import { onBeforeUnmount, onMounted } from "vue";
 /**
  * Keyboard shortcuts for the watch page.
  *
- * Space toggles playback, `]` and `[` move to the next/previous playlist video.
+ * Space toggles playback, `]` and `[` move to the next/previous playlist video,
+ * and the left/right arrows seek five seconds within the current video.
  * They listen on `window` so they work whatever has focus — except a text field:
  * typing in the search box must never pause the video or skip a playlist entry.
  */
 export interface PlayerShortcutHandlers {
   togglePlay: () => void;
+  seekBy: (delta: number) => void;
   next: () => void;
   previous: () => void;
 }
+
+/** How far one arrow-key press moves inside the video. */
+const SEEK_STEP_SECONDS = 5;
 
 /** A focused element that expects typed characters, not playback keys. */
 function isTypingTarget(target: EventTarget | null): boolean {
@@ -45,6 +50,14 @@ export function usePlayerShortcuts(handlers: PlayerShortcutHandlers): void {
       case "[":
         event.preventDefault();
         handlers.previous();
+        break;
+      case "ArrowRight":
+        event.preventDefault();
+        handlers.seekBy(SEEK_STEP_SECONDS);
+        break;
+      case "ArrowLeft":
+        event.preventDefault();
+        handlers.seekBy(-SEEK_STEP_SECONDS);
         break;
       default:
         break;

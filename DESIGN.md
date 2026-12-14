@@ -1174,7 +1174,7 @@ and `audiotrackchanged`.
 
 The transport buttons (play/pause, previous, next) show their key in a hover
 tooltip that shares the menus' anchor and styling. `usePlayerShortcuts` adds
-Space (play/pause), `]` (next playlist video) and `[` (previous) on `window`, so they work whatever has focus; it skips text fields,
+Space (play/pause), `]` and `[` (next/previous playlist video), and ←/→ (seek five seconds) on `window`, so they work whatever has focus; it skips text fields,
 modifier combinations and key repeats, and `preventDefault`s so Space neither
 scrolls the page nor re-clicks a focused button.
 
