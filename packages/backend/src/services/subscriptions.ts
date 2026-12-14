@@ -1,6 +1,7 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { subscriptions, type SubscriptionRow } from "../db/schema.js";
+import { decodeHtmlEntities } from "../lib/htmlEntities.js";
 
 export interface SubscriptionView {
   id: number;
@@ -20,7 +21,7 @@ export function toSubscriptionView(row: SubscriptionRow): SubscriptionView {
   return {
     id: row.id,
     channelId: row.channelId,
-    channelName: row.channelName,
+    channelName: decodeHtmlEntities(row.channelName),
     channelThumbnail: row.channelThumbnail,
     createdAt: row.createdAt,
   };

@@ -1,6 +1,7 @@
 import { desc, inArray, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { channelUploads, channelVideos } from "../db/schema.js";
+import { decodeHtmlEntities } from "../lib/htmlEntities.js";
 import { logger } from "../lib/logger.js";
 import type { NormalizedVideo } from "../lib/normalize.js";
 import { getChannelFeed } from "./youtube.js";
@@ -61,7 +62,17 @@ function chunked<T>(values: T[], size: number): T[][] {
 
 function parseVideo(raw: string): NormalizedVideo | null {
   try {
-    return JSON.parse(raw) as NormalizedVideo;
+    const video = JSON.parse(raw) as NormalizedVideo;
+    return {
+      ...video,
+      title: decodeHtmlEntities(video.title),
+      description: video.description === null ? null : decodeHtmlEntities(video.description),
+      channel: {
+        ...video.channel,
+        name: decodeHtmlEntities(video.channel.name),
+        handle: video.channel.handle === null ? null : decodeHtmlEntities(video.channel.handle),
+      },
+    };
   } catch {
     return null;
   }

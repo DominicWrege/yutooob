@@ -1,3 +1,5 @@
+import { decodeHtmlEntities } from "./htmlEntities.js";
+
 export interface NormalizedThumbnail {
   url: string;
   width: number;
@@ -111,11 +113,11 @@ function normalizeChannelSnippet(node: any): NormalizedChannelSnippet {
 
   return {
     id: String(channelNode.id ?? node?.channel_id ?? node?.id ?? ""),
-    name: String(node?.name ?? channelNode.name ?? ""),
+    name: decodeHtmlEntities(String(node?.name ?? channelNode.name ?? "")),
     handle: channelNode.handle
-      ? String(channelNode.handle)
+      ? decodeHtmlEntities(String(channelNode.handle))
       : node?.handle
-        ? String(node.handle)
+        ? decodeHtmlEntities(String(node.handle))
         : null,
     thumbnails: normalizeThumbnails(channelNode.thumbnails ?? node?.thumbnails),
   };
@@ -131,8 +133,8 @@ export function normalizeVideo(node: any): NormalizedVideo {
 
   return {
     id: String(node.id || ""),
-    title: String(node.title?.text || node.title || ""),
-    description: node.description ? String(node.description) : null,
+    title: decodeHtmlEntities(String(node.title?.text || node.title || "")),
+    description: node.description ? decodeHtmlEntities(String(node.description)) : null,
     thumbnails: normalizeThumbnails(node.thumbnails),
     channel: normalizeChannelSnippet(node),
     duration: durationSec,
@@ -161,10 +163,10 @@ function handleFromProfileUrl(url: unknown): string | null {
  */
 function fullDescription(videoInfo: any): string | null {
   const expanded = videoInfo?.secondary_info?.description?.toString?.();
-  if (typeof expanded === "string" && expanded.trim()) return expanded;
+  if (typeof expanded === "string" && expanded.trim()) return decodeHtmlEntities(expanded);
 
   const short = videoInfo?.basic_info?.short_description;
-  return typeof short === "string" && short.trim() ? short : null;
+  return typeof short === "string" && short.trim() ? decodeHtmlEntities(short) : null;
 }
 
 /**
@@ -189,8 +191,8 @@ export function normalizeVideoDetails(videoInfo: any): NormalizedVideoDetails {
   const author = videoInfo?.secondary_info?.owner?.author;
   const channel: NormalizedChannelSnippet = {
     id: String(author?.id ?? basic.channel?.id ?? basic.channel_id ?? ""),
-    name: String(
-      videoInfo?.secondary_info?.owner?.title?.toString?.() ?? basic.channel?.name ?? "",
+    name: decodeHtmlEntities(
+      String(videoInfo?.secondary_info?.owner?.title?.toString?.() ?? basic.channel?.name ?? ""),
     ),
     handle: handleFromProfileUrl(author?.url),
     thumbnails: normalizeThumbnails(author?.thumbnails ?? basic.channel?.thumbnails),
@@ -201,8 +203,10 @@ export function normalizeVideoDetails(videoInfo: any): NormalizedVideoDetails {
     channel,
     description: fullDescription(videoInfo),
     publishedAt: fullPublishDate(videoInfo) ?? video.publishedAt,
-    keywords: Array.isArray(basic.keywords) ? basic.keywords.map(String) : [],
-    category: basic.category ? String(basic.category) : null,
+    keywords: Array.isArray(basic.keywords)
+      ? basic.keywords.map((keyword: unknown) => decodeHtmlEntities(String(keyword)))
+      : [],
+    category: basic.category ? decodeHtmlEntities(String(basic.category)) : null,
     allowRatings: Boolean(basic.allow_ratings),
   };
 }
@@ -281,9 +285,9 @@ export function parseRelativeDate(text: string | null | undefined): string | nul
 
 function textOf(node: any): string | null {
   if (!node) return null;
-  if (typeof node === "string") return node;
+  if (typeof node === "string") return decodeHtmlEntities(node);
   const text = node.text?.text ?? node.text ?? node.title?.text?.text ?? node.title?.text;
-  return typeof text === "string" ? text : null;
+  return typeof text === "string" ? decodeHtmlEntities(text) : null;
 }
 
 function metadataRowTexts(metadata: any): string[] {
@@ -317,9 +321,14 @@ export function normalizeChannel(channel: any): NormalizedChannel {
 
   return {
     id: String(meta.external_id ?? header.channel_id ?? ""),
-    name: String(content.title?.text?.text ?? header.author?.name ?? meta.title ?? ""),
+    name: decodeHtmlEntities(
+      String(content.title?.text?.text ?? header.author?.name ?? meta.title ?? ""),
+    ),
     handle: textOf(header.channel_handle) ?? handleFromVanity,
-    description: String(content.description?.description?.text ?? meta.description ?? "") || null,
+    description:
+      decodeHtmlEntities(
+        String(content.description?.description?.text ?? meta.description ?? ""),
+      ) || null,
     thumbnails: normalizeThumbnails(
       content.image?.avatar?.image ?? header.author?.thumbnails ?? meta.avatar,
     ),
@@ -348,7 +357,7 @@ function normalizeLockup(node: any, channel: NormalizedChannelSnippet): Normaliz
 
   return {
     id: String(node.content_id ?? ""),
-    title: String(node.metadata?.title?.text ?? ""),
+    title: decodeHtmlEntities(String(node.metadata?.title?.text ?? "")),
     description: null,
     thumbnails: normalizeThumbnails(node.content_image?.image),
     channel,
@@ -441,7 +450,7 @@ export function normalizeRelatedVideo(node: any): NormalizedVideo | null {
 
   return {
     id,
-    title: String(node.metadata?.title?.toString?.() ?? ""),
+    title: decodeHtmlEntities(String(node.metadata?.title?.toString?.() ?? "")),
     description: null,
     // Lockup thumbnails come largest first; cards pick the *last* entry as
     // their best image, so store them smallest first like the listings do.
@@ -474,7 +483,7 @@ export function normalizeShort(node: any): NormalizedShort {
 
   return {
     id: String(id),
-    title: String(node?.overlay_metadata?.primary_text?.toString?.() ?? ""),
+    title: decodeHtmlEntities(String(node?.overlay_metadata?.primary_text?.toString?.() ?? "")),
     thumbnails: normalizeThumbnails(node?.thumbnail_view_model?.image ?? node?.thumbnail),
     viewCount: parseCompactCount(node?.overlay_metadata?.secondary_text?.toString?.()),
   };
@@ -515,7 +524,7 @@ export function normalizeFeedPlaylist(
 
   return {
     id: String(node?.content_id ?? ""),
-    title: String(node?.metadata?.title?.toString?.() ?? ""),
+    title: decodeHtmlEntities(String(node?.metadata?.title?.toString?.() ?? "")),
     thumbnails: normalizeThumbnails(
       node?.content_image?.primary_thumbnail?.image ?? node?.content_image?.image,
     ),
@@ -534,11 +543,11 @@ export function normalizePlaylistDetails(playlistInfo: any, id: string): Normali
 
   return {
     id,
-    title: String(info.title ?? ""),
-    description: info.description ? String(info.description) : null,
+    title: decodeHtmlEntities(String(info.title ?? "")),
+    description: info.description ? decodeHtmlEntities(String(info.description)) : null,
     channel: {
       id: String(author?.id ?? ""),
-      name: String(author?.name ?? ""),
+      name: decodeHtmlEntities(String(author?.name ?? "")),
       handle: handleFromProfileUrl(author?.url),
       thumbnails: normalizeThumbnails(author?.thumbnails),
     },
@@ -565,13 +574,13 @@ export function normalizeComment(thread: any): NormalizedComment | null {
     id: String(comment.comment_id),
     author: {
       id: author?.id ? String(author.id) : null,
-      name: String(author?.name ?? ""),
+      name: decodeHtmlEntities(String(author?.name ?? "")),
       handle: handleFromProfileUrl(author?.url),
       thumbnails: normalizeThumbnails(author?.thumbnails),
       isChannelOwner: Boolean(comment.author_is_channel_owner),
       isMember: Boolean(comment.is_member),
     },
-    content: String(comment.content?.toString?.() ?? ""),
+    content: decodeHtmlEntities(String(comment.content?.toString?.() ?? "")),
     likeCount: parseCompactCount(comment.like_count),
     replyCount: parseCompactCount(comment.reply_count),
     publishedAt: parseRelativeDate(comment.published_time),
