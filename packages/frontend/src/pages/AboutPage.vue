@@ -77,9 +77,18 @@ const credits: Credit[] = [
 </script>
 
 <template>
-  <div class="min-h-[calc(100dvh-4rem)]" data-testid="about-backdrop">
-    <div ref="content" class="mx-auto max-w-3xl px-4 py-10 sm:py-14">
-      <h1 class="text-3xl font-bold tracking-tight">About Yutooob</h1>
+  <div
+    class="fixed inset-0 z-40 overflow-y-auto bg-black/50 p-4 sm:p-8"
+    data-testid="about-backdrop"
+  >
+    <div
+      ref="content"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="about-title"
+      class="relative mx-auto max-w-3xl rounded-xl border bg-background px-6 py-8 shadow-2xl sm:px-8"
+    >
+      <h1 id="about-title" class="text-3xl font-bold tracking-tight">About Yutooob</h1>
       <p class="mt-3 text-muted-foreground">
         A self-hosted YouTube frontend. It reaches YouTube through this server and plays video over
         YouTube's own SABR streaming protocol with Shaka Player — no ads, no tracking, and a feed

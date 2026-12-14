@@ -6,10 +6,13 @@ const VIDEO_ID = "dQw4w9WgXcQ";
 
 test.describe("Settings page", () => {
   test("the navbar reaches the settings page", async ({ page }) => {
-    await page.goto("/about");
+    await page.goto("/search?q=test");
     await page.getByRole("link", { name: "Settings" }).click();
 
     await expect(page).toHaveURL(/\/settings$/);
+    await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+    // The page it was opened from stays mounted underneath.
+    await expect(page.getByRole("heading", { name: /Results for/ })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
 

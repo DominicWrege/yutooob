@@ -48,11 +48,13 @@ const router = createRouter({
       path: "/about",
       name: "about",
       component: () => import("@/pages/AboutPage.vue"),
+      meta: { overlay: true },
     },
     {
       path: "/settings",
       name: "settings",
       component: () => import("@/pages/SettingsPage.vue"),
+      meta: { overlay: true },
     },
   ],
 });

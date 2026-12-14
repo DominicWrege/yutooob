@@ -59,9 +59,18 @@ function setDefaultSpeed(event: Event): void {
 </script>
 
 <template>
-  <div class="min-h-[calc(100dvh-4rem)]" data-testid="settings-backdrop">
-    <div ref="content" class="mx-auto max-w-2xl px-4 py-8">
-      <h1 class="text-2xl font-bold">Settings</h1>
+  <div
+    class="fixed inset-0 z-40 overflow-y-auto bg-black/50 p-4 sm:p-8"
+    data-testid="settings-backdrop"
+  >
+    <div
+      ref="content"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="settings-title"
+      class="relative mx-auto max-w-2xl rounded-xl border bg-background p-5 shadow-2xl sm:p-6"
+    >
+      <h1 id="settings-title" class="text-2xl font-bold">Settings</h1>
       <p class="mt-1 text-sm text-muted-foreground">
         <template v-if="auth.isAuthenticated">
           Saved to your account, so these settings follow you to every device you sign in on.
