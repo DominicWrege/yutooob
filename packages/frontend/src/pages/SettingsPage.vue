@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
+import OverlayCloseButton from "@/components/layout/OverlayCloseButton.vue";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { useLeaveOnOutsideClick } from "@/composables/useLeaveOnOutsideClick";
 import { useToast } from "@/composables/useToast";
@@ -80,6 +81,7 @@ function setShowRelatedVideos(enabled: boolean): void {
         aria-labelledby="settings-title"
         class="relative w-full max-w-2xl rounded-xl border bg-background p-5 shadow-2xl sm:p-6"
       >
+        <OverlayCloseButton />
         <h1 id="settings-title" class="text-2xl font-bold">Settings</h1>
         <p class="mt-1 text-sm text-muted-foreground">
           <template v-if="auth.isAuthenticated">
