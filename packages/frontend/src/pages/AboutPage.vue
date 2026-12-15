@@ -2,6 +2,7 @@
 import { useTemplateRef } from "vue";
 import { ExternalLink } from "@lucide/vue";
 import { BUILD_INFO } from "@/buildInfo";
+import OverlayCloseButton from "@/components/layout/OverlayCloseButton.vue";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { useLeaveOnOutsideClick } from "@/composables/useLeaveOnOutsideClick";
 
@@ -89,6 +90,7 @@ const credits: Credit[] = [
         aria-labelledby="about-title"
         class="relative w-full max-w-3xl rounded-xl border bg-background px-6 py-8 shadow-2xl sm:px-8"
       >
+        <OverlayCloseButton />
         <h1 id="about-title" class="text-3xl font-bold tracking-tight">About Yutooob</h1>
         <p class="mt-3 text-muted-foreground">
           A self-hosted YouTube frontend. It reaches YouTube through this server and plays video

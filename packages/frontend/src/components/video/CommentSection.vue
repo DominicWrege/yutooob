@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from "vue";
+import { onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { ChevronDown, ChevronUp } from "@lucide/vue";
 import { useYouTube, type CommentSort } from "@/composables/useYouTube";
 import { isExpiredCursor } from "@/lib/api";
@@ -22,6 +22,43 @@ const loading = ref(false);
 const loadingMore = ref(false);
 const error = ref<string | null>(null);
 const collapsed = ref(false);
+const section = useTemplateRef<HTMLElement>("section");
+const thread = useTemplateRef<HTMLElement>("thread");
+
+/** Drops the space a hidden thread leaves behind; see `toggleCollapsed`. */
+let releaseSpace: (() => void) | null = null;
+
+/**
+ * Hiding a long thread at the end of the page would make the browser jump to
+ * the new, much shorter end. The section keeps its height instead, so nothing
+ * moves, and gives the space up once the viewer has scrolled above it.
+ */
+function toggleCollapsed(): void {
+  releaseSpace?.();
+  const element = section.value;
+  if (collapsed.value || !element) {
+    collapsed.value = !collapsed.value;
+    return;
+  }
+
+  const shrink = thread.value?.offsetHeight ?? 0;
+  element.style.minHeight = `${element.offsetHeight}px`;
+  collapsed.value = true;
+
+  const onScroll = () => {
+    const root = document.documentElement;
+    if (window.scrollY + window.innerHeight <= root.scrollHeight - shrink) releaseSpace?.();
+  };
+  releaseSpace = () => {
+    window.removeEventListener("scroll", onScroll);
+    element.style.minHeight = "";
+    releaseSpace = null;
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+}
+
+onBeforeUnmount(() => releaseSpace?.());
 
 // A sort switch or a new video can land while a request is in flight; only the
 // newest one may write its page, otherwise an older response wins the race.
@@ -80,7 +117,7 @@ watch(() => props.videoId, load, { immediate: true });
 </script>
 
 <template>
-  <section class="mt-8" data-testid="comments">
+  <section ref="section" class="mt-8" data-testid="comments">
     <div class="mb-4 flex flex-wrap items-center gap-3">
       <h2 class="text-lg font-semibold">
         Comments
@@ -109,16 +146,24 @@ watch(() => props.videoId, load, { immediate: true });
           size="sm"
           class="gap-1"
           :aria-expanded="!collapsed"
-          @click="collapsed = !collapsed"
+          @click="toggleCollapsed"
         >
           <ChevronUp v-if="!collapsed" :size="16" />
           <ChevronDown v-else :size="16" />
-          {{ collapsed ? "Show comments" : "Hide comments" }}
+          <!-- Both labels share one grid cell, so the button keeps its width. -->
+          <span class="grid">
+            <span class="col-start-1 row-start-1" :class="{ invisible: !collapsed }">
+              Show comments
+            </span>
+            <span class="col-start-1 row-start-1" :class="{ invisible: collapsed }">
+              Hide comments
+            </span>
+          </span>
         </Button>
       </div>
     </div>
 
-    <div v-if="!collapsed">
+    <div v-if="!collapsed" ref="thread">
       <div v-if="loading" class="space-y-5">
         <div v-for="n in 3" :key="n" class="flex gap-3">
           <Skeleton class="size-8 shrink-0 rounded-full" />

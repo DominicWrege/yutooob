@@ -49,13 +49,13 @@ async function toggle(): Promise<void> {
   <Button
     :variant="subscribed ? 'outline' : 'default'"
     :size="size"
-    class="gap-1.5 pt-0.5 pl-[9px] pr-[11px]"
+    class="gap-1 pt-0.5 pl-[9px] pr-[11px]"
     :disabled="pending"
     :aria-pressed="subscribed"
     @click="toggle"
   >
-    <Check v-if="subscribed" :size="16" class="-translate-y-0.5" />
-    <Plus v-else :size="16" class="-translate-y-0.5" />
+    <Check v-if="subscribed" :size="16" class="-translate-y-[1.5px]" />
+    <Plus v-else :size="16" class="-translate-y-[1.5px]" />
     {{ subscribed ? "Subscribed" : "Subscribe" }}
   </Button>
 </template>

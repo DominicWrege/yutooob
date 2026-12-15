@@ -19,5 +19,14 @@ test.describe("About page", () => {
     await expect(page).toHaveURL(/\/about$/);
     await page.getByRole("link", { name: "About Yutooob" }).click();
     await expect(page).toHaveURL(/\/search\?q=test$/);
+
+    // The close button in its corner as well.
+    await page.getByRole("link", { name: "About Yutooob" }).click();
+    await expect(page).toHaveURL(/\/about$/);
+    await page
+      .getByRole("dialog", { name: "About Yutooob" })
+      .getByRole("button", { name: "Close" })
+      .click();
+    await expect(page).toHaveURL(/\/search\?q=test$/);
   });
 });

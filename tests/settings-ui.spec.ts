@@ -32,6 +32,12 @@ test.describe("Settings page", () => {
     await expect(page).toHaveURL(/\/settings$/);
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/about$/);
+
+    // The close button in its corner as well.
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close" }).click();
+    await expect(page).toHaveURL(/\/about$/);
   });
 
   test("anonymous preferences live in this browser", async ({ page }) => {
