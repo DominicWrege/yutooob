@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
  * the backend's own fallbacks so "/" still redirects when `/api/config` is
  * unreachable.
  */
-export const DEFAULT_LANDING_URL = "/watch?v=dQw4w9WgXcQ";
+export const DEFAULT_LANDING_URL = "/popular";
 
 export interface ClientConfig {
   /** In-app path a signed-out visitor is sent to when they open "/". */

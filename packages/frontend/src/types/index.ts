@@ -8,6 +8,8 @@ export interface NormalizedVideo {
   viewCount: number | null;
   publishedAt: string | null;
   isLive: boolean;
+  /** Present on the instance-popularity overview. */
+  instanceViews?: number;
 }
 
 export interface NormalizedThumbnail {

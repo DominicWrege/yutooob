@@ -1,11 +1,12 @@
 /**
  * Where a visitor who is not signed in lands when they open "/".
  *
- * The default is the video that never gets old. Operators override it with
- * `LANDING_URL`, which has to be an in-app path: an absolute URL would turn the
- * landing redirect into an open redirect, and "/" itself has no view to show.
+ * The default is the instance's popular-video overview. Operators override it
+ * with `LANDING_URL`, which has to be an in-app path: an absolute URL would
+ * turn the landing redirect into an open redirect, and "/" itself has no view
+ * to show.
  */
-export const DEFAULT_LANDING_URL = "/watch?v=dQw4w9WgXcQ";
+export const DEFAULT_LANDING_URL = "/popular";
 
 /** True when `value` is a path the router can resolve (and not "/" itself). */
 export function isValidLandingUrl(value: string): boolean {

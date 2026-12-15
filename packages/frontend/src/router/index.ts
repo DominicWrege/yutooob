@@ -15,6 +15,11 @@ const router = createRouter({
       component: { render: () => null },
     },
     {
+      path: "/popular",
+      name: "popular",
+      component: () => import("@/pages/PopularPage.vue"),
+    },
+    {
       path: "/search",
       name: "search",
       component: () => import("@/pages/SearchPage.vue"),

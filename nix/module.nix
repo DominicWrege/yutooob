@@ -89,7 +89,7 @@ in
         Page an anonymous visitor is sent to when they open <literal>/</literal>.
         An in-app path, query string included — the backend rejects absolute
         URLs so the landing redirect cannot become an open redirect. Defaults to
-        the built-in Rick Astley video.
+        the built-in popular overview.
       '';
     };
 

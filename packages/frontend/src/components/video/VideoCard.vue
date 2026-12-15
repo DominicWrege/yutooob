@@ -87,6 +87,10 @@ function bestThumbnail(thumbnails: { url: string }[]) {
           {{ formatViewCount(video.viewCount) }}
           <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
         </p>
+        <p v-if="video.instanceViews !== undefined" class="text-xs text-muted-foreground">
+          {{ video.instanceViews }} {{ video.instanceViews === 1 ? "view" : "views" }} on this
+          instance
+        </p>
       </div>
     </div>
   </article>

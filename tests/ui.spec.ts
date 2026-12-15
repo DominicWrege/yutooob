@@ -1,14 +1,12 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Frontend UI", () => {
-  test("anonymous landing opens the Rick Astley video", async ({ page }) => {
+  test("anonymous landing opens the popular overview", async ({ page }) => {
     await page.goto("/");
-    await expect(page).toHaveURL(/\/watch\?v=dQw4w9WgXcQ/);
-    await expect(page.locator("#player-container")).toBeVisible({ timeout: 15_000 });
-    await expect(page.locator("h1")).toContainText("Never Gonna Give You Up", { timeout: 20_000 });
-
-    // The sidebar and its Trending entry are gone.
-    await expect(page.getByRole("link", { name: "Trending" })).toHaveCount(0);
+    await expect(page).toHaveURL(/\/popular$/);
+    await expect(page.getByRole("heading", { name: "Popular on this instance" })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test("search navigates and shows results", async ({ page }) => {
@@ -258,10 +256,10 @@ test.describe("Frontend UI", () => {
     expect(await isDark()).toBe(!before);
   });
 
-  test("navbar logo lands on the Rick Astley video for anonymous visitors", async ({ page }) => {
+  test("navbar logo lands on the popular overview for anonymous visitors", async ({ page }) => {
     await page.goto("/search?q=test");
     await page.click("text=Yutooob");
-    await expect(page).toHaveURL(/\/watch\?v=dQw4w9WgXcQ/);
+    await expect(page).toHaveURL(/\/popular$/);
   });
 
   test("the brand icon is linked and served in every format", async ({ request }) => {

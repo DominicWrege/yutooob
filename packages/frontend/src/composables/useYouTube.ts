@@ -35,6 +35,11 @@ export function useYouTube() {
     return api.get(`/youtube/video/${id}`);
   }
 
+  /** Videos watched most often on this instance. */
+  async function getPopular(): Promise<{ items: NormalizedVideo[] }> {
+    return api.get("/popular");
+  }
+
   /** Watch-page recommendations: paged feed of videos YouTube suggests next. */
   async function getRelated(
     videoId: string,
@@ -103,6 +108,7 @@ export function useYouTube() {
     search,
     getSearchSuggestions,
     getVideo,
+    getPopular,
     getRelated,
     getComments,
     getChannel,

@@ -846,7 +846,8 @@ is dropped by Shaka; only then does the resume toast ("Resumed at 12:34", with a
 
 | Path | Page | Auth | Description |
 |---|---|---|---|
-| `/` | — (redirect) | optional | Subscriptions when signed in, the configured landing path otherwise (`LANDING_URL`, the Rick Astley video by default) |
+| `/` | — (redirect) | optional | Subscriptions when signed in, the configured landing path otherwise (`LANDING_URL`, the instance popular overview by default) |
+| `/popular` | `PopularPage` | no | Most-watched videos on this instance |
 | `/search` | `SearchPage` | no | Search results (`?q=...`) |
 | `/watch` | `WatchPage` | no | Video player (`?v=videoId`, plus `?list=playlistId` when opened from a playlist) |
 | `/channel/:id` | `ChannelPage` | no | Channel page with subscribe button and Videos/Shorts/Playlists tabs |
@@ -863,7 +864,12 @@ The anonymous landing target is server configuration: `LANDING_URL` holds an
 in-app path, `GET /api/config` exposes it, and the router fetches that once on
 the first navigation. Only paths are accepted (an absolute URL would turn the
 redirect into an open redirect); an unknown path or an unreachable config
-endpoint falls back to the built-in `/watch?v=dQw4w9WgXcQ`.
+endpoint falls back to the built-in `/popular` overview.
+
+`GET /api/youtube/video/{id}` increments the instance-wide view counter for
+each successful watch-page load. `GET /api/popular` returns the most-watched
+videos with their normalised metadata snapshotted in SQLite, so the anonymous
+landing page needs no YouTube request per card.
 
 Browser tab titles follow the page through `useDocumentTitle`: a watch page
 shows the video's title, channel and playlist pages their name, search its

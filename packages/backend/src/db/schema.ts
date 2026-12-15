@@ -155,3 +155,22 @@ export const watchProgress = sqliteTable(
 
 export type WatchProgressRow = typeof watchProgress.$inferSelect;
 export type NewWatchProgress = typeof watchProgress.$inferInsert;
+
+/**
+ * Instance-local popularity: how often a video was opened here, shared by every
+ * viewer. The normalised video is snapshotted so the landing page does not need
+ * a YouTube request for every card.
+ */
+export const videoViews = sqliteTable(
+  "video_views",
+  {
+    videoId: text("video_id").primaryKey(),
+    views: integer("views").notNull().default(0),
+    lastViewedAt: text("last_viewed_at").notNull().default(isoNow),
+    payload: text("payload").notNull(),
+  },
+  (table) => [index("video_views_views_index").on(table.views)],
+);
+
+export type VideoViewRow = typeof videoViews.$inferSelect;
+export type NewVideoView = typeof videoViews.$inferInsert;

@@ -15,6 +15,7 @@ import { normalizeCommentsPage, normalizeVideo, normalizeVideoDetails } from "..
 import { logger } from "../lib/logger.js";
 import { continueFeed, saveCursor } from "../services/cursors.js";
 import { getPoToken } from "../services/poToken.js";
+import { recordVideoView } from "../services/popularVideos.js";
 
 const youtube = new Hono();
 
@@ -89,6 +90,11 @@ youtube.get("/video/:id", zValidator("param", z.object({ id: videoId })), async 
   try {
     const info = await yt.getInfo(videoIdParam);
     const details = normalizeVideoDetails(info);
+    try {
+      await recordVideoView(details);
+    } catch (err) {
+      logger.warn({ err, videoId: videoIdParam }, "popular videos: could not record view");
+    }
 
     return c.json(details);
   } catch (err) {

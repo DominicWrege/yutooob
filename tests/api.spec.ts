@@ -12,10 +12,10 @@ test.describe("API endpoints", () => {
   test("client config exposes the anonymous landing path", async ({ request }) => {
     const res = await request.get(`${API_BASE}/config`);
     expect(res.status()).toBe(200);
-    // Defaults to the Rick Astley video; LANDING_URL overrides it. The player
+    // Defaults to the instance overview; LANDING_URL overrides it. The player
     // reads `sponsorBlock.enabled` before asking for segments at all.
     expect(await res.json()).toEqual({
-      landingUrl: "/watch?v=dQw4w9WgXcQ",
+      landingUrl: "/popular",
       sponsorBlock: { enabled: true },
     });
   });

@@ -14,7 +14,7 @@ import {
  */
 
 test.describe("landing URL resolution", () => {
-  test("no configuration uses the default video", () => {
+  test("no configuration uses the default overview", () => {
     expect(resolveLandingUrl(undefined)).toBe(DEFAULT_LANDING_URL);
     expect(resolveLandingUrl("")).toBe(DEFAULT_LANDING_URL);
     expect(resolveLandingUrl("   ")).toBe(DEFAULT_LANDING_URL);
@@ -59,7 +59,7 @@ test.describe("landing redirect", () => {
     await expect(page.locator("h1")).toContainText("Results for");
   });
 
-  test("an unknown landing path falls back to the default video", async ({ page }) => {
+  test("an unknown landing path falls back to the default overview", async ({ page }) => {
     await page.route("**/api/config", (route) =>
       route.fulfill({
         status: 200,
@@ -69,13 +69,13 @@ test.describe("landing redirect", () => {
     );
 
     await page.goto("/");
-    await expect(page).toHaveURL(/\/watch\?v=dQw4w9WgXcQ$/);
+    await expect(page).toHaveURL(/\/popular$/);
   });
 
-  test("an unreachable config endpoint keeps the default video", async ({ page }) => {
+  test("an unreachable config endpoint keeps the default overview", async ({ page }) => {
     await page.route("**/api/config", (route) => route.fulfill({ status: 500, body: "boom" }));
 
     await page.goto("/");
-    await expect(page).toHaveURL(/\/watch\?v=dQw4w9WgXcQ$/);
+    await expect(page).toHaveURL(/\/popular$/);
   });
 });

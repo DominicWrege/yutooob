@@ -65,9 +65,9 @@ components:
           type: string
           description: |
             In-app path an anonymous visitor is sent to when they open `/`.
-            Comes from `LANDING_URL`; defaults to `/watch?v=dQw4w9WgXcQ`, and
-            falls back to it when the configured value is not an in-app path.
-          example: /watch?v=dQw4w9WgXcQ
+            Comes from `LANDING_URL`; defaults to `/popular`, and falls back to
+            it when the configured value is not an in-app path.
+          example: /popular
         sponsorBlock:
           type: object
           description: Whether the SPA should fetch SponsorBlock segments at all.
@@ -320,6 +320,9 @@ components:
           nullable: true
         isLive:
           type: boolean
+        instanceViews:
+          type: integer
+          description: Present on the popular overview; views recorded through this instance.
 
     Thumbnail:
       type: object
@@ -873,10 +876,35 @@ paths:
         "400":
           description: The query is empty or too long.
 
+  /popular:
+    get:
+      tags: [YouTube]
+      summary: Get videos popular on this instance
+      description: |
+        The most-watched videos on this server, ordered by instance view count
+        and then by recency. Metadata is snapshotted when a view is recorded.
+      security: []
+      responses:
+        "200":
+          description: Instance-popular videos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Video"
+
   /youtube/video/{id}:
     get:
       tags: [YouTube]
       summary: Get video metadata
+      description: |
+        Fetches video metadata and counts this as a view on the instance, so
+        the popular overview reflects what visitors are actually watching.
       security: []
       parameters:
         - name: id

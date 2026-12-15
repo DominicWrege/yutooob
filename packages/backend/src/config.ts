@@ -37,7 +37,7 @@ export const config = {
 
   /**
    * In-app path a signed-out visitor is sent to when they open "/". Set with
-   * `LANDING_URL`; invalid values fall back to the default video.
+   * `LANDING_URL`; invalid values fall back to the default overview.
    */
   landingUrl: resolveLandingUrl(process.env.LANDING_URL),
 
