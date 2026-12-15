@@ -75,20 +75,23 @@ const parts = computed(() => parseRichText(props.comment.content));
       </p>
 
       <div class="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
-        <span v-if="comment.likeCount" class="inline-flex items-center gap-1">
-          <ThumbsUp :size="12" />
+        <span
+          v-if="comment.likeCount"
+          class="inline-flex items-center gap-1 leading-none tabular-nums"
+        >
+          <ThumbsUp :size="12" class="shrink-0" />
           {{ formatCompactNumber(comment.likeCount) }}
         </span>
         <span
           v-if="comment.isHearted"
-          class="inline-flex items-center gap-1"
+          class="inline-flex items-center gap-1 leading-none tabular-nums"
           title="Hearted by the channel"
         >
-          <Heart :size="12" />
+          <Heart :size="12" class="shrink-0" />
           <span class="sr-only">Hearted by the channel</span>
         </span>
-        <span v-if="replies" class="inline-flex items-center gap-1">
-          <MessageSquare :size="12" />
+        <span v-if="replies" class="inline-flex items-center gap-1 leading-none tabular-nums">
+          <MessageSquare :size="12" class="shrink-0" />
           {{ formatCompactNumber(replies) }} {{ replies === 1 ? "reply" : "replies" }}
         </span>
       </div>
