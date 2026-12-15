@@ -21,6 +21,7 @@ import { useSettingsStore } from "@/stores/settings";
 import { useToast } from "@/composables/useToast";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { segmentLabel } from "@/lib/sponsorBlock";
+import { readStoredTheaterMode, writeStoredTheaterMode } from "@/lib/playerStorage";
 import { isExpiredCursor } from "@/lib/api";
 import type { NormalizedPlaylistDetails, NormalizedVideo, NormalizedVideoDetails } from "@/types";
 import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
@@ -201,7 +202,8 @@ const showPlaylistPanel = computed(() => playlistPanelOpen.value && playlistQueu
  * Layout: a centred column by default, with the playlist beside the player;
  * theater mode lets the player fill the page and moves the playlist under it.
  */
-const theaterMode = ref(false);
+const theaterMode = ref(readStoredTheaterMode());
+watch(theaterMode, (enabled) => writeStoredTheaterMode(enabled), { flush: "sync" });
 const wideLayout = useMediaQuery("(min-width: 1024px)");
 const sidePanel = computed(() => showPlaylistPanel.value && !theaterMode.value && wideLayout.value);
 const stripPanel = computed(

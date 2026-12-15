@@ -227,6 +227,17 @@ test.describe("Player controls", () => {
     await expect(panel).toContainText("95%");
   });
 
+  test("a stored volume is applied to the next video", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.goto("/popular");
+    await page.evaluate(() => localStorage.setItem("yutooob.volume", "0.4"));
+    await openPlayer(page);
+
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.volume))
+      .toBeCloseTo(0.4);
+  });
+
   test("previous/next walk the playlist the video was opened from", async ({ page }) => {
     test.setTimeout(120_000);
 
