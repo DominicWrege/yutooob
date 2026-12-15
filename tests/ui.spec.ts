@@ -204,6 +204,12 @@ test.describe("Frontend UI", () => {
 
     await comments.getByRole("button", { name: "Load more comments" }).click();
     await expect.poll(() => items.count(), { timeout: 30_000 }).toBeGreaterThan(initial);
+
+    // Comments can be collapsed and expanded again.
+    await comments.getByRole("button", { name: "Hide comments" }).click();
+    await expect(items).toHaveCount(0);
+    await comments.getByRole("button", { name: "Show comments" }).click();
+    await expect(items.first()).toBeVisible();
   });
 
   test("watch page can switch comment sorting", async ({ page }) => {
