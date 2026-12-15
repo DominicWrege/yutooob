@@ -57,6 +57,11 @@ function setDefaultSpeed(event: Event): void {
   void persist(() => settings.setPlayerDefault("playbackRate", rate));
 }
 
+function setPlayerStyle(event: Event): void {
+  const style = selectValue(event) === "dominik" ? "dominik" : "standard";
+  void persist(() => settings.setPlayerDefault("style", style));
+}
+
 function setShowRelatedVideos(enabled: boolean): void {
   void persist(() => settings.setPlayerDefault("relatedVideos", enabled));
 }
@@ -240,6 +245,23 @@ function setShowRelatedVideos(enabled: boolean): void {
                 </option>
               </select>
             </div>
+          </div>
+
+          <div class="mt-5 border-t pt-5">
+            <label for="player-style" class="block text-sm font-medium">Player style</label>
+            <p class="mt-0.5 text-sm text-muted-foreground">
+              Dominik moves speed into the gear menu, shows subtitles as an icon and changes the
+              volume with the scroll wheel.
+            </p>
+            <select
+              id="player-style"
+              class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm sm:w-1/2"
+              :value="player.style"
+              @change="setPlayerStyle"
+            >
+              <option value="standard">Standard</option>
+              <option value="dominik">Dominik</option>
+            </select>
           </div>
 
           <div class="mt-5 border-t pt-5">

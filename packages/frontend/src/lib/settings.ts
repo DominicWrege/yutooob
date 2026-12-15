@@ -33,6 +33,8 @@ export interface PlayerDefaults {
   autoplay: boolean;
   /** Show the related videos shelf below the player. */
   relatedVideos: boolean;
+  /** Player control layout: the original bar or the Dominik variant. */
+  style: PlayerStyle;
 }
 
 export interface Preferences {
@@ -50,6 +52,9 @@ export const SETTING_CATEGORIES: readonly string[] = SEGMENT_CATEGORIES.map(
 
 /** Quality caps the settings page offers; `auto` lets Shaka decide. */
 export const QUALITY_PREFERENCES = ["auto", "1080p", "720p", "480p", "360p"] as const;
+
+export const PLAYER_STYLES = ["standard", "dominik"] as const;
+export type PlayerStyle = (typeof PLAYER_STYLES)[number];
 
 /** Playback speeds, in the 0.25 steps the player menu uses. */
 export const PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -112,6 +117,7 @@ export function defaultPreferences(): Preferences {
       loop: false,
       autoplay: true,
       relatedVideos: true,
+      style: "standard",
     },
   };
 }
@@ -141,6 +147,7 @@ export function normalisePreferences(value: unknown): Preferences {
     loop?: unknown;
     autoplay?: unknown;
     relatedVideos?: unknown;
+    style?: unknown;
   };
 
   return {
@@ -166,6 +173,7 @@ export function normalisePreferences(value: unknown): Preferences {
       loop: player.loop === true,
       autoplay: player.autoplay !== false,
       relatedVideos: player.relatedVideos !== false,
+      style: player.style === "dominik" ? "dominik" : "standard",
     },
   };
 }

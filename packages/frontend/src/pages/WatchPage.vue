@@ -549,6 +549,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
                 :has-next="nextVideo !== null"
                 :compact="docked"
                 :theater="theaterMode"
+                :variant="settings.player.style"
                 @toggle-play="togglePlay"
                 @previous="playPlaylistVideo(previousVideo)"
                 @next="playPlaylistVideo(nextVideo)"

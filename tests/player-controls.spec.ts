@@ -29,6 +29,13 @@ async function openPlayer(page: import("@playwright/test").Page): Promise<void> 
   });
 }
 
+/** Switch an anonymous viewer to the Dominik control layout. */
+async function useDominikPlayer(page: import("@playwright/test").Page): Promise<void> {
+  await page.addInitScript(() =>
+    localStorage.setItem("yutooob.settings.v1", JSON.stringify({ player: { style: "dominik" } })),
+  );
+}
+
 test.describe("Player controls", () => {
   test("the bar carries transport, time, quality, speed and settings", async ({ page }) => {
     test.setTimeout(120_000);
@@ -66,6 +73,24 @@ test.describe("Player controls", () => {
         timeout: 20_000,
       })
       .toBeGreaterThan(before + 1);
+  });
+
+  test("the Dominik style keeps speed in the gear menu and subtitles as an icon", async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await useDominikPlayer(page);
+    await openPlayer(page);
+
+    await expect(page.getByRole("button", { name: /^Speed: / })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Subtitles: / })).toBeVisible();
+
+    await page.getByRole("button", { name: "Player settings" }).click();
+    const dialog = page.getByRole("dialog", { name: "Player settings" });
+    await dialog.getByRole("button", { name: "1.5×", exact: true }).click();
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.playbackRate))
+      .toBe(1.5);
   });
 
   test("seeking scrubs the video", async ({ page }) => {
@@ -225,6 +250,30 @@ test.describe("Player controls", () => {
     await expect(panel).toContainText("0%");
     await panel.getByRole("button", { name: "Unmute" }).click();
     await expect(panel).toContainText("95%");
+  });
+
+  test("scrolling over the volume control changes the volume", async ({ page }) => {
+    test.setTimeout(120_000);
+    await useDominikPlayer(page);
+    await openPlayer(page);
+
+    await page.getByRole("button", { name: "Volume" }).hover();
+    await page.mouse.wheel(0, 100);
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.volume))
+      .toBeCloseTo(0.95);
+    const panel = page.getByTestId("volume-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText("95%");
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("yutooob.volume")))
+      .toBe("0.95");
+
+    await page.mouse.wheel(0, -100);
+    await expect
+      .poll(() => page.evaluate(() => document.querySelector("video")?.volume))
+      .toBeCloseTo(1);
+    await expect(panel).toContainText("100%");
   });
 
   test("a stored volume is applied to the next video", async ({ page }) => {

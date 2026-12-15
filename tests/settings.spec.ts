@@ -17,6 +17,7 @@ const DEFAULT_SETTINGS = {
     loop: false,
     autoplay: true,
     relatedVideos: true,
+    style: "standard",
   },
 };
 
@@ -71,6 +72,7 @@ test.describe("Settings API", () => {
         loop: true,
         autoplay: false,
         relatedVideos: true,
+        style: "standard",
       },
     });
 
