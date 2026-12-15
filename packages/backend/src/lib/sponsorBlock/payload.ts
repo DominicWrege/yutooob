@@ -1,10 +1,11 @@
 /**
  * SponsorBlock payload normalisation.
  *
- * `GET /api/skipSegments?videoID=…` answers with an array of video entries,
- * each carrying its segments. The shape is crowd-maintained and anyone can
- * submit to it, so nothing here is trusted: every field is validated, bad
- * ranges are dropped, and only the fields Yutooob needs are kept.
+ * `GET /api/skipSegments?videoID=…` answers with a flat array of segments,
+ * while the hash-prefix endpoint groups them under video entries. Both are
+ * crowd-maintained and anyone can submit to them, so nothing here is trusted:
+ * every field is validated, bad ranges are dropped, and only the fields
+ * Yutooob needs are kept.
  *
  * The same validation runs on the way back out of SQLite: a row that was
  * written by an older version (or corrupted on disk) must not be able to sneak
@@ -80,7 +81,7 @@ function parseSegment(value: unknown): SponsorSegment | null {
     start: round(start),
     end: round(end),
     votes: finite(raw.votes) ?? 0,
-    locked: raw.locked === true,
+    locked: raw.locked === true || raw.locked === 1,
   };
 }
 
@@ -102,8 +103,8 @@ export function parseSkipSegments(payload: unknown): SponsorSegment[] {
   const segments: SponsorSegment[] = [];
   for (const entry of payload) {
     if (!entry || typeof entry !== "object") continue;
-    const rawSegments = (entry as { segments?: unknown }).segments;
-    if (!Array.isArray(rawSegments)) continue;
+    const grouped = (entry as { segments?: unknown }).segments;
+    const rawSegments = Array.isArray(grouped) ? grouped : [entry];
     for (const raw of rawSegments) {
       const segment = parseSegment(raw);
       if (segment) segments.push(segment);

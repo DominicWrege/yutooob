@@ -157,6 +157,32 @@ test.describe("SponsorBlock payload normalisation", () => {
     // What is stored is the normalised list, so the round trip parses too.
     expect(parseCachedSegments(JSON.stringify(parseSkipSegments(duplicated)))).toHaveLength(1);
   });
+
+  test("accepts the videoID endpoint's flat segment list", () => {
+    // The videoID endpoint returns segments directly; the sorted hash-prefix
+    // endpoint groups them under video entries. Both are valid upstream shapes.
+    const payload = [
+      {
+        UUID: "flat",
+        segment: [30, 45],
+        category: "sponsor",
+        actionType: "skip",
+        locked: 1,
+        votes: 2,
+      },
+    ];
+
+    expect(parseSkipSegments(payload)).toEqual([
+      {
+        uuid: "flat",
+        category: "sponsor",
+        start: 30,
+        end: 45,
+        votes: 2,
+        locked: true,
+      },
+    ]);
+  });
 });
 
 test.describe("SponsorBlock skip selection", () => {
@@ -248,9 +274,7 @@ test.describe("GET /api/sponsorblock/:videoId", () => {
 test.describe("SponsorBlock rate-limit handling", () => {
   // Last in the file: a 429 from the stub pauses all upstream calls for 60s,
   // which is the behaviour under test but would hide fetches in later tests.
-  test("an upstream 429 pauses further requests and returns an empty list", async ({
-    request,
-  }) => {
+  test("an upstream 429 pauses further requests and returns an empty list", async ({ request }) => {
     const limited = stubId("thr");
 
     const requests = await untilUpstreamAsked(request, limited);
