@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import {
   Captions,
   Check,
+  ChevronsLeft,
+  ChevronsRight,
   Maximize,
   Minimize,
   Pause,
@@ -13,6 +15,7 @@ import {
   StepForward,
   Volume2,
   VolumeX,
+  X,
 } from "@lucide/vue";
 import type { AudioTrack, QualityLevel, SubtitleTrack } from "@/composables/useYoutubePlayer";
 import { SETTINGS_LANGUAGES, type PlayerStyle } from "@/lib/settings";
@@ -28,7 +31,10 @@ import { SETTINGS_LANGUAGES, type PlayerStyle } from "@/lib/settings";
  * to (Auto → quality, Speed → speed, Subtitles → subtitles, speaker → volume,
  * gear → settings), so where it came from is visible, and a click anywhere else
  * dismisses it. The "dominik" style instead puts speed in the gear menu, shows
- * subtitles as an icon and lets the scroll wheel change the volume.
+ * subtitles as an icon and lets the scroll wheel change the volume. On a
+ * phone-sized player it switches to a touch layout after YouTube's phone
+ * player: round chips, the menus top right with quality in the gear, a tap
+ * toggles the controls and a double tap skips 10 seconds.
  */
 const props = defineProps<{
   paused: boolean;
@@ -86,14 +92,36 @@ const SPEEDS = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.5, 0.25];
 
 type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume";
 
+/** Below this player width the dominik style uses its touch layout. */
+const MOBILE_MAX_WIDTH = 560;
+const SKIP_SECONDS = 10;
+
 const dominik = computed(() => props.variant === "dominik");
+const rootWidth = ref(Number.POSITIVE_INFINITY);
+const mobile = computed(
+  () => dominik.value && !props.compact && rootWidth.value < MOBILE_MAX_WIDTH,
+);
+/** Side of the last double-tap skip, shown briefly over that half. */
+const skipFlash = ref<"back" | "forward" | null>(null);
+let skipFlashTimer: number | null = null;
+/** Pending single-tap toggle, dropped when the tap turns out to be a double tap. */
+let tapTimer: number | null = null;
+const DOUBLE_TAP_MS = 250;
+/** Touch layout: the dark round chip behind its controls, and a button inside one. */
+const TOUCH_CHIP = "flex h-9 shrink-0 items-center rounded-full bg-black/50 backdrop-blur-sm";
+const TOUCH_BUTTON =
+  "flex size-9 shrink-0 items-center justify-center rounded-full hover:bg-white/15";
+let resizeObserver: ResizeObserver | null = null;
 
 const menu = ref<MenuView | null>(null);
 /** Button that opened the menu; clicks on it toggle rather than dismiss. */
 const menuTrigger = ref<HTMLElement | null>(null);
-/** Panel position inside the bar: centred on its button, above the seek track. */
+/** Panel position inside the bar: above the seek track, or below a top button in the touch layout. */
 const menuLeft = ref(0);
 const menuBottom = ref(0);
+/** Touch layout: menus of the top buttons hang below them, and none may outgrow the player. */
+const menuTop = ref<number | null>(null);
+const menuMaxHeight = ref(0);
 
 /**
  * Hover hints for the buttons that have a keyboard shortcut. They float in the
@@ -256,7 +284,54 @@ function positionMenu(trigger: HTMLElement | null): void {
   if (!anchor) return;
   menuLeft.value = anchor.left;
   menuBottom.value = anchor.bottom;
+  menuTop.value = null;
+  if (!mobile.value) return;
+
+  const barRect = bar.value?.getBoundingClientRect();
+  if (!barRect) return;
+  const triggerBottom = trigger.getBoundingClientRect().bottom - barRect.top;
+  const lineTop = barRect.height - anchor.bottom;
+  if (triggerBottom < lineTop) {
+    menuTop.value = Math.round(triggerBottom + 4);
+    menuMaxHeight.value = Math.max(80, Math.round(barRect.height - menuTop.value - 8));
+  } else {
+    menuMaxHeight.value = Math.max(80, Math.round(lineTop - 8));
+  }
 }
+
+const panelStyle = computed(() =>
+  menuTop.value === null
+    ? {
+        left: `${menuLeft.value}px`,
+        bottom: `${menuBottom.value}px`,
+        maxHeight: mobile.value ? `${menuMaxHeight.value}px` : undefined,
+      }
+    : {
+        left: `${menuLeft.value}px`,
+        top: `${menuTop.value}px`,
+        maxHeight: `${menuMaxHeight.value}px`,
+      },
+);
+
+/** Touch layout: the player can dock or resize under an open menu. */
+watch(mobile, () => closeMenu());
+
+/** Touch layout: there is no fader, so unmuting a zero volume must raise it. */
+function toggleMute(): void {
+  if (props.volume === 0) emit("volume", 1);
+  else emit("mute", !props.muted);
+}
+
+/** Touch layout: quality lives in the gear menu and opens in its place. */
+function openFromGear(view: MenuView): void {
+  menu.value = view;
+  void nextTick(() => positionMenu(menuTrigger.value));
+}
+
+/** Touch layout: hidden controls must not catch taps meant to reveal them. */
+const touchTargets = computed(() =>
+  controlsVisible.value || menu.value !== null ? "pointer-events-auto" : "pointer-events-none",
+);
 
 /** Label follows the player state, so it stays right while hovering Play. */
 const hintLabel = computed(() => {
@@ -296,7 +371,7 @@ function hideHint(): void {
 
 /** Open a panel on its button, or close it when that button is clicked again. */
 function toggleMenu(view: MenuView, trigger: EventTarget | null): void {
-  if (menu.value === view) {
+  if (menu.value === view || (menu.value !== null && trigger === menuTrigger.value)) {
     closeMenu();
     return;
   }
@@ -325,6 +400,8 @@ function onDocumentClick(event: MouseEvent): void {
   if (!(target instanceof Node)) return;
   if (panel.value?.contains(target) || menuTrigger.value?.contains(target)) return;
   closeMenu();
+  // A touch on the player that dismisses a menu does nothing else.
+  if (mobile.value && root.value?.contains(target)) event.stopPropagation();
 }
 
 function chooseQuality(auto: boolean, id?: number): void {
@@ -370,8 +447,50 @@ function syncFullscreen(): void {
 }
 
 function onBackgroundClick(): void {
+  if (mobile.value) {
+    if (menu.value !== null) return;
+    // Wait out a possible second tap, so a double tap skips without flicker.
+    if (tapTimer !== null) window.clearTimeout(tapTimer);
+    tapTimer = window.setTimeout(() => {
+      tapTimer = null;
+      if (controlsVisible.value) hideControls();
+      else showControls();
+    }, DOUBLE_TAP_MS);
+    return;
+  }
   emit("togglePlay");
   showControls();
+}
+
+function hideControls(): void {
+  if (hideTimer !== null) window.clearTimeout(hideTimer);
+  controlsVisible.value = false;
+  hint.value = null;
+}
+
+function onDoubleClick(event: MouseEvent): void {
+  if (!mobile.value) {
+    toggleFullscreen();
+    return;
+  }
+  if (tapTimer !== null) window.clearTimeout(tapTimer);
+  tapTimer = null;
+  const target = event.target;
+  if (
+    target instanceof Element &&
+    target.closest("button, input, [role=dialog], [data-testid=player-seek]")
+  )
+    return;
+  const rect = root.value?.getBoundingClientRect();
+  if (!rect) return;
+
+  const forward = event.clientX - rect.left > rect.width / 2;
+  emit("seekBy", forward ? SKIP_SECONDS : -SKIP_SECONDS);
+  skipFlash.value = forward ? "forward" : "back";
+  if (skipFlashTimer !== null) window.clearTimeout(skipFlashTimer);
+  skipFlashTimer = window.setTimeout(() => {
+    skipFlash.value = null;
+  }, 600);
 }
 
 /** Seek by dragging the progress track; clicks seek to the pointed position. */
@@ -396,7 +515,9 @@ function onSeekUp(): void {
   seeking.value = false;
 }
 
-function onPointerMove(): void {
+function onPointerMove(event: PointerEvent): void {
+  // On touch, revealing is the tap's job; a stray move would fight it.
+  if (mobile.value && event.pointerType === "touch") return;
   showControls();
 }
 
@@ -415,6 +536,12 @@ onMounted(() => {
   document.addEventListener("keydown", onKeydown);
   document.addEventListener("click", onDocumentClick, true);
   window.addEventListener("resize", onResize);
+  if (root.value) {
+    resizeObserver = new ResizeObserver(([entry]) => {
+      if (entry) rootWidth.value = entry.contentRect.width;
+    });
+    resizeObserver.observe(root.value);
+  }
   showControls();
 });
 onBeforeUnmount(() => {
@@ -422,7 +549,10 @@ onBeforeUnmount(() => {
   document.removeEventListener("keydown", onKeydown);
   document.removeEventListener("click", onDocumentClick, true);
   window.removeEventListener("resize", onResize);
+  resizeObserver?.disconnect();
   if (hideTimer !== null) window.clearTimeout(hideTimer);
+  if (skipFlashTimer !== null) window.clearTimeout(skipFlashTimer);
+  if (tapTimer !== null) window.clearTimeout(tapTimer);
 });
 </script>
 
@@ -430,17 +560,27 @@ onBeforeUnmount(() => {
   <div
     ref="root"
     class="absolute inset-0 z-20 flex flex-col justify-end"
-    :class="{ 'cursor-none': !controlsVisible }"
+    :class="{ 'cursor-none': !controlsVisible, 'touch-manipulation': mobile }"
     @pointermove="onPointerMove"
     @click="onBackgroundClick"
-    @dblclick.stop="toggleFullscreen"
+    @dblclick.stop="onDoubleClick"
   >
-    <!-- The bar itself, over a scrim so the white glyphs stay readable. -->
+    <!-- The bar itself, over a scrim so the white glyphs stay readable. The
+         touch layout covers the video but lets taps on empty space through. -->
     <div
       ref="bar"
-      class="relative px-3 pb-2 pt-8 transition-opacity duration-200"
-      :class="controlsVisible || menu !== null ? 'opacity-100' : 'opacity-0'"
-      style="background: linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0))"
+      class="transition-opacity duration-200"
+      :class="[
+        controlsVisible || menu !== null ? 'opacity-100' : 'opacity-0',
+        mobile
+          ? 'pointer-events-none absolute inset-0 flex flex-col justify-end px-3 pb-3'
+          : 'relative px-3 pb-2 pt-8',
+      ]"
+      :style="
+        mobile
+          ? 'background: linear-gradient(to top, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0) 55%)'
+          : 'background: linear-gradient(to top, rgb(0 0 0 / 0.75), rgb(0 0 0 / 0))'
+      "
       @click.stop
     >
       <!-- Hover hint for the shortcut buttons; same look and anchor as the
@@ -455,19 +595,46 @@ onBeforeUnmount(() => {
         {{ hintLabel }}
       </div>
 
-      <!-- Panel, centred on the button that opened it. No header or back
-           button: which button it belongs to is the position itself. -->
+      <!-- Panel, anchored to the button that opened it. No back button:
+           which button it belongs to is the position itself. -->
       <div
         v-if="menu"
         ref="panel"
-        class="absolute overflow-hidden rounded-lg border border-white/15 bg-neutral-950/95 text-sm text-neutral-100 shadow-xl backdrop-blur"
-        :class="panelWidth"
-        :style="{ left: `${menuLeft}px`, bottom: `${menuBottom}px` }"
+        class="absolute rounded-lg border border-white/15 bg-neutral-950/95 text-sm text-neutral-100 shadow-xl backdrop-blur"
+        :class="[
+          panelWidth,
+          mobile ? 'pointer-events-auto z-20 overflow-y-auto' : 'overflow-hidden',
+        ]"
+        :style="panelStyle"
         role="dialog"
         :aria-label="menu === 'settings' ? 'Player settings' : 'Playback settings'"
       >
         <!-- Gear: the sticky playback toggles, then the audio tracks. -->
         <template v-if="menu === 'settings'">
+          <div
+            class="sticky top-0 z-10 flex items-center justify-between border-b border-white/10 bg-neutral-950 py-1 pl-3 pr-1"
+          >
+            <span class="text-xs font-medium uppercase tracking-wide text-neutral-400">
+              Settings
+            </span>
+            <button
+              type="button"
+              class="flex size-7 items-center justify-center rounded-full text-neutral-300 hover:bg-white/10 hover:text-white"
+              aria-label="Close player settings"
+              @click="closeMenu"
+            >
+              <X :size="16" />
+            </button>
+          </div>
+          <button
+            v-if="mobile"
+            type="button"
+            class="flex w-full items-center justify-between gap-3 border-b border-white/10 px-3 py-2 text-left hover:bg-white/10"
+            @click="openFromGear('quality')"
+          >
+            <span>Quality</span>
+            <span class="text-neutral-400">{{ qualityLabel }}</span>
+          </button>
           <ul class="py-1">
             <li class="flex items-center justify-between gap-3 px-3 py-2">
               <span id="mirror-label">Mirror video</span>
@@ -564,7 +731,11 @@ onBeforeUnmount(() => {
         </template>
 
         <!-- Quality -->
-        <ul v-else-if="menu === 'quality'" class="max-h-72 overflow-y-auto py-1">
+        <ul
+          v-else-if="menu === 'quality'"
+          class="py-1"
+          :class="mobile ? '' : 'max-h-72 overflow-y-auto'"
+        >
           <li v-for="level in qualityLevels" :key="level.height">
             <button
               type="button"
@@ -594,7 +765,11 @@ onBeforeUnmount(() => {
         </ul>
 
         <!-- Subtitles -->
-        <ul v-else-if="menu === 'subtitles'" class="max-h-72 overflow-y-auto py-1">
+        <ul
+          v-else-if="menu === 'subtitles'"
+          class="py-1"
+          :class="mobile ? '' : 'max-h-72 overflow-y-auto'"
+        >
           <li>
             <button
               type="button"
@@ -674,6 +849,7 @@ onBeforeUnmount(() => {
         ref="seekTrack"
         data-testid="player-seek"
         class="group relative -mx-1 h-5 cursor-pointer touch-none select-none"
+        :class="mobile ? ['mb-1', touchTargets] : ''"
         @pointerdown="onSeekDown"
         @pointermove="onSeekMove"
         @pointerup="onSeekUp"
@@ -695,12 +871,12 @@ onBeforeUnmount(() => {
         </div>
         <div
           class="absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full bg-primary opacity-0 transition-opacity group-hover:opacity-100"
-          :class="{ 'opacity-100': seeking }"
+          :class="{ 'opacity-100': seeking || mobile }"
           :style="{ left: `calc(${playedPercent}% + 0px)` }"
         />
       </div>
 
-      <div class="flex flex-wrap items-center gap-1 gap-y-1 text-white">
+      <div v-if="!mobile" class="flex flex-wrap items-center gap-1 gap-y-1 text-white">
         <!-- The step buttons exist only where stepping is possible: no playlist,
              or a first/last entry, leaves them out rather than greying them. -->
         <button
@@ -813,7 +989,7 @@ onBeforeUnmount(() => {
           <button
             type="button"
             class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
-            :aria-label="menu === 'settings' ? 'Close player settings' : 'Player settings'"
+            aria-label="Player settings"
             :aria-expanded="menu === 'settings'"
             @click="toggleMenu('settings', $event.currentTarget)"
           >
@@ -844,6 +1020,89 @@ onBeforeUnmount(() => {
           </button>
         </div>
       </div>
+      <!-- Touch layout, after YouTube's phone player: the menus top right,
+           play, mute and time bottom left, fullscreen bottom right. Playlist
+           steps are left to the list below the player. -->
+      <template v-else>
+        <div class="absolute right-3 top-3 text-white" :class="[TOUCH_CHIP, touchTargets]">
+          <button
+            type="button"
+            :class="[TOUCH_BUTTON, activeSubtitleId !== null ? 'text-primary' : '']"
+            :aria-label="`Subtitles: ${subtitleLabel}`"
+            :aria-expanded="menu === 'subtitles'"
+            @click="toggleMenu('subtitles', $event.currentTarget)"
+          >
+            <Captions :size="19" />
+          </button>
+          <button
+            type="button"
+            :class="TOUCH_BUTTON"
+            aria-label="Player settings"
+            :aria-expanded="menu === 'settings'"
+            @click="toggleMenu('settings', $event.currentTarget)"
+          >
+            <Settings :size="19" />
+          </button>
+        </div>
+
+        <div class="flex items-center gap-1.5 text-white">
+          <button
+            type="button"
+            :class="[TOUCH_CHIP, TOUCH_BUTTON, touchTargets]"
+            :aria-label="paused ? 'Play' : 'Pause'"
+            @click="emit('togglePlay')"
+          >
+            <Play v-if="paused" :size="19" fill="currentColor" class="translate-x-px" />
+            <Pause v-else :size="19" fill="currentColor" />
+          </button>
+
+          <button
+            type="button"
+            :class="[TOUCH_CHIP, TOUCH_BUTTON, touchTargets]"
+            :aria-label="muted || volume === 0 ? 'Unmute' : 'Mute'"
+            @click="toggleMute"
+            @wheel="onVolumeWheel($event, true)"
+          >
+            <VolumeX v-if="muted || volume === 0" :size="19" />
+            <Volume2 v-else :size="19" />
+          </button>
+
+          <span
+            class="select-none whitespace-nowrap px-3 text-[13px] font-medium tabular-nums"
+            :class="TOUCH_CHIP"
+          >
+            {{ formatTime(currentTime) }} / {{ formatTime(duration) }}
+          </span>
+
+          <span class="flex-1" />
+
+          <button
+            type="button"
+            :class="[TOUCH_CHIP, TOUCH_BUTTON, touchTargets]"
+            :aria-label="isFullscreen ? 'Exit fullscreen' : 'Fullscreen'"
+            :aria-pressed="isFullscreen"
+            @click="emit('fullscreen')"
+          >
+            <Minimize v-if="isFullscreen" :size="19" />
+            <Maximize v-else :size="19" />
+          </button>
+        </div>
+      </template>
+    </div>
+
+    <!-- Double-tap skip feedback, at the edge of the half that was tapped. -->
+    <div
+      v-if="skipFlash"
+      class="pointer-events-none absolute inset-y-0 z-10 flex w-1/3 items-center justify-center"
+      :class="skipFlash === 'forward' ? 'right-0' : 'left-0'"
+    >
+      <span
+        class="flex items-center gap-0.5 whitespace-nowrap rounded-full bg-black/55 px-2.5 py-1 text-xs font-medium text-white"
+      >
+        <ChevronsLeft v-if="skipFlash === 'back'" :size="18" />
+        {{ SKIP_SECONDS }} seconds
+        <ChevronsRight v-if="skipFlash === 'forward'" :size="18" />
+      </span>
     </div>
   </div>
 </template>

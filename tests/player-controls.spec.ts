@@ -93,6 +93,49 @@ test.describe("Player controls", () => {
       .toBe(1.5);
   });
 
+  test("the Dominik style uses a touch layout on a phone-sized player", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 412, height: 860 });
+    await useDominikPlayer(page);
+    await openPlayer(page);
+
+    const video = page.locator("video").first();
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true);
+    await expect(page.getByRole("button", { name: "Theater mode" })).toHaveCount(0);
+
+    // Quality moves into the gear menu and opens in its place.
+    await expect(page.getByRole("button", { name: /^Quality: / })).toHaveCount(0);
+    await page.getByRole("button", { name: "Player settings" }).click();
+    await page.getByRole("dialog", { name: "Player settings" }).getByText("Quality").click();
+    const qualityMenu = page.getByRole("dialog", { name: "Playback settings" });
+    await expect(qualityMenu.getByRole("button", { name: "360p", exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(qualityMenu).toHaveCount(0);
+
+    // The gear menu closes from its own corner, too.
+    await page.getByRole("button", { name: "Player settings" }).click();
+    await page.getByRole("button", { name: "Close player settings" }).click();
+    await expect(page.getByRole("dialog", { name: "Player settings" })).toHaveCount(0);
+
+    // A tap on the video hides the controls rather than playing.
+    const box = (await page.locator("#player-container").boundingBox())!;
+    const bar = page.getByTestId("player-seek").locator("..");
+    await page.mouse.click(box.x + 30, box.y + box.height / 2);
+    await expect(bar).toHaveCSS("opacity", "0");
+    expect(await video.evaluate((element) => element.paused)).toBe(true);
+
+    // A double tap on the right half skips ahead.
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.currentTime = 30;
+    });
+    await page.mouse.dblclick(box.x + box.width - 30, box.y + box.height / 2);
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeGreaterThan(39);
+    expect(await video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeLessThan(41);
+  });
+
   test("seeking scrubs the video", async ({ page }) => {
     test.setTimeout(120_000);
     await openPlayer(page);
