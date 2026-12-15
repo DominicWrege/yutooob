@@ -142,12 +142,16 @@ onBeforeUnmount(cancelSuggestionRequest);
 </script>
 
 <template>
-  <form ref="form" class="relative flex gap-0" @submit.prevent="handleSearch">
+  <form
+    ref="form"
+    class="relative flex rounded-lg border border-input dark:bg-input/30 shadow-[0_0_0_2px_transparent] focus-within:border-ring focus-within:shadow-[0_0_0_2px_var(--ring)]"
+    @submit.prevent="handleSearch"
+  >
     <div class="relative min-w-0 flex-1">
       <Input
         v-model="query"
         placeholder="Search"
-        class="rounded-r-none border-r-0 pr-9"
+        class="rounded-r-none border-0 bg-transparent pr-9 shadow-none focus-visible:shadow-none dark:bg-transparent"
         aria-autocomplete="list"
         :aria-expanded="suggestionsOpen"
         :aria-controls="suggestionsOpen ? suggestionsId : undefined"
@@ -169,7 +173,12 @@ onBeforeUnmount(cancelSuggestionRequest);
         <X :size="16" />
       </button>
     </div>
-    <Button type="submit" variant="secondary" class="rounded-l-none" size="icon">
+    <Button
+      type="submit"
+      variant="secondary"
+      class="rounded-l-none rounded-r-[calc(var(--radius-lg)-1px)] border-0 focus-visible:shadow-none"
+      size="icon"
+    >
       <Search :size="18" />
     </Button>
     <ul
