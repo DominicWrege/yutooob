@@ -113,14 +113,53 @@ function setAutoplay(enabled: boolean): void {
 
 type WebKitVideoElement = HTMLVideoElement & {
   webkitDisplayingFullscreen?: boolean;
+  webkitSupportsFullscreen?: boolean;
   webkitEnterFullscreen?: () => void;
   webkitEnterFullScreen?: () => void;
   webkitExitFullscreen?: () => void;
+  webkitExitFullScreen?: () => void;
 };
 
-function enterNativeVideoFullscreen(video: WebKitVideoElement | null): void {
+/** Element fullscreen is present but unavailable on iPhone, where it is undefined. */
+const elementFullscreen = ref(false);
+const nativeVideoFullscreen = ref(false);
+/** Last-resort fixed-position fullscreen for browsers with neither API. */
+const pseudoFullscreen = ref(false);
+const fullscreenActive = computed(
+  () => elementFullscreen.value || nativeVideoFullscreen.value || pseudoFullscreen.value,
+);
+
+function syncElementFullscreen(): void {
+  // On iPhone Safari document.fullscreenElement is undefined, not null.
+  elementFullscreen.value = Boolean(document.fullscreenElement);
+}
+
+function tryEnterNativeVideoFullscreen(video: WebKitVideoElement | null): boolean {
   const enter = video?.webkitEnterFullscreen ?? video?.webkitEnterFullScreen;
-  enter?.call(video);
+  if (!video || typeof enter !== "function") return false;
+  // webkitEnterFullscreen throws when webkitSupportsFullscreen is false.
+  if (video.webkitSupportsFullscreen === false) return false;
+  try {
+    enter.call(video);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function exitNativeVideoFullscreen(video: WebKitVideoElement): void {
+  const exit = video.webkitExitFullscreen ?? video.webkitExitFullScreen;
+  exit?.call(video);
+}
+
+function handleNativeFullscreenBegin(): void {
+  nativeVideoFullscreen.value = true;
+  scheduleDocking();
+}
+
+function handleNativeFullscreenEnd(): void {
+  nativeVideoFullscreen.value = false;
+  scheduleDocking();
 }
 
 /** Fullscreen the player shell; the control bar and video double-click both use it. */
@@ -134,25 +173,35 @@ function toggleFullscreen(): void {
   }
 
   const video = mediaElement.value as WebKitVideoElement | null;
-  if (video?.webkitDisplayingFullscreen) {
-    video.webkitExitFullscreen?.();
+  if (video && (nativeVideoFullscreen.value || video.webkitDisplayingFullscreen)) {
+    exitNativeVideoFullscreen(video);
     return;
   }
 
-  // iPhone Safari only allows fullscreen on the video element itself, not on
-  // an arbitrary container like the player shell. Use native video fullscreen
-  // synchronously when the Fullscreen API is unavailable, so the call stays
-  // inside the tap's user activation.
+  if (pseudoFullscreen.value) {
+    pseudoFullscreen.value = false;
+    return;
+  }
+
+  // Require an explicit true: iPhone exposes neither fullscreenEnabled nor
+  // requestFullscreen on non-video elements, and inventing a rejected promise
+  // fallback would lose the tap's user activation before native fullscreen.
   const canFullscreenShell =
-    typeof shell.requestFullscreen === "function" && document.fullscreenEnabled !== false;
+    document.fullscreenEnabled === true && typeof shell.requestFullscreen === "function";
   if (!canFullscreenShell) {
-    enterNativeVideoFullscreen(video);
+    if (!tryEnterNativeVideoFullscreen(video)) pseudoFullscreen.value = true;
     return;
   }
 
   void shell.requestFullscreen().catch(() => {
-    enterNativeVideoFullscreen(video);
+    // Asynchronous by now, so native video fullscreen may be rejected on iOS;
+    // keep the button usable with the CSS fallback if it is.
+    if (!tryEnterNativeVideoFullscreen(video)) pseudoFullscreen.value = true;
   });
+}
+
+function handleFullscreenKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && pseudoFullscreen.value) pseudoFullscreen.value = false;
 }
 
 const videoId = computed(() => (route.query.v as string | undefined) ?? null);
@@ -263,7 +312,7 @@ function hasLeftViewport(): boolean {
 
 function updateDocking(): void {
   // Fullscreen has no scrolling to speak of, and the picture is already the page.
-  docked.value = document.fullscreenElement === null && hasLeftViewport();
+  docked.value = !fullscreenActive.value && hasLeftViewport();
 }
 
 /** Scroll and resize arrive in bursts; one measurement per frame is enough. */
@@ -404,10 +453,21 @@ watch(
   mediaElement,
   (element, previous) => {
     previous?.removeEventListener("ended", handleEnded);
+    previous?.removeEventListener("webkitbeginfullscreen", handleNativeFullscreenBegin);
+    previous?.removeEventListener("webkitendfullscreen", handleNativeFullscreenEnd);
     element?.addEventListener("ended", handleEnded);
+    element?.addEventListener("webkitbeginfullscreen", handleNativeFullscreenBegin);
+    element?.addEventListener("webkitendfullscreen", handleNativeFullscreenEnd);
+    nativeVideoFullscreen.value = Boolean(
+      (element as WebKitVideoElement | null)?.webkitDisplayingFullscreen,
+    );
   },
   { immediate: true },
 );
+
+watch(pseudoFullscreen, (active) => {
+  document.body.style.overflow = active ? "hidden" : "";
+});
 
 /** A reload or tab close can skip both the route change and unmount hooks. */
 function saveOnPageHide(): void {
@@ -464,13 +524,20 @@ watch(
 
 onMounted(() => {
   // The page can be restored already scrolled past the player.
+  syncElementFullscreen();
   scheduleDocking();
   window.addEventListener("pagehide", saveOnPageHide);
   document.addEventListener("visibilitychange", handleVisibilityChange);
   window.addEventListener("scroll", scheduleDocking, { passive: true });
   window.addEventListener("resize", scheduleDocking);
-  document.addEventListener("fullscreenchange", scheduleDocking);
+  document.addEventListener("fullscreenchange", handleElementFullscreenChange);
+  document.addEventListener("keydown", handleFullscreenKeydown);
 });
+
+function handleElementFullscreenChange(): void {
+  syncElementFullscreen();
+  scheduleDocking();
+}
 
 onBeforeUnmount(() => {
   saveOnPageHide();
@@ -479,7 +546,9 @@ onBeforeUnmount(() => {
   mediaElement.value?.removeEventListener("timeupdate", handleTimeUpdate);
   window.removeEventListener("scroll", scheduleDocking);
   window.removeEventListener("resize", scheduleDocking);
-  document.removeEventListener("fullscreenchange", scheduleDocking);
+  document.removeEventListener("fullscreenchange", handleElementFullscreenChange);
+  document.removeEventListener("keydown", handleFullscreenKeydown);
+  document.body.style.overflow = "";
   if (dockFrame !== null) window.cancelAnimationFrame(dockFrame);
 });
 
@@ -527,7 +596,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
          player; theater mode gives the player the page and drops the playlist
          into a strip underneath, where a column would have no room. -->
     <div
-      :class="sidePanel ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start lg:gap-4' : ''"
+      :class="sidePanel ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_420px] lg:items-start lg:gap-4' : ''"
     >
       <div class="min-w-0">
         <!-- Theater keeps the whole player on screen: its width is capped by the
@@ -542,9 +611,11 @@ watch(() => route.query.v, loadVideo, { immediate: true });
               data-testid="player-shell"
               class="rounded-lg overflow-hidden bg-black"
               :class="
-                docked
-                  ? 'fixed right-4 bottom-4 z-40 aspect-video w-[min(360px,calc(100vw-2rem))] shadow-2xl ring-1 ring-white/20'
-                  : 'relative h-full w-full'
+                pseudoFullscreen
+                  ? 'fixed inset-0 z-50 h-[100dvh] w-screen rounded-none'
+                  : docked
+                    ? 'fixed right-4 bottom-4 z-40 aspect-video w-[min(360px,calc(100vw-2rem))] shadow-2xl ring-1 ring-white/20'
+                    : 'relative h-full w-full'
               "
             >
               <div id="player-container" ref="playerContainer" class="w-full h-full" />
@@ -580,6 +651,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
                 :compact="docked"
                 :theater="theaterMode"
                 :variant="settings.player.style"
+                :fullscreen="fullscreenActive"
                 @toggle-play="togglePlay"
                 @previous="playPlaylistVideo(previousVideo)"
                 @next="playPlaylistVideo(nextVideo)"
