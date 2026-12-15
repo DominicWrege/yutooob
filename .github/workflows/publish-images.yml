@@ -4,10 +4,6 @@ on:
   push:
     branches:
       - master
-    tags:
-      - "v*"
-  pull_request:
-  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -34,7 +30,6 @@ jobs:
           nix build .#docker-web --out-link result-web --print-build-logs
 
       - name: Log in to GitHub Container Registry
-        if: github.event_name != 'pull_request'
         uses: docker/login-action@v4
         with:
           registry: ghcr.io
@@ -42,7 +37,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Push images
-        if: github.event_name != 'pull_request'
         run: |
           set -euo pipefail
 
@@ -58,13 +52,6 @@ jobs:
             docker tag "yutooob-${component}:latest" "${image}:${GITHUB_SHA}"
             docker push "${image}:${GITHUB_SHA}"
 
-            if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
-              docker tag "yutooob-${component}:latest" "${image}:${GITHUB_REF_NAME}"
-              docker push "${image}:${GITHUB_REF_NAME}"
-            fi
-
-            if [[ "${GITHUB_REF}" == "refs/heads/master" ]]; then
-              docker tag "yutooob-${component}:latest" "${image}:latest"
-              docker push "${image}:latest"
-            fi
+            docker tag "yutooob-${component}:latest" "${image}:latest"
+            docker push "${image}:latest"
           done
