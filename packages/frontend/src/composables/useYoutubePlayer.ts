@@ -1,4 +1,4 @@
-import { onBeforeUnmount, ref, shallowRef, type Ref } from "vue";
+import { onBeforeUnmount, ref, shallowRef, watch, type Ref } from "vue";
 import shaka from "shaka-player/dist/shaka-player.compiled";
 import { buildSabrFormat } from "googlevideo/utils";
 import { SabrStreamingAdapter } from "googlevideo/sabr-streaming-adapter";
@@ -15,7 +15,7 @@ import type {
 } from "@/diagnostics/playbackReport";
 import { proxySegmentUrl } from "@/streaming/proxyUrl";
 import { Constants } from "youtubei.js/web";
-import { readStoredVolume, writeStoredVolume } from "@/lib/playerStorage";
+import { useStoredVolume } from "@/composables/usePlayerStorage";
 
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -147,8 +147,14 @@ export function useYoutubePlayer(
   const duration = ref(0);
   /** End of the furthest buffered range, in seconds. */
   const buffered = ref(0);
-  const volume = ref(readStoredVolume());
+  const volume = useStoredVolume();
   const muted = ref(false);
+
+  // A storage event in another tab updates the ref; apply it to the video.
+  watch(volume, (value) => {
+    const element = mediaElement.value;
+    if (element && element.volume !== value) element.volume = value;
+  });
 
   let sabrAdapter: SabrStreamingAdapter | null = null;
   let playerAdapter: ShakaPlayerAdapter | null = null;
@@ -496,7 +502,6 @@ export function useYoutubePlayer(
     if (!element) return;
     element.volume = Math.min(1, Math.max(0, value));
     volume.value = element.volume;
-    writeStoredVolume(element.volume);
     if (element.volume > 0) element.muted = false;
   }
 
@@ -722,7 +727,6 @@ export function useYoutubePlayer(
         videoEl.addEventListener("volumechange", () => {
           volume.value = videoEl.volume;
           muted.value = videoEl.muted;
-          writeStoredVolume(videoEl.volume);
         });
 
         console.log("[Player] Video element created, creating Shaka player...");

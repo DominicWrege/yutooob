@@ -1,12 +1,12 @@
 import { computed, ref, watch } from "vue";
 import { defineStore } from "pinia";
+import { useLocalStorage } from "@vueuse/core";
 import { api } from "@/lib/api";
 import {
   canonicalCategories,
   defaultPreferences,
   normalisePreferences,
-  readLocalPreferences,
-  writeLocalPreferences,
+  SETTINGS_STORAGE_KEY,
   type PlayerDefaults,
   type Preferences,
 } from "@/lib/settings";
@@ -31,6 +31,25 @@ export const useSettingsStore = defineStore("settings", () => {
   const saving = ref(false);
   const source = ref<SettingsSource>("local");
 
+  const localPreferences = useLocalStorage<Preferences>(
+    SETTINGS_STORAGE_KEY,
+    defaultPreferences(),
+    {
+      flush: "sync",
+      writeDefaults: false,
+      serializer: {
+        read: (raw) => {
+          try {
+            return normalisePreferences(JSON.parse(raw));
+          } catch {
+            return defaultPreferences();
+          }
+        },
+        write: (value) => JSON.stringify(value),
+      },
+    },
+  );
+
   const sponsorBlock = computed(() => preferences.value.sponsorBlock);
   const player = computed(() => preferences.value.player);
 
@@ -44,11 +63,11 @@ export const useSettingsStore = defineStore("settings", () => {
         // A failing account read must not leave the player without settings:
         // fall back to this browser's copy rather than to nothing.
         console.warn("[Settings] Could not load account settings; using this browser's", error);
-        preferences.value = readLocalPreferences() ?? defaultPreferences();
+        preferences.value = localPreferences.value;
         source.value = "local";
       }
     } else {
-      preferences.value = readLocalPreferences() ?? defaultPreferences();
+      preferences.value = localPreferences.value;
       source.value = "local";
     }
     loaded.value = true;
@@ -65,7 +84,7 @@ export const useSettingsStore = defineStore("settings", () => {
         await api.put<{ settings: unknown }>("/settings", normalised);
         source.value = "account";
       } else {
-        writeLocalPreferences(normalised);
+        localPreferences.value = normalised;
         source.value = "local";
       }
     } catch (error) {

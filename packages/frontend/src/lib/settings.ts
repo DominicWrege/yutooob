@@ -177,22 +177,3 @@ export function normalisePreferences(value: unknown): Preferences {
     },
   };
 }
-
-/** This browser's saved preferences, or null when none were saved. */
-export function readLocalPreferences(): Preferences | null {
-  try {
-    const stored = window.localStorage.getItem(SETTINGS_STORAGE_KEY);
-    return stored ? normalisePreferences(JSON.parse(stored)) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function writeLocalPreferences(preferences: Preferences): void {
-  try {
-    window.localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(preferences));
-  } catch {
-    // A full or disabled storage is not worth failing a preference change over;
-    // the in-memory value still applies to this page.
-  }
-}
