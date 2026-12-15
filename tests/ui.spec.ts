@@ -205,10 +205,19 @@ test.describe("Frontend UI", () => {
     await comments.getByRole("button", { name: "Load more comments" }).click();
     await expect.poll(() => items.count(), { timeout: 30_000 }).toBeGreaterThan(initial);
 
-    // Comments can be collapsed and expanded again.
-    await comments.getByRole("button", { name: "Hide comments" }).click();
+    // Comments can be collapsed and expanded again; scrolled into the thread,
+    // the toggle stays where it was on screen instead of the page jumping.
+    const hide = comments.getByRole("button", { name: "Hide comments" });
+    await items.last().scrollIntoViewIfNeeded();
+    await hide.evaluate((element) => element.scrollIntoView({ block: "center" }));
+    const before = (await hide.boundingBox())!;
+    await hide.click();
     await expect(items).toHaveCount(0);
-    await comments.getByRole("button", { name: "Show comments" }).click();
+    const show = comments.getByRole("button", { name: "Show comments" });
+    const after = (await show.boundingBox())!;
+    expect(Math.abs(after.y - before.y)).toBeLessThan(2);
+    expect(after.width).toBe(before.width);
+    await show.click();
     await expect(items.first()).toBeVisible();
   });
 
