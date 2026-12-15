@@ -168,6 +168,28 @@ test.describe("Player controls", () => {
     await expect(page.getByRole("button", { name: "Fullscreen" })).toBeVisible();
   });
 
+  test("the touch fullscreen button falls back to native video fullscreen", async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 412, height: 860 });
+    await useDominikPlayer(page);
+    await openPlayer(page);
+
+    // iPhones have no element fullscreen; only the video can go fullscreen.
+    await page.evaluate(() => {
+      Object.defineProperty(document, "fullscreenEnabled", { configurable: true, value: false });
+      (window as any).__nativeFullscreenCalls = 0;
+      const video = document.querySelector("video")!;
+      video.webkitEnterFullscreen = () => {
+        (window as any).__nativeFullscreenCalls += 1;
+      };
+    });
+
+    await page.getByRole("button", { name: "Fullscreen" }).click();
+    await expect
+      .poll(() => page.evaluate(() => (window as any).__nativeFullscreenCalls))
+      .toBe(1);
+  });
+
   test("the gear applies and remembers mirror, loop and autoplay", async ({ page }) => {
     test.setTimeout(120_000);
     await openPlayer(page);

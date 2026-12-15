@@ -66,6 +66,8 @@ const props = defineProps<{
   theater?: boolean;
   /** Control layout; see the component comment. */
   variant?: PlayerStyle;
+  /** Playback surface is fullscreen, including iOS native or CSS fallback mode. */
+  fullscreen?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -133,7 +135,9 @@ const hintBottom = ref(0);
 const hintBox = ref<HTMLElement | null>(null);
 const controlsVisible = ref(true);
 const seeking = ref(false);
-const isFullscreen = ref(false);
+/** Only used when the parent does not pass fullscreen state (standalone use). */
+const documentFullscreen = ref(false);
+const isFullscreen = computed(() => props.fullscreen ?? documentFullscreen.value);
 let hideTimer: number | null = null;
 
 const root = ref<HTMLElement | null>(null);
@@ -443,7 +447,8 @@ function toggleFullscreen(): void {
 }
 
 function syncFullscreen(): void {
-  isFullscreen.value = document.fullscreenElement !== null;
+  // iPhone Safari leaves fullscreenElement undefined, not null.
+  documentFullscreen.value = Boolean(document.fullscreenElement);
 }
 
 function onBackgroundClick(): void {

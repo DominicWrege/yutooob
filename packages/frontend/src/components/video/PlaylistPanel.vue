@@ -147,15 +147,15 @@ const channelLabel = computed(() => {
           :to="watchLocation(video)"
           :data-active="video.id === activeVideoId ? 'true' : undefined"
           :aria-current="video.id === activeVideoId ? 'true' : undefined"
-          class="flex w-full items-start gap-2 border-l-2 border-transparent px-1.5 py-1.5 text-left hover:bg-accent"
+          class="flex w-full items-start gap-2.5 border-l-2 border-transparent px-2 py-2 text-left hover:bg-accent"
           :class="{ 'border-primary bg-accent': video.id === activeVideoId }"
         >
-          <span class="mt-3 flex w-4 shrink-0 items-center justify-center text-xs tabular-nums">
+          <span class="mt-6 flex w-4 shrink-0 items-center justify-center text-xs tabular-nums">
             <Play v-if="video.id === activeVideoId" :size="12" class="fill-primary text-primary" />
             <span v-else class="text-muted-foreground">{{ index + 1 }}</span>
           </span>
           <span
-            class="relative aspect-video w-24 shrink-0 overflow-hidden rounded bg-muted"
+            class="relative aspect-video w-32 shrink-0 overflow-hidden rounded bg-muted"
             aria-hidden="true"
           >
             <img
@@ -183,7 +183,7 @@ const channelLabel = computed(() => {
 
       <li v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
       <li v-else-if="loadingMore" class="px-2 py-2">
-        <Skeleton class="h-14 w-full" />
+        <Skeleton class="h-18 w-full" />
       </li>
     </ol>
 
