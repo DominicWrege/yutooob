@@ -1447,7 +1447,7 @@ CORS_ORIGIN=http://localhost:5173
 
 # Rate limiting: fixed window per client IP.
 RATE_LIMIT_WINDOW_MS=60000
-RATE_LIMIT_MAX=120
+RATE_LIMIT_MAX=600
 
 # SponsorBlock: the server fetches and caches, the browser never asks.
 SPONSORBLOCK_ENABLED=true
@@ -1589,7 +1589,7 @@ compose does) so rate limits key on the forwarded client address. Register
 ### Rate limits
 
 Each API group has its own fixed window per client — `RATE_LIMIT_MAX` requests
-per `RATE_LIMIT_WINDOW_MS` (default 120 per minute), with auth at a quarter of
+per `RATE_LIMIT_WINDOW_MS` (default 600 per minute), with auth at a quarter of
 that. Buckets are per process: several backend replicas each allow their own
 budget, which is fine for a single-server deployment and avoids a Redis
 dependency.

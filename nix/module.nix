@@ -198,7 +198,7 @@ in
 
       max = mkOption {
         type = types.ints.positive;
-        default = 120;
+        default = 600;
         description = "Requests allowed per window, per client, per API group.";
       };
     };

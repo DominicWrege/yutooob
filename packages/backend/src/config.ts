@@ -43,7 +43,7 @@ export const config = {
 
   rateLimit: {
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS || "60000", 10),
-    max: parseInt(process.env.RATE_LIMIT_MAX || "120", 10),
+    max: parseInt(process.env.RATE_LIMIT_MAX || "600", 10),
   },
 
   /**
