@@ -1,0 +1,70 @@
+name: Publish container images
+
+on:
+  push:
+    branches:
+      - master
+    tags:
+      - "v*"
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: cachix/install-nix-action@v32
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Build images with Nix
+        run: |
+          nix build .#docker-backend --out-link result-backend --print-build-logs
+          nix build .#docker-web --out-link result-web --print-build-logs
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push images
+        if: github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+
+          # GHCR requires lowercase image names.
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          repo="${GITHUB_REPOSITORY#*/}"
+          repo="${repo,,}"
+
+          for component in backend web; do
+            docker load -i "result-${component}"
+            image="ghcr.io/${owner}/${repo}-${component}"
+
+            docker tag "yutooob-${component}:latest" "${image}:${GITHUB_SHA}"
+            docker push "${image}:${GITHUB_SHA}"
+
+            if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+              docker tag "yutooob-${component}:latest" "${image}:${GITHUB_REF_NAME}"
+              docker push "${image}:${GITHUB_REF_NAME}"
+            fi
+
+            if [[ "${GITHUB_REF}" == "refs/heads/master" ]]; then
+              docker tag "yutooob-${component}:latest" "${image}:latest"
+              docker push "${image}:latest"
+            fi
+          done

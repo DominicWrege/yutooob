@@ -62,6 +62,12 @@
             commit = appCommit;
           };
 
+          images = import ./nix/images.nix {
+            inherit pkgs version;
+            inherit yutooob;
+            commit = appCommit;
+          };
+
           # The working tree with node_modules installed, for the browser suite.
           #
           # That suite talks to YouTube, so it cannot run inside a sandboxed
@@ -102,6 +108,8 @@
         in
         {
           inherit yutooob e2e-tree;
+          docker-backend = images.backend;
+          docker-web = images.web;
           default = yutooob;
         }
       );
@@ -175,7 +183,7 @@
           format = mkCheck "yutooob-format" "pnpm format:check";
 
           formatting = pkgs.runCommand "check-formatting" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
-            nixfmt --check ${./flake.nix} ${./nix/package.nix} ${./nix/module.nix}
+            nixfmt --check ${./flake.nix} ${./nix/package.nix} ${./nix/module.nix} ${./nix/images.nix}
             touch $out
           '';
         }

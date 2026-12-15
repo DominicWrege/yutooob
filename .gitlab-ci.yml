@@ -5,7 +5,8 @@
 # dependency tree and Chromium all come from the flake.
 #
 # There is deliberately no buildkit job. The repository ships a Dockerfile for
-# people who do not use Nix, but nothing here publishes an image yet.
+# people who do not use Nix; the Nix-built images are published to GHCR by the
+# GitHub Actions workflow.
 
 stages:
   - check

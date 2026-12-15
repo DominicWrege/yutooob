@@ -1,0 +1,37 @@
+# Deploy the images published by .github/workflows/publish-images.yml.
+#
+#   cp docker.env.example .env
+#   docker compose -f docker-compose.ghcr.yml up -d
+#
+# Override YUTOOOB_BACKEND_IMAGE / YUTOOOB_WEB_IMAGE to pin a tag or use a
+# different registry prefix.
+services:
+  backend:
+    image: ${YUTOOOB_BACKEND_IMAGE:-ghcr.io/foldu/yutooob-backend:latest}
+    restart: unless-stopped
+    environment:
+      PORT: "3001"
+      # SQLite lives on the volume; migrations run on every start (they are
+      # idempotent, and an empty volume needs them).
+      DATABASE_PATH: /data/yutooob.db
+      RUN_MIGRATIONS: "true"
+      CORS_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      TRUST_PROXY: "true"
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?set OIDC_CLIENT_ID in .env}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:?set OIDC_CLIENT_SECRET in .env}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:?set OIDC_REDIRECT_URI in .env}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env}
+    volumes:
+      - yutooob-data:/data
+
+  web:
+    image: ${YUTOOOB_WEB_IMAGE:-ghcr.io/foldu/yutooob-web:latest}
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    depends_on:
+      - backend
+
+volumes:
+  yutooob-data:

@@ -1558,6 +1558,31 @@ to the backend and falls back to `index.html` for client-side routes. Video
 segments arrive through `/api/proxy`, where buffering is disabled and the read
 timeout raised so a long stream is not cut short.
 
+### Nix-built images
+
+The flake also exposes `packages.docker-backend` and `packages.docker-web`,
+built with `dockerTools.buildLayeredImage` from the same `yutooob` package. The
+backend image runs the wrapped Node server with `DATABASE_PATH=/data/yutooob.db`
+and a `/data` volume; the web image contains nginx and the static SPA only.
+
+The GitHub Actions workflow in `.github/workflows/publish-images.yml` builds
+both on pushes to `master` and `v*` tags and publishes
+`ghcr.io/<owner>/<repo>-backend` and `ghcr.io/<owner>/<repo>-web` to GitHub
+Container Registry (commit SHA, tag name, and `latest` on the default branch);
+pull requests build without publishing. Locally, `nix build .#docker-backend`
+or `nix build .#docker-web` produces a tarball that `docker load -i` accepts.
+
+`docker-compose.ghcr.yml` runs those published images with the same environment
+and volume layout as the local-build compose:
+
+```bash
+cp docker.env.example .env
+docker compose -f docker-compose.ghcr.yml up -d
+```
+
+Set `YUTOOOB_BACKEND_IMAGE` or `YUTOOOB_WEB_IMAGE` to pin a published tag or use
+a different registry prefix.
+
 ### Schema on a fresh volume
 
 Development uses `drizzle-kit push`, which diffs the schema against the live
