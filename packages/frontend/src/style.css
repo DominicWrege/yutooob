@@ -3,6 +3,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn-vue/tailwind.css";
+@plugin "@tailwindcss/forms";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -64,7 +65,7 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: #e0002c;
+  --ring: oklch(0.35 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -78,7 +79,7 @@
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: #e0002c;
+  --sidebar-ring: oklch(0.35 0 0);
 }
 
 .dark {
@@ -99,7 +100,7 @@
   --destructive: oklch(0.704 0.191 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 15%);
-  --ring: #ff5c7a;
+  --ring: oklch(0.82 0 0);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -112,7 +113,7 @@
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: #ff5c7a;
+  --sidebar-ring: oklch(0.82 0 0);
 }
 
 @layer base {
@@ -122,5 +123,35 @@
   body {
     @apply bg-background text-foreground;
     @apply font-sans;
+  }
+  html input:focus,
+  html select:focus,
+  html textarea:focus {
+    --tw-ring-color: var(--ring);
+    --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 calc(1px + var(--tw-ring-offset-width))
+      var(--tw-ring-color);
+    border-color: var(--ring);
+  }
+  html input[type="checkbox"],
+  html input[type="radio"] {
+    color: var(--primary);
+    border-color: var(--muted-foreground);
+    background-color: var(--background);
+  }
+  html input[type="checkbox"] {
+    border-radius: 0.25rem;
+  }
+  html input[type="checkbox"]:checked,
+  html input[type="checkbox"]:indeterminate,
+  html input[type="radio"]:checked {
+    border-color: transparent;
+    background-color: currentColor;
+  }
+  html input[type="checkbox"]:focus,
+  html input[type="radio"]:focus {
+    --tw-ring-color: var(--ring);
+    --tw-ring-offset-width: 0px;
+    --tw-ring-offset-color: transparent;
+    --tw-ring-shadow: var(--tw-ring-inset) 0 0 0 1px var(--tw-ring-color);
   }
 }
