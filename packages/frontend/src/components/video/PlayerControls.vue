@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
+  Captions,
   Check,
   Maximize,
   Minimize,
@@ -14,7 +15,7 @@ import {
   VolumeX,
 } from "@lucide/vue";
 import type { AudioTrack, QualityLevel, SubtitleTrack } from "@/composables/useYoutubePlayer";
-import { SETTINGS_LANGUAGES } from "@/lib/settings";
+import { SETTINGS_LANGUAGES, type PlayerStyle } from "@/lib/settings";
 
 /**
  * The player's own control bar and menus.
@@ -26,7 +27,8 @@ import { SETTINGS_LANGUAGES } from "@/lib/settings";
  * Menus have no back button: each one opens centred above the button it belongs
  * to (Auto → quality, Speed → speed, Subtitles → subtitles, speaker → volume,
  * gear → settings), so where it came from is visible, and a click anywhere else
- * dismisses it.
+ * dismisses it. The "dominik" style instead puts speed in the gear menu, shows
+ * subtitles as an icon and lets the scroll wheel change the volume.
  */
 const props = defineProps<{
   paused: boolean;
@@ -56,6 +58,8 @@ const props = defineProps<{
   compact?: boolean;
   /** Wide layout (the whole page width) rather than the standard column. */
   theater?: boolean;
+  /** Control layout; see the component comment. */
+  variant?: PlayerStyle;
 }>();
 
 const emit = defineEmits<{
@@ -81,6 +85,8 @@ const emit = defineEmits<{
 const SPEEDS = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.5, 0.25];
 
 type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume";
+
+const dominik = computed(() => props.variant === "dominik");
 
 const menu = ref<MenuView | null>(null);
 /** Button that opened the menu; clicks on it toggle rather than dismiss. */
@@ -341,6 +347,20 @@ function chooseSpeed(rate: number): void {
   closeMenu();
 }
 
+function onVolumeWheel(event: WheelEvent, openPanel: boolean): void {
+  if (!dominik.value || event.deltaY === 0) return;
+  event.preventDefault();
+  const current = props.muted ? 0 : props.volume;
+  const step = event.deltaY < 0 ? 0.05 : -0.05;
+  emit("volume", Math.min(1, Math.max(0, current + step)));
+
+  if (openPanel && menu.value !== "volume" && event.currentTarget instanceof HTMLElement) {
+    toggleMenu("volume", event.currentTarget);
+  } else {
+    showControls();
+  }
+}
+
 function toggleFullscreen(): void {
   emit("fullscreen");
 }
@@ -501,6 +521,28 @@ onBeforeUnmount(() => {
               </button>
             </li>
           </ul>
+          <div v-if="dominik" class="border-t border-white/10 pt-1">
+            <p class="px-3 pt-1 text-xs font-medium uppercase tracking-wide text-neutral-400">
+              Speed
+            </p>
+            <ul class="grid grid-cols-4 gap-1 p-2">
+              <li v-for="speed in SPEEDS" :key="speed">
+                <button
+                  type="button"
+                  class="w-full rounded-md px-1.5 py-1 text-center text-xs tabular-nums transition-colors"
+                  :class="
+                    playbackRate === speed
+                      ? 'bg-primary/20 text-primary'
+                      : 'text-neutral-200 hover:bg-white/10'
+                  "
+                  :aria-pressed="playbackRate === speed"
+                  @click="chooseSpeed(speed)"
+                >
+                  {{ speedText(speed) }}
+                </button>
+              </li>
+            </ul>
+          </div>
           <div class="border-t border-white/10 pt-1">
             <p class="px-3 pt-1 text-xs font-medium uppercase tracking-wide text-neutral-400">
               Audio
@@ -585,6 +627,7 @@ onBeforeUnmount(() => {
           v-else-if="menu === 'volume'"
           class="flex flex-col items-center gap-1 px-2 py-2"
           data-testid="volume-panel"
+          @wheel="onVolumeWheel($event, false)"
         >
           <span class="text-[11px] tabular-nums text-neutral-300">{{ volumePercent }}%</span>
           <div class="relative h-24 w-5">
@@ -722,25 +765,37 @@ onBeforeUnmount(() => {
             {{ autoQuality ? "Auto" : (activeQuality?.label ?? "Auto") }}
           </button>
 
-          <button
-            v-if="!compact"
-            type="button"
-            class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
-            :aria-label="`Speed: ${playbackRate}×`"
-            @click="toggleMenu('speed', $event.currentTarget)"
-          >
-            {{ speedLabel }}
-          </button>
+          <template v-if="!compact && !dominik">
+            <button
+              type="button"
+              class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
+              :aria-label="`Speed: ${playbackRate}×`"
+              @click="toggleMenu('speed', $event.currentTarget)"
+            >
+              {{ speedLabel }}
+            </button>
+
+            <button
+              type="button"
+              class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
+              :class="activeSubtitleId !== null ? 'text-primary' : ''"
+              :aria-label="`Subtitles: ${subtitleLabel}`"
+              @click="toggleMenu('subtitles', $event.currentTarget)"
+            >
+              Subtitles
+            </button>
+          </template>
 
           <button
-            v-if="!compact"
+            v-else-if="!compact"
             type="button"
-            class="rounded px-3 py-1 text-sm font-medium hover:bg-white/15"
+            class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
             :class="activeSubtitleId !== null ? 'text-primary' : ''"
             :aria-label="`Subtitles: ${subtitleLabel}`"
+            :aria-expanded="menu === 'subtitles'"
             @click="toggleMenu('subtitles', $event.currentTarget)"
           >
-            Subtitles
+            <Captions :size="19" />
           </button>
 
           <button
@@ -749,6 +804,7 @@ onBeforeUnmount(() => {
             aria-label="Volume"
             :aria-expanded="menu === 'volume'"
             @click="toggleMenu('volume', $event.currentTarget)"
+            @wheel="onVolumeWheel($event, true)"
           >
             <VolumeX v-if="muted || volume === 0" :size="19" />
             <Volume2 v-else :size="19" />

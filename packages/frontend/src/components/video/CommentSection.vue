@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from "vue";
+import { ChevronDown, ChevronUp } from "@lucide/vue";
 import { useYouTube, type CommentSort } from "@/composables/useYouTube";
 import { isExpiredCursor } from "@/lib/api";
 import type { NormalizedComment } from "@/types";
@@ -20,6 +21,7 @@ const sort = ref<CommentSort>("top");
 const loading = ref(false);
 const loadingMore = ref(false);
 const error = ref<string | null>(null);
+const collapsed = ref(false);
 
 // A sort switch or a new video can land while a request is in flight; only the
 // newest one may write its page, otherwise an older response wins the race.
@@ -102,45 +104,58 @@ watch(() => props.videoId, load, { immediate: true });
         >
           Newest
         </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          class="gap-1"
+          :aria-expanded="!collapsed"
+          @click="collapsed = !collapsed"
+        >
+          <ChevronUp v-if="!collapsed" :size="16" />
+          <ChevronDown v-else :size="16" />
+          {{ collapsed ? "Show comments" : "Hide comments" }}
+        </Button>
       </div>
     </div>
 
-    <div v-if="loading" class="space-y-5">
-      <div v-for="n in 3" :key="n" class="flex gap-3">
-        <Skeleton class="size-8 shrink-0 rounded-full" />
-        <div class="flex-1 space-y-2">
-          <Skeleton class="h-3 w-40" />
-          <Skeleton class="h-3 w-full" />
+    <div v-if="!collapsed">
+      <div v-if="loading" class="space-y-5">
+        <div v-for="n in 3" :key="n" class="flex gap-3">
+          <Skeleton class="size-8 shrink-0 rounded-full" />
+          <div class="flex-1 space-y-2">
+            <Skeleton class="h-3 w-40" />
+            <Skeleton class="h-3 w-full" />
+          </div>
         </div>
       </div>
+
+      <p v-else-if="error" class="text-sm text-destructive">{{ error }}</p>
+
+      <p v-else-if="comments.length === 0" class="text-sm text-muted-foreground">
+        No comments to show.
+      </p>
+
+      <template v-else>
+        <ul class="space-y-5">
+          <CommentItem
+            v-for="comment in comments"
+            :key="comment.id"
+            :comment="comment"
+            @seek="emit('seek', $event)"
+          />
+        </ul>
+
+        <Button
+          v-if="continuation"
+          variant="outline"
+          size="sm"
+          class="mt-5"
+          :disabled="loadingMore"
+          @click="loadMore"
+        >
+          {{ loadingMore ? "Loading…" : "Load more comments" }}
+        </Button>
+      </template>
     </div>
-
-    <p v-else-if="error" class="text-sm text-destructive">{{ error }}</p>
-
-    <p v-else-if="comments.length === 0" class="text-sm text-muted-foreground">
-      No comments to show.
-    </p>
-
-    <template v-else>
-      <ul class="space-y-5">
-        <CommentItem
-          v-for="comment in comments"
-          :key="comment.id"
-          :comment="comment"
-          @seek="emit('seek', $event)"
-        />
-      </ul>
-
-      <Button
-        v-if="continuation"
-        variant="outline"
-        size="sm"
-        class="mt-5"
-        :disabled="loadingMore"
-        @click="loadMore"
-      >
-        {{ loadingMore ? "Loading…" : "Load more comments" }}
-      </Button>
-    </template>
   </section>
 </template>

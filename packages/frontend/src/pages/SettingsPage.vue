@@ -56,6 +56,15 @@ function setDefaultSpeed(event: Event): void {
   const rate = Number(selectValue(event));
   void persist(() => settings.setPlayerDefault("playbackRate", rate));
 }
+
+function setPlayerStyle(event: Event): void {
+  const style = selectValue(event) === "dominik" ? "dominik" : "standard";
+  void persist(() => settings.setPlayerDefault("style", style));
+}
+
+function setShowRelatedVideos(enabled: boolean): void {
+  void persist(() => settings.setPlayerDefault("relatedVideos", enabled));
+}
 </script>
 
 <template>
@@ -236,6 +245,41 @@ function setDefaultSpeed(event: Event): void {
                 </option>
               </select>
             </div>
+          </div>
+
+          <div class="mt-5 border-t pt-5">
+            <label for="player-style" class="block text-sm font-medium">Player style</label>
+            <p class="mt-0.5 text-sm text-muted-foreground">
+              Dominik moves speed into the gear menu, shows subtitles as an icon and changes the
+              volume with the scroll wheel.
+            </p>
+            <select
+              id="player-style"
+              class="mt-2 w-full rounded-md border bg-background px-2 py-1.5 text-sm sm:w-1/2"
+              :value="player.style"
+              @change="setPlayerStyle"
+            >
+              <option value="standard">Standard</option>
+              <option value="dominik">Dominik</option>
+            </select>
+          </div>
+
+          <div class="mt-5 border-t pt-5">
+            <div class="flex items-center gap-2">
+              <input
+                id="player-related-videos"
+                type="checkbox"
+                class="size-4 shrink-0 accent-primary"
+                :checked="player.relatedVideos"
+                @change="setShowRelatedVideos(($event.target as HTMLInputElement).checked)"
+              />
+              <label for="player-related-videos" class="text-sm font-medium">
+                Show related videos
+              </label>
+            </div>
+            <p class="mt-1 pl-6 text-sm text-muted-foreground">
+              Display the related videos shelf below the player.
+            </p>
           </div>
         </section>
       </div>

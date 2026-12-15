@@ -71,7 +71,9 @@ test.describe("Auth (OIDC)", () => {
     await consent.click();
 
     // Back in the SPA, the navbar shows the mirrored profile.
-    await expect(page.getByText("Alice Anderson")).toBeVisible({ timeout: 20_000 });
+    await expect(
+      page.getByRole("button", { name: "Account menu for Alice Anderson" }),
+    ).toBeVisible({ timeout: 20_000 });
 
     const me = await page.evaluate(async () => {
       const res = await fetch("/api/auth/me");

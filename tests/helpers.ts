@@ -74,7 +74,9 @@ export async function signIn(page: Page): Promise<void> {
   await expect(consent).toBeVisible({ timeout: 20_000 });
   await consent.click();
 
-  await expect(page.getByText("Alice Anderson")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("button", { name: "Account menu for Alice Anderson" })).toBeVisible({
+    timeout: 20_000,
+  });
 }
 
 /** The test database persists between runs, so start from a known state. */

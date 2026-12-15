@@ -35,7 +35,7 @@
       #   nix build .#yutooob 2>&1 | grep 'got:'
       #
       # then paste the sha256-… value here.
-      pnpmDepsHash = "sha256-DTVseS8TCG7ERm1SfdTmqrBFg50vmBKCXlBlxycmA9g=";
+      pnpmDepsHash = "sha256-Wtrg0eVJ0PGh2kaY0Ht5VLZbR8HD5itn6Kd6ekW4sDg=";
 
       # The dependency tree, fetched once and shared by the package, every check
       # and the CI test tree, so nothing installs twice.

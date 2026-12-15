@@ -15,6 +15,7 @@ import type {
 } from "@/diagnostics/playbackReport";
 import { proxySegmentUrl } from "@/streaming/proxyUrl";
 import { Constants } from "youtubei.js/web";
+import { readStoredVolume, writeStoredVolume } from "@/lib/playerStorage";
 
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -146,7 +147,7 @@ export function useYoutubePlayer(
   const duration = ref(0);
   /** End of the furthest buffered range, in seconds. */
   const buffered = ref(0);
-  const volume = ref(1);
+  const volume = ref(readStoredVolume());
   const muted = ref(false);
 
   let sabrAdapter: SabrStreamingAdapter | null = null;
@@ -495,6 +496,7 @@ export function useYoutubePlayer(
     if (!element) return;
     element.volume = Math.min(1, Math.max(0, value));
     volume.value = element.volume;
+    writeStoredVolume(element.volume);
     if (element.volume > 0) element.muted = false;
   }
 
@@ -689,6 +691,7 @@ export function useYoutubePlayer(
         // The player draws its own control bar (see PlayerControls.vue), so the
         // native one would only duplicate it.
         videoEl.controls = false;
+        videoEl.volume = volume.value;
 
         const syncProgress = () => {
           currentTime.value = videoEl.currentTime;
@@ -719,6 +722,7 @@ export function useYoutubePlayer(
         videoEl.addEventListener("volumechange", () => {
           volume.value = videoEl.volume;
           muted.value = videoEl.muted;
+          writeStoredVolume(videoEl.volume);
         });
 
         console.log("[Player] Video element created, creating Shaka player...");

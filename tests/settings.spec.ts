@@ -16,6 +16,8 @@ const DEFAULT_SETTINGS = {
     mirror: false,
     loop: false,
     autoplay: true,
+    relatedVideos: true,
+    style: "standard",
   },
 };
 
@@ -69,6 +71,8 @@ test.describe("Settings API", () => {
         mirror: true,
         loop: true,
         autoplay: false,
+        relatedVideos: true,
+        style: "standard",
       },
     });
 

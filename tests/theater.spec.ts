@@ -74,6 +74,9 @@ test.describe("Theater mode", () => {
     // Theater: the player takes the page width and the playlist moves below it.
     await expect(panel).toHaveAttribute("data-orientation", "horizontal");
     await expect(page.getByRole("button", { name: "Exit theater mode" })).toBeVisible();
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("yutooob.theater")))
+      .toBe("true");
     const theaterShell = (await shell.boundingBox())!;
     const theaterPanel = (await panel.boundingBox())!;
     expect(theaterShell.width).toBeGreaterThan(standardShell.width + 200);
@@ -95,6 +98,9 @@ test.describe("Theater mode", () => {
     await page.mouse.move(640, 300);
     await page.getByRole("button", { name: "Exit theater mode" }).click();
     await expect(panel).toHaveAttribute("data-orientation", "vertical");
+    await expect
+      .poll(() => page.evaluate(() => localStorage.getItem("yutooob.theater")))
+      .toBe("false");
     const restored = (await shell.boundingBox())!;
     expect(restored.width).toBeCloseTo(standardShell.width, 0);
   });

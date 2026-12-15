@@ -188,6 +188,16 @@ components:
             autoplay:
               type: boolean
               description: Start playing as soon as the video is ready.
+            relatedVideos:
+              type: boolean
+              description: Show the related videos shelf below the player.
+            style:
+              type: string
+              enum: [standard, dominik]
+              description: |
+                Player control layout. `standard` is the original bar;
+                `dominik` moves speed into the gear menu, shows subtitles as an
+                icon and changes the volume with the scroll wheel.
 
     WatchProgress:
       type: object
