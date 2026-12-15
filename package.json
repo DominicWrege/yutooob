@@ -18,6 +18,7 @@
     "format:check": "pnpm run --recursive format:check",
     "db:push": "pnpm run -C packages/backend db:push",
     "db:studio": "pnpm run -C packages/backend db:studio",
+    "benchmark:watch": "node scripts/benchmark-watch-startup.mjs",
     "test": "playwright test",
     "test:ui": "playwright test --ui"
   },

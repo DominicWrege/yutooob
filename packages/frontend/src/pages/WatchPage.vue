@@ -40,7 +40,6 @@ const router = useRouter();
 const { getVideo, getPlaylist } = useYouTube();
 
 const video = ref<NormalizedVideoDetails | null>(null);
-const loading = ref(false);
 const error = ref<string | null>(null);
 
 useDocumentTitle(() => video.value?.title);
@@ -454,28 +453,32 @@ onBeforeUnmount(() => {
 
 async function loadVideo() {
   const id = route.query.v as string;
-  if (!id) return;
+  if (!id) {
+    stop();
+    video.value = null;
+    error.value = null;
+    return;
+  }
   // Stop the previous video immediately when the route changes, before the
   // new video's metadata request finishes.
   stop();
-  // Only the first video may swap the whole page for the skeleton. The player
-  // creates its `<video>` imperatively and Shaka is attached to that element,
-  // so unmounting this subtree to load the next video in a queue leaves the old
-  // element detached: it keeps playing sound into nothing while the remounted
-  // container stays empty (a black player). Keep the page mounted and let the
-  // player's own loading overlay cover the swap.
-  const firstVideo = video.value === null;
-  loading.value = firstVideo;
   error.value = null;
+
+  // The player does not need the watch-page metadata: render its container
+  // first, then start it while getVideo is still in flight. Waiting for the
+  // metadata response used to serialize two independent network paths.
+  await nextTick();
+  if (route.query.v !== id) return;
+  void loadPlayer(id);
+
   try {
     const data = await getVideo(id);
+    if (route.query.v !== id) return;
     video.value = data;
-    loading.value = false;
-    await nextTick();
-    loadPlayer(id);
   } catch (e: any) {
+    if (route.query.v !== id) return;
     error.value = e.message;
-    loading.value = false;
+    stop();
   }
 }
 
@@ -483,15 +486,11 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 </script>
 
 <template>
-  <div v-if="loading" class="p-4 space-y-4">
-    <Skeleton class="aspect-video rounded-lg" />
-    <Skeleton class="h-6 w-3/4" />
-    <Skeleton class="h-4 w-1/4" />
-  </div>
+  <div v-if="!videoId" class="p-4 text-muted-foreground">No video selected.</div>
 
   <div v-else-if="error" class="p-4 text-destructive">{{ error }}</div>
 
-  <div v-else-if="video" :class="theaterMode ? 'px-4 py-4' : 'mx-auto max-w-7xl px-4 py-4'">
+  <div v-else :class="theaterMode ? 'px-4 py-4' : 'mx-auto max-w-7xl px-4 py-4'">
     <!-- Standard layout is a centred column with an active playlist beside the
          player; theater mode gives the player the page and drops the playlist
          into a strip underneath, where a column would have no room. -->
@@ -591,48 +590,55 @@ watch(() => route.query.v, loadVideo, { immediate: true });
         </div>
 
         <!-- Metadata -->
-        <h1 class="text-xl font-bold mt-4">{{ video.title }}</h1>
-        <div class="flex flex-wrap items-center gap-3 mt-3">
-          <RouterLink
-            :to="`/channel/${video.channel.id}`"
-            class="flex items-center gap-2 text-sm font-medium hover:text-primary min-w-0"
-          >
-            <img
-              v-if="video.channel.thumbnails.length"
-              :src="video.channel.thumbnails[0]?.url"
-              alt=""
-              class="size-8 rounded-full object-cover bg-muted"
-            />
-            <span class="truncate">{{ video.channel.name }}</span>
-          </RouterLink>
-          <Badge variant="secondary" v-if="video.isLive">LIVE</Badge>
-          <SubscribeButton v-if="video.channel.id" :channel="video.channel" size="sm" />
-          <button
-            v-if="playlistId"
-            type="button"
-            class="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm hover:bg-accent"
-            data-testid="playlist-toggle"
-            :class="playlistPanelOpen ? 'bg-accent text-accent-foreground' : ''"
-            :aria-pressed="playlistPanelOpen"
-            @click="playlistPanelOpen = !playlistPanelOpen"
-          >
-            <ListVideo :size="14" class="shrink-0" />
-            <span class="max-w-48 truncate">{{ playlistDetails?.title || "Playlist" }}</span>
-            <span v-if="playlistQueue.length" class="shrink-0 text-muted-foreground tabular-nums">
-              {{ playlistIndex >= 0 ? playlistIndex + 1 : "–" }}/{{ playlistTotal }}
-            </span>
-          </button>
+        <template v-if="video">
+          <h1 class="text-xl font-bold mt-4">{{ video.title }}</h1>
+          <div class="flex flex-wrap items-center gap-3 mt-3">
+            <RouterLink
+              :to="`/channel/${video.channel.id}`"
+              class="flex items-center gap-2 text-sm font-medium hover:text-primary min-w-0"
+            >
+              <img
+                v-if="video.channel.thumbnails.length"
+                :src="video.channel.thumbnails[0]?.url"
+                alt=""
+                class="size-8 rounded-full object-cover bg-muted"
+              />
+              <span class="truncate">{{ video.channel.name }}</span>
+            </RouterLink>
+            <Badge variant="secondary" v-if="video.isLive">LIVE</Badge>
+            <SubscribeButton v-if="video.channel.id" :channel="video.channel" size="sm" />
+            <button
+              v-if="playlistId"
+              type="button"
+              class="inline-flex max-w-full items-center gap-1.5 rounded-full border px-3 py-1 text-sm hover:bg-accent"
+              data-testid="playlist-toggle"
+              :class="playlistPanelOpen ? 'bg-accent text-accent-foreground' : ''"
+              :aria-pressed="playlistPanelOpen"
+              @click="playlistPanelOpen = !playlistPanelOpen"
+            >
+              <ListVideo :size="14" class="shrink-0" />
+              <span class="max-w-48 truncate">{{ playlistDetails?.title || "Playlist" }}</span>
+              <span v-if="playlistQueue.length" class="shrink-0 text-muted-foreground tabular-nums">
+                {{ playlistIndex >= 0 ? playlistIndex + 1 : "–" }}/{{ playlistTotal }}
+              </span>
+            </button>
+          </div>
+          <p class="text-sm text-muted-foreground mt-1">
+            {{ formatViewCount(video.viewCount) }}
+            <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
+          </p>
+
+          <VideoDescription :description="video.description" @seek="seekTo" />
+
+          <RelatedVideos v-if="settings.player.relatedVideos" :video-id="video.id" />
+
+          <CommentSection :video-id="video.id" @seek="seekTo" />
+        </template>
+        <div v-else class="mt-4 space-y-3">
+          <Skeleton class="h-6 w-3/4" />
+          <Skeleton class="h-4 w-1/4" />
+          <Skeleton class="h-4 w-full" />
         </div>
-        <p class="text-sm text-muted-foreground mt-1">
-          {{ formatViewCount(video.viewCount) }}
-          <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
-        </p>
-
-        <VideoDescription :description="video.description" @seek="seekTo" />
-
-        <RelatedVideos v-if="settings.player.relatedVideos" :video-id="video.id" />
-
-        <CommentSection :video-id="video.id" @seek="seekTo" />
       </div>
 
       <PlaylistPanel
@@ -649,6 +655,4 @@ watch(() => route.query.v, loadVideo, { immediate: true });
       />
     </div>
   </div>
-
-  <div v-else class="p-4 text-muted-foreground">No video selected.</div>
 </template>
