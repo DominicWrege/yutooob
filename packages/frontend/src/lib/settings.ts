@@ -31,6 +31,8 @@ export interface PlayerDefaults {
   loop: boolean;
   /** Start playing as soon as the video is ready. */
   autoplay: boolean;
+  /** Show the related videos shelf below the player. */
+  relatedVideos: boolean;
 }
 
 export interface Preferences {
@@ -109,6 +111,7 @@ export function defaultPreferences(): Preferences {
       mirror: false,
       loop: false,
       autoplay: true,
+      relatedVideos: true,
     },
   };
 }
@@ -137,6 +140,7 @@ export function normalisePreferences(value: unknown): Preferences {
     mirror?: unknown;
     loop?: unknown;
     autoplay?: unknown;
+    relatedVideos?: unknown;
   };
 
   return {
@@ -161,6 +165,7 @@ export function normalisePreferences(value: unknown): Preferences {
       mirror: player.mirror === true,
       loop: player.loop === true,
       autoplay: player.autoplay !== false,
+      relatedVideos: player.relatedVideos !== false,
     },
   };
 }

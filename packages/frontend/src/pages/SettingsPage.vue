@@ -56,6 +56,10 @@ function setDefaultSpeed(event: Event): void {
   const rate = Number(selectValue(event));
   void persist(() => settings.setPlayerDefault("playbackRate", rate));
 }
+
+function setShowRelatedVideos(enabled: boolean): void {
+  void persist(() => settings.setPlayerDefault("relatedVideos", enabled));
+}
 </script>
 
 <template>
@@ -236,6 +240,24 @@ function setDefaultSpeed(event: Event): void {
                 </option>
               </select>
             </div>
+          </div>
+
+          <div class="mt-5 border-t pt-5">
+            <div class="flex items-center gap-2">
+              <input
+                id="player-related-videos"
+                type="checkbox"
+                class="size-4 shrink-0 accent-primary"
+                :checked="player.relatedVideos"
+                @change="setShowRelatedVideos(($event.target as HTMLInputElement).checked)"
+              />
+              <label for="player-related-videos" class="text-sm font-medium">
+                Show related videos
+              </label>
+            </div>
+            <p class="mt-1 pl-6 text-sm text-muted-foreground">
+              Display the related videos shelf below the player.
+            </p>
           </div>
         </section>
       </div>

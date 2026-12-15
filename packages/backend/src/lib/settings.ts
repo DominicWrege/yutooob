@@ -32,6 +32,8 @@ export interface UserSettings {
     loop: boolean;
     /** Start playing as soon as the video is ready. */
     autoplay: boolean;
+    /** Show the related videos shelf below the player. */
+    relatedVideos: boolean;
   };
 }
 
@@ -53,6 +55,7 @@ export function defaultSettings(): UserSettings {
       mirror: false,
       loop: false,
       autoplay: true,
+      relatedVideos: true,
     },
   };
 }
@@ -87,6 +90,7 @@ export const settingsBodySchema = z.object({
       mirror: z.boolean().default(false),
       loop: z.boolean().default(false),
       autoplay: z.boolean().default(true),
+      relatedVideos: z.boolean().default(true),
     })
     .default({
       quality: "auto",
@@ -96,6 +100,7 @@ export const settingsBodySchema = z.object({
       mirror: false,
       loop: false,
       autoplay: true,
+      relatedVideos: true,
     }),
 });
 
@@ -121,6 +126,7 @@ export function normaliseSettings(value: unknown): UserSettings {
       mirror: parsed.player.mirror,
       loop: parsed.player.loop,
       autoplay: parsed.player.autoplay,
+      relatedVideos: parsed.player.relatedVideos,
     },
   };
 }

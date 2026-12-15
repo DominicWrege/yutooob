@@ -188,6 +188,9 @@ components:
             autoplay:
               type: boolean
               description: Start playing as soon as the video is ready.
+            relatedVideos:
+              type: boolean
+              description: Show the related videos shelf below the player.
 
     WatchProgress:
       type: object

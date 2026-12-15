@@ -628,7 +628,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 
         <VideoDescription :description="video.description" @seek="seekTo" />
 
-        <RelatedVideos :video-id="video.id" />
+        <RelatedVideos v-if="settings.player.relatedVideos" :video-id="video.id" />
 
         <CommentSection :video-id="video.id" @seek="seekTo" />
       </div>
