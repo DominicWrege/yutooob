@@ -111,6 +111,18 @@ function setAutoplay(enabled: boolean): void {
   void savePlaybackToggle(() => settings.setPlayerDefault("autoplay", enabled));
 }
 
+type WebKitVideoElement = HTMLVideoElement & {
+  webkitDisplayingFullscreen?: boolean;
+  webkitEnterFullscreen?: () => void;
+  webkitEnterFullScreen?: () => void;
+  webkitExitFullscreen?: () => void;
+};
+
+function enterNativeVideoFullscreen(video: WebKitVideoElement | null): void {
+  const enter = video?.webkitEnterFullscreen ?? video?.webkitEnterFullScreen;
+  enter?.call(video);
+}
+
 /** Fullscreen the player shell; the control bar and video double-click both use it. */
 function toggleFullscreen(): void {
   const shell = playerShell.value;
@@ -118,9 +130,29 @@ function toggleFullscreen(): void {
 
   if (document.fullscreenElement) {
     void document.exitFullscreen().catch(() => {});
-  } else {
-    void shell.requestFullscreen().catch(() => {});
+    return;
   }
+
+  const video = mediaElement.value as WebKitVideoElement | null;
+  if (video?.webkitDisplayingFullscreen) {
+    video.webkitExitFullscreen?.();
+    return;
+  }
+
+  // iPhone Safari only allows fullscreen on the video element itself, not on
+  // an arbitrary container like the player shell. Use native video fullscreen
+  // synchronously when the Fullscreen API is unavailable, so the call stays
+  // inside the tap's user activation.
+  const canFullscreenShell =
+    typeof shell.requestFullscreen === "function" && document.fullscreenEnabled !== false;
+  if (!canFullscreenShell) {
+    enterNativeVideoFullscreen(video);
+    return;
+  }
+
+  void shell.requestFullscreen().catch(() => {
+    enterNativeVideoFullscreen(video);
+  });
 }
 
 const videoId = computed(() => (route.query.v as string | undefined) ?? null);
