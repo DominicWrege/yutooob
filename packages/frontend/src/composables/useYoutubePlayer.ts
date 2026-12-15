@@ -631,26 +631,42 @@ export function useYoutubePlayer(
     try {
       shaka.polyfill.installAll();
 
-      // 1. Get video info directly from YouTube.js (client-side)
+      // 1. Get video info directly from YouTube.js (client-side). The session
+      // and the PO token are independent, so start both at once; on a cold
+      // session each takes long enough to be worth hiding behind the other.
       console.log("[Player] Initializing Innertube...");
-      const innertube = await getInnertube();
+      const innertubePromise = getInnertube();
 
       // SABR refuses to stream protected videos without a PO token. It has to
       // be present on the player request too: that is what marks the resulting
       // stream as attested, not just the ABR body.
       console.log("[Player] Fetching PO token for", videoId);
-      const poToken = await getContentPoToken(videoId).catch((tokenError) => {
-        console.warn("[Player] PO token unavailable:", tokenError);
-        playbackDiagnostics.pushEvent("po-token", "unavailable", {
-          error: tokenError?.message,
+      const poTokenPromise = getContentPoToken(videoId)
+        .then((token) => {
+          sabrSetup.poToken = token ? "present" : "missing";
+          playbackDiagnostics.pushEvent("po-token", token ? "acquired" : "missing");
+          return token;
+        })
+        .catch((tokenError) => {
+          console.warn("[Player] PO token unavailable:", tokenError);
+          sabrSetup.poToken = "missing";
+          playbackDiagnostics.pushEvent("po-token", "unavailable", {
+            error: tokenError?.message,
+          });
+          return null;
         });
-        return null;
-      });
-      sabrSetup.poToken = poToken ? "present" : "missing";
-      playbackDiagnostics.pushEvent("po-token", poToken ? "acquired" : "missing");
+
+      const innertube = await innertubePromise;
+      const poToken = await poTokenPromise;
 
       console.log("[Player] Innertube ready, fetching video info for", videoId);
-      const info = await innertube.getInfo(videoId, poToken ? { po_token: poToken } : undefined);
+      // Player-only response: `getInfo` also fetches the watch-next page and
+      // waits for it, but playback only needs the player response (the watch
+      // page metadata and related videos have their own endpoints).
+      const info = await innertube.getBasicInfo(
+        videoId,
+        poToken ? { po_token: poToken } : undefined,
+      );
       console.log(
         "[Player] Video info fetched, has SABR:",
         !!info.streaming_data?.server_abr_streaming_url,
@@ -906,7 +922,10 @@ export function useYoutubePlayer(
 
       console.log("[Player] Loading DASH manifest...");
       playbackDiagnostics.pushEvent("manifest", "loading DASH manifest");
-      await player.value.load(manifestUrl);
+      // Pass the MIME type explicitly: without it Shaka probes the blob URL
+      // with HEAD first, which blob: URLs reject, and the retry delay alone
+      // adds more than a second before the manifest is read.
+      await player.value.load(manifestUrl, null, "application/dash+xml");
       console.log("[Player] Manifest loaded, playback started");
 
       // A new manifest resets quality, subtitles, audio and speed; the viewer's
