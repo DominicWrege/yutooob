@@ -87,6 +87,19 @@ test.describe("Player controls", () => {
       .toBeGreaterThan(60);
   });
 
+  test("the fullscreen button enters and exits fullscreen", async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPlayer(page);
+
+    await page.getByRole("button", { name: "Fullscreen" }).click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);
+    await expect(page.getByRole("button", { name: "Exit fullscreen" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Exit fullscreen" }).click();
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(false);
+    await expect(page.getByRole("button", { name: "Fullscreen" })).toBeVisible();
+  });
+
   test("the gear applies and remembers mirror, loop and autoplay", async ({ page }) => {
     test.setTimeout(120_000);
     await openPlayer(page);

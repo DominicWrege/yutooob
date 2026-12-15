@@ -111,7 +111,7 @@ function setAutoplay(enabled: boolean): void {
   void savePlaybackToggle(() => settings.setPlayerDefault("autoplay", enabled));
 }
 
-/** The bar has no fullscreen glyph yet; a double-click on the video does it. */
+/** Fullscreen the player shell; the control bar and video double-click both use it. */
 function toggleFullscreen(): void {
   const shell = playerShell.value;
   if (!shell) return;

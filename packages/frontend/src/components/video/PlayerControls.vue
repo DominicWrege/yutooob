@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from "vue";
 import {
   Check,
+  Maximize,
+  Minimize,
   Pause,
   Play,
   RectangleHorizontal,
@@ -97,6 +99,7 @@ const hintBottom = ref(0);
 const hintBox = ref<HTMLElement | null>(null);
 const controlsVisible = ref(true);
 const seeking = ref(false);
+const isFullscreen = ref(false);
 let hideTimer: number | null = null;
 
 const root = ref<HTMLElement | null>(null);
@@ -342,6 +345,10 @@ function toggleFullscreen(): void {
   emit("fullscreen");
 }
 
+function syncFullscreen(): void {
+  isFullscreen.value = document.fullscreenElement !== null;
+}
+
 function onBackgroundClick(): void {
   emit("togglePlay");
   showControls();
@@ -383,12 +390,15 @@ function onResize(): void {
 }
 
 onMounted(() => {
+  syncFullscreen();
+  document.addEventListener("fullscreenchange", syncFullscreen);
   document.addEventListener("keydown", onKeydown);
   document.addEventListener("click", onDocumentClick, true);
   window.addEventListener("resize", onResize);
   showControls();
 });
 onBeforeUnmount(() => {
+  document.removeEventListener("fullscreenchange", syncFullscreen);
   document.removeEventListener("keydown", onKeydown);
   document.removeEventListener("click", onDocumentClick, true);
   window.removeEventListener("resize", onResize);
@@ -764,6 +774,17 @@ onBeforeUnmount(() => {
             @click="emit('theater')"
           >
             <RectangleHorizontal :size="18" />
+          </button>
+
+          <button
+            type="button"
+            class="flex size-9 items-center justify-center rounded-full hover:bg-white/15"
+            :aria-label="isFullscreen ? 'Exit fullscreen' : 'Fullscreen'"
+            :aria-pressed="isFullscreen"
+            @click="emit('fullscreen')"
+          >
+            <Minimize v-if="isFullscreen" :size="18" />
+            <Maximize v-else :size="18" />
           </button>
         </div>
       </div>
