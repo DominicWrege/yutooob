@@ -26,7 +26,7 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
 
 <template>
   <header
-    class="fixed top-0 left-0 right-0 z-50 h-28 border-b bg-background/95 shadow-[0_1px_2px_0_rgb(0_0_0/0.06),0_4px_12px_-2px_rgb(0_0_0/0.1)] dark:border-white/15 dark:shadow-[0_1px_0_0_rgb(255_255_255/0.04),0_8px_20px_-4px_rgb(0_0_0/0.9)] backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:h-16"
+    class="fixed top-0 left-0 right-(--scroll-lock-gap,0px) z-50 h-28 border-b bg-background/95 shadow-[0_1px_2px_0_rgb(0_0_0/0.06),0_4px_12px_-2px_rgb(0_0_0/0.1)] dark:border-white/15 dark:shadow-[0_1px_0_0_rgb(255_255_255/0.04),0_8px_20px_-4px_rgb(0_0_0/0.9)] backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:h-16"
   >
     <template v-if="isMobile">
       <div class="flex h-14 items-center gap-2 px-4">
