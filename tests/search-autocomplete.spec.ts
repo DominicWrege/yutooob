@@ -63,4 +63,18 @@ test.describe("Search autocomplete", () => {
     await page.getByRole("heading", { name: "About Yutooob" }).click();
     await expect(page.getByRole("listbox")).toHaveCount(0);
   });
+
+  test("the clear button removes the current query", async ({ page }) => {
+    await page.goto("/about");
+    const search = page.getByRole("textbox", { name: "Search" });
+
+    await search.fill("lofi");
+    const clear = page.getByRole("button", { name: "Clear search" });
+    await expect(clear).toBeVisible();
+    await clear.click();
+
+    await expect(search).toHaveValue("");
+    await expect(clear).toHaveCount(0);
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+  });
 });

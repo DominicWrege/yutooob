@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from "vue";
+import { onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { useRouter } from "vue-router";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search } from "@lucide/vue";
+import { Search, X } from "@lucide/vue";
 import { useYouTube } from "@/composables/useYouTube";
 
 const router = useRouter();
@@ -14,6 +14,7 @@ const suggestionsOpen = ref(false);
 const activeSuggestion = ref(-1);
 const searchFocused = ref(false);
 const suggestionsId = "search-suggestions";
+const form = useTemplateRef<HTMLFormElement>("form");
 
 let suggestionTimer: ReturnType<typeof setTimeout> | null = null;
 let suggestionToken = 0;
@@ -129,25 +130,45 @@ function handleSearch(): void {
   }
 }
 
+function clearSearch(): void {
+  cancelSuggestionRequest();
+  query.value = "";
+  suggestions.value = [];
+  closeSuggestions();
+  form.value?.querySelector<HTMLInputElement>("input")?.focus();
+}
+
 onBeforeUnmount(cancelSuggestionRequest);
 </script>
 
 <template>
-  <form class="relative flex gap-0" @submit.prevent="handleSearch">
-    <Input
-      v-model="query"
-      placeholder="Search"
-      class="rounded-r-none border-r-0"
-      aria-autocomplete="list"
-      :aria-expanded="suggestionsOpen"
-      :aria-controls="suggestionsOpen ? suggestionsId : undefined"
-      :aria-activedescendant="
-        activeSuggestion >= 0 ? `${suggestionsId}-${activeSuggestion}` : undefined
-      "
-      @focus="onSearchFocus"
-      @blur="onSearchBlur"
-      @keydown="onSearchKeydown"
-    />
+  <form ref="form" class="relative flex gap-0" @submit.prevent="handleSearch">
+    <div class="relative min-w-0 flex-1">
+      <Input
+        v-model="query"
+        placeholder="Search"
+        class="rounded-r-none border-r-0 pr-9"
+        aria-autocomplete="list"
+        :aria-expanded="suggestionsOpen"
+        :aria-controls="suggestionsOpen ? suggestionsId : undefined"
+        :aria-activedescendant="
+          activeSuggestion >= 0 ? `${suggestionsId}-${activeSuggestion}` : undefined
+        "
+        @focus="onSearchFocus"
+        @blur="onSearchBlur"
+        @keydown="onSearchKeydown"
+      />
+      <button
+        v-if="query"
+        type="button"
+        class="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-label="Clear search"
+        @mousedown.prevent
+        @click="clearSearch"
+      >
+        <X :size="16" />
+      </button>
+    </div>
     <Button type="submit" variant="secondary" class="rounded-l-none" size="icon">
       <Search :size="18" />
     </Button>
