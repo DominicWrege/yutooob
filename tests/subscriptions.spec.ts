@@ -1,11 +1,5 @@
 import { test, expect } from "@playwright/test";
-import {
-  TEST_CHANNEL as CHANNEL,
-  callApi,
-  callApiText,
-  signIn,
-  unsubscribeAll,
-} from "./helpers";
+import { TEST_CHANNEL as CHANNEL, callApi, callApiText, signIn, unsubscribeAll } from "./helpers";
 
 test.describe("Subscriptions", () => {
   test("rejects unauthenticated requests", async ({ request }) => {
@@ -20,6 +14,34 @@ test.describe("Subscriptions", () => {
       body: { channelName: "No id here" },
     });
     expect(res.status).toBe(400);
+  });
+
+  test("refreshes a stored channel avatar from the channel endpoint", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+    await unsubscribeAll(page);
+
+    const subscribed = await callApi(page, "/subscriptions", {
+      method: "POST",
+      body: {
+        channelId: CHANNEL.channelId,
+        channelName: CHANNEL.channelName,
+        channelThumbnail: null,
+      },
+    });
+    expect(subscribed.status).toBe(201);
+
+    const before = await callApi(page, "/subscriptions");
+    expect((before.body as any).channels[0].channelThumbnail).toBeNull();
+
+    const channel = await callApi(page, `/youtube/channel/${CHANNEL.channelId}`);
+    expect(channel.status).toBe(200);
+    expect((channel.body as any).thumbnails.length).toBeGreaterThan(0);
+
+    const after = await callApi(page, "/subscriptions");
+    expect((after.body as any).channels[0].channelThumbnail).toBeTruthy();
+
+    await unsubscribeAll(page);
   });
 
   test("subscribes, lists, feeds and unsubscribes", async ({ page }) => {

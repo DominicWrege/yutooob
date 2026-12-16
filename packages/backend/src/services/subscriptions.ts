@@ -37,6 +37,23 @@ export async function listSubscriptions(userId: number): Promise<SubscriptionVie
   return rows.map(toSubscriptionView);
 }
 
+/**
+ * Keep the per-user snapshots current. The channel name and avatar are the
+ * same for every subscriber, so one channel fetch can refresh all of them.
+ */
+export async function refreshSubscriptionSnapshot(
+  channelId: string,
+  channelName: string,
+  channelThumbnail: string | null,
+): Promise<void> {
+  const values: { channelName?: string; channelThumbnail?: string } = {};
+  if (channelName) values.channelName = channelName;
+  if (channelThumbnail) values.channelThumbnail = channelThumbnail;
+  if (Object.keys(values).length === 0) return;
+
+  await db.update(subscriptions).set(values).where(eq(subscriptions.channelId, channelId));
+}
+
 /** Just the ids, for callers that only need to check membership. */
 export async function listSubscriptionChannelIds(userId: number): Promise<string[]> {
   const rows = await db

@@ -17,6 +17,7 @@ import { continueFeed, saveCursor } from "../services/cursors.js";
 import { getPoToken } from "../services/poToken.js";
 import { recordVideoView } from "../services/popularVideos.js";
 import { recordWatchHistory } from "../services/watchHistory.js";
+import { refreshSubscriptionSnapshot } from "../services/subscriptions.js";
 import { optionalAuth, type AppEnv } from "../middleware/auth.js";
 
 const youtube = new Hono<AppEnv>();
@@ -209,6 +210,15 @@ youtube.get("/channel/:id", zValidator("param", z.object({ id: channelId })), as
 
   try {
     const { channel } = await getChannelFeed(channelIdParam);
+    try {
+      await refreshSubscriptionSnapshot(
+        channelIdParam,
+        channel.name,
+        channel.thumbnails[0]?.url ?? null,
+      );
+    } catch (err) {
+      logger.warn({ err, channelId: channelIdParam }, "channel: could not refresh subscriptions");
+    }
     return c.json(channel);
   } catch (err) {
     logger.error({ err, channelId: channelIdParam }, "channel fetch failed");

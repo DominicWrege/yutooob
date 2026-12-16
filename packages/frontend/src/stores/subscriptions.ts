@@ -67,6 +67,12 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
     return channelIds.value.has(channelId);
   }
 
+  /** Fill a missing avatar from a channel lookup without refetching the list. */
+  function setChannelThumbnail(channelId: string, thumbnail: string): void {
+    const channel = channels.value.find((entry) => entry.channelId === channelId);
+    if (channel) channel.channelThumbnail = thumbnail;
+  }
+
   async function fetchSubscriptions(): Promise<void> {
     loading.value = true;
     error.value = null;
@@ -175,6 +181,7 @@ export const useSubscriptionsStore = defineStore("subscriptions", () => {
     feedLoadingMore,
     error,
     isSubscribed,
+    setChannelThumbnail,
     fetchSubscriptions,
     subscribe,
     unsubscribe,

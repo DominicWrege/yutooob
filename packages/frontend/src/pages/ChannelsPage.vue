@@ -2,6 +2,7 @@
 import { onMounted, ref, useTemplateRef } from "vue";
 import { useAuthStore } from "@/stores/auth";
 import { type OpmlImportResult, useSubscriptionsStore } from "@/stores/subscriptions";
+import { useYouTube } from "@/composables/useYouTube";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { useToast } from "@/composables/useToast";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,7 @@ import ChannelPlaylistShelf from "@/components/channel/ChannelPlaylistShelf.vue"
 
 const auth = useAuthStore();
 const subscriptions = useSubscriptionsStore();
+const { getChannel } = useYouTube();
 
 useDocumentTitle("Channels");
 
@@ -18,6 +20,7 @@ const importing = ref(false);
 const exporting = ref(false);
 const importInput = useTemplateRef<HTMLInputElement>("importInput");
 const toast = useToast();
+const fillingThumbnails = new Set<string>();
 
 /** Matches the backend's limit, so an oversized file fails before uploading. */
 const MAX_OPML_BYTES = 1024 * 1024;
@@ -48,6 +51,7 @@ async function importOpml(event: Event): Promise<void> {
   importing.value = true;
   try {
     toast.show(importSummary(await subscriptions.importOpml(await file.text())));
+    void fillMissingThumbnails();
   } catch (e: any) {
     toast.show(e?.message ?? "Could not import the OPML file", "error");
   } finally {
@@ -78,8 +82,40 @@ onMounted(async () => {
   if (!auth.loaded) await auth.fetchMe();
   if (!auth.isAuthenticated) return;
 
-  void subscriptions.fetchSubscriptions();
+  await subscriptions.fetchSubscriptions();
+  void fillMissingThumbnails();
 });
+
+/**
+ * Imported channels start with no avatar snapshot. The per-channel endpoint
+ * also refreshes the stored account snapshot, so asking it for a missing
+ * image both fills the current list and fixes later loads. Batches keep a
+ * large imported list from taking over the browser's connection pool.
+ */
+async function fillMissingThumbnails(): Promise<void> {
+  const missing = subscriptions.channels.filter(
+    (channel) => !channel.channelThumbnail && !fillingThumbnails.has(channel.channelId),
+  );
+  for (const channel of missing) {
+    fillingThumbnails.add(channel.channelId);
+  }
+
+  for (let index = 0; index < missing.length; index += 8) {
+    await Promise.allSettled(
+      missing.slice(index, index + 8).map(async (channel) => {
+        try {
+          const profile = await getChannel(channel.channelId);
+          const thumbnail = profile.thumbnails[0]?.url;
+          if (thumbnail) subscriptions.setChannelThumbnail(channel.channelId, thumbnail);
+        } catch {
+          // A channel that no longer resolves keeps its placeholder.
+        } finally {
+          fillingThumbnails.delete(channel.channelId);
+        }
+      }),
+    );
+  }
+}
 
 async function unsubscribe(channelId: string): Promise<void> {
   pendingChannel.value = channelId;
