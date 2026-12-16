@@ -29,6 +29,16 @@ export interface NormalizedVideoDetails extends NormalizedVideo {
   keywords: string[];
   category: string | null;
   allowRatings: boolean;
+  chapters: NormalizedVideoChapter[];
+}
+
+/** A creator or auto-generated chapter, positioned in seconds from the start. */
+export interface NormalizedVideoChapter {
+  title: string;
+  start: number;
+  end: number;
+  /** The largest still YouTube supplies for the chapter, when it has one. */
+  thumbnail: NormalizedThumbnail | null;
 }
 
 export interface NormalizedCommentAuthor {
@@ -180,6 +190,62 @@ function fullPublishDate(videoInfo: any): string | null {
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
 }
 
+/**
+ * Chapters travel with the watch page's player overlays as marker groups. The
+ * chapter group is the one carrying `chapters` on its value; preferring the
+ * `DESCRIPTION_CHAPTERS` key keeps the heatmap, quiz and annotation markers
+ * out of the list. YouTube sends each start but not an end, so the next start
+ * (or the duration for the last chapter) closes the range.
+ */
+function normalizeChapters(videoInfo: any, duration: number): NormalizedVideoChapter[] {
+  const markers = videoInfo?.player_overlays?.decorated_player_bar?.player_bar?.markers_map;
+  if (!Array.isArray(markers)) return [];
+
+  const chapterMarker =
+    markers.find(
+      (marker: any) =>
+        marker?.marker_key === "DESCRIPTION_CHAPTERS" && Array.isArray(marker?.value?.chapters),
+    ) ?? markers.find((marker: any) => Array.isArray(marker?.value?.chapters));
+  const rawChapters = chapterMarker?.value?.chapters;
+  if (!Array.isArray(rawChapters)) return [];
+
+  const chapters: Array<Omit<NormalizedVideoChapter, "end">> = [];
+  for (const chapter of rawChapters) {
+    const rawStart =
+      chapter?.time_range_start_millis ?? chapter?.timeRangeStartMillis ?? chapter?.start;
+    const start = Number(rawStart) / 1000;
+    if (!Number.isFinite(start) || start < 0) continue;
+
+    const title = decodeHtmlEntities(
+      String(chapter?.title?.toString?.() ?? chapter?.title ?? ""),
+    ).trim();
+    const thumbnails = normalizeThumbnails(chapter?.thumbnail).filter((thumbnail) => thumbnail.url);
+    const thumbnail = thumbnails.reduce<NormalizedThumbnail | null>(
+      (largest, candidate) =>
+        !largest || candidate.width * candidate.height > largest.width * largest.height
+          ? candidate
+          : largest,
+      null,
+    );
+
+    chapters.push({ title, start, thumbnail });
+  }
+  chapters.sort((a, b) => a.start - b.start);
+
+  // Two chapters at the same start would make one zero-length range.
+  const distinct = chapters.filter(
+    (chapter, index) => index === 0 || chapter.start > chapters[index - 1].start,
+  );
+
+  return distinct.map((chapter, index) => ({
+    title: chapter.title || `Chapter ${index + 1}`,
+    start: chapter.start,
+    end:
+      index + 1 < distinct.length ? distinct[index + 1].start : Math.max(chapter.start, duration),
+    thumbnail: chapter.thumbnail,
+  }));
+}
+
 export function normalizeVideoDetails(videoInfo: any): NormalizedVideoDetails {
   const basic = videoInfo.basic_info || videoInfo;
   const video: NormalizedVideo = normalizeVideo(basic);
@@ -208,6 +274,7 @@ export function normalizeVideoDetails(videoInfo: any): NormalizedVideoDetails {
       : [],
     category: basic.category ? decodeHtmlEntities(String(basic.category)) : null,
     allowRatings: Boolean(basic.allow_ratings),
+    chapters: normalizeChapters(videoInfo, video.duration),
   };
 }
 

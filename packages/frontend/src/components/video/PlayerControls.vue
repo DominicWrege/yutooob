@@ -3,6 +3,8 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from "vue"
 import {
   Captions,
   Check,
+  ChevronDown,
+  ChevronUp,
   ChevronsLeft,
   ChevronsRight,
   Maximize,
@@ -19,6 +21,7 @@ import {
 } from "@lucide/vue";
 import type { AudioTrack, QualityLevel, SubtitleTrack } from "@/composables/useYoutubePlayer";
 import { SETTINGS_LANGUAGES, type PlayerStyle } from "@/lib/settings";
+import type { NormalizedVideoChapter } from "@/types";
 
 /**
  * The player's own control bar and menus.
@@ -68,6 +71,8 @@ const props = defineProps<{
   variant?: PlayerStyle;
   /** Playback surface is fullscreen, including iOS native or CSS fallback mode. */
   fullscreen?: boolean;
+  /** Chapters YouTube provides for the video; empty when it has none. */
+  chapters: NormalizedVideoChapter[];
 }>();
 
 const emit = defineEmits<{
@@ -92,7 +97,7 @@ const emit = defineEmits<{
 /** Playback speeds, in the 0.25 steps the settings page also offers, fastest first. */
 const SPEEDS = [2, 1.75, 1.5, 1.25, 1, 0.75, 0.5, 0.25];
 
-type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume";
+type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume" | "chapters";
 
 /** Below this player width the dominik style uses its touch layout. */
 const MOBILE_MAX_WIDTH = 560;
@@ -118,6 +123,8 @@ let resizeObserver: ResizeObserver | null = null;
 const menu = ref<MenuView | null>(null);
 /** Button that opened the menu; clicks on it toggle rather than dismiss. */
 const menuTrigger = ref<HTMLElement | null>(null);
+/** On a phone there is no room above the label, so the chapter list fills the player. */
+const chapterFillsPlayer = ref(false);
 /** Panel position inside the bar: above the seek track, or below a top button in the touch layout. */
 const menuLeft = ref(0);
 const menuBottom = ref(0);
@@ -146,6 +153,7 @@ const seekTrack = ref<HTMLElement | null>(null);
 /** The visible progress line, not its touch target. */
 const progressLine = ref<HTMLElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
+const chapterList = ref<HTMLElement | null>(null);
 
 const activeQuality = computed(
   () => props.qualityLevels.find((level) => level.id === props.activeQualityId) ?? null,
@@ -188,10 +196,58 @@ const panelWidth = computed(() => {
       return "w-max min-w-36";
     case "volume":
       return "w-16";
+    case "chapters":
+      return "w-[min(24rem,calc(100vw-1rem))]";
     default:
       return "w-max";
   }
 });
+
+/** The chapter starts are already sorted by the API; keep the UI safe either way. */
+const orderedChapters = computed(() =>
+  [...props.chapters]
+    .filter((chapter) => Number.isFinite(chapter.start) && chapter.start >= 0)
+    .sort((a, b) => a.start - b.start),
+);
+
+const currentChapterIndex = computed(() => {
+  let index = -1;
+  for (const [position, chapter] of orderedChapters.value.entries()) {
+    if (chapter.start <= props.currentTime) index = position;
+    else break;
+  }
+  return index;
+});
+
+const currentChapter = computed(() =>
+  currentChapterIndex.value >= 0
+    ? (orderedChapters.value[currentChapterIndex.value] ?? null)
+    : null,
+);
+
+/** The label above the seek bar needs room; the docked player does not have it. */
+const showChapterLabel = computed(() => orderedChapters.value.length > 0 && !props.compact);
+
+/** Each chapter starts a segment; the first starts at zero and needs no marker. */
+const chapterBoundaryPercents = computed(() => {
+  if (!(props.duration > 0) || orderedChapters.value.length < 2) return [];
+  const percents = orderedChapters.value
+    .slice(1)
+    .map((chapter) => (chapter.start / props.duration) * 100)
+    .filter((percent) => percent > 0.5 && percent < 99.5);
+  return [...new Set(percents.map((percent) => Math.round(percent * 100) / 100))];
+});
+
+/**
+ * The thumbnail drawer is only worth its extra height when every chapter has a
+ * still. If YouTube omitted one, fall back to the compact text list so rows
+ * keep the same shape.
+ */
+const chapterThumbnailsAvailable = computed(
+  () =>
+    orderedChapters.value.length > 0 &&
+    orderedChapters.value.every((chapter) => Boolean(chapter.thumbnail?.url)),
+);
 
 const playedPercent = computed(() => {
   if (!props.duration || !Number.isFinite(props.duration)) return 0;
@@ -248,6 +304,11 @@ function formatTime(seconds: number): string {
     : `${minutes}:${String(secs).padStart(2, "0")}`;
 }
 
+function chapterLengthLabel(chapter: NormalizedVideoChapter): string {
+  const minutes = Math.max(1, Math.round((chapter.end - chapter.start) / 60));
+  return `${minutes} min`;
+}
+
 function showControls(): void {
   controlsVisible.value = true;
   if (hideTimer !== null) window.clearTimeout(hideTimer);
@@ -284,6 +345,37 @@ function anchorFor(trigger: HTMLElement, width: number): { left: number; bottom:
 
 function positionMenu(trigger: HTMLElement | null): void {
   if (!trigger) return;
+  if (menu.value !== "chapters") chapterFillsPlayer.value = false;
+
+  if (menu.value === "chapters") {
+    if (mobile.value) {
+      chapterFillsPlayer.value = true;
+      menuLeft.value = 0;
+      menuBottom.value = 0;
+      menuTop.value = 0;
+      menuMaxHeight.value = 0;
+      void nextTick(scrollActiveChapterIntoView);
+      return;
+    }
+
+    chapterFillsPlayer.value = false;
+    const barRect = bar.value?.getBoundingClientRect();
+    if (!barRect) return;
+    const triggerRect = trigger.getBoundingClientRect();
+    const width = panel.value?.offsetWidth ?? 384;
+    const maxLeft = Math.max(8, barRect.width - width - 8);
+    menuLeft.value = Math.round(Math.min(Math.max(triggerRect.left - barRect.left, 8), maxLeft));
+    // The label sits above the seek line; the list opens above the label so
+    // both stay visible and the label can still toggle the panel closed.
+    menuBottom.value = Math.round(barRect.bottom - triggerRect.top + 8);
+    menuTop.value = null;
+    const rootRect = root.value?.getBoundingClientRect();
+    const availableHeight = rootRect ? triggerRect.top - rootRect.top - 16 : 420;
+    menuMaxHeight.value = Math.max(96, Math.round(availableHeight));
+    void nextTick(scrollActiveChapterIntoView);
+    return;
+  }
+
   const anchor = anchorFor(trigger, panel.value?.offsetWidth ?? 256);
   if (!anchor) return;
   menuLeft.value = anchor.left;
@@ -303,22 +395,51 @@ function positionMenu(trigger: HTMLElement | null): void {
   }
 }
 
+/** Keep the current chapter visible when its list opens. */
+function scrollActiveChapterIntoView(): void {
+  const list = chapterList.value;
+  if (!list) return;
+  const active = list.querySelector<HTMLElement>('[data-chapter-active="true"]');
+  if (!active) return;
+
+  const listRect = list.getBoundingClientRect();
+  const activeRect = active.getBoundingClientRect();
+  if (activeRect.top < listRect.top) list.scrollTop -= listRect.top - activeRect.top;
+  else if (activeRect.bottom > listRect.bottom)
+    list.scrollTop += activeRect.bottom - listRect.bottom;
+}
+
 const panelStyle = computed(() =>
-  menuTop.value === null
-    ? {
-        left: `${menuLeft.value}px`,
-        bottom: `${menuBottom.value}px`,
-        maxHeight: mobile.value ? `${menuMaxHeight.value}px` : undefined,
-      }
-    : {
-        left: `${menuLeft.value}px`,
-        top: `${menuTop.value}px`,
-        maxHeight: `${menuMaxHeight.value}px`,
-      },
+  menu.value === "chapters" && chapterFillsPlayer.value
+    ? { inset: "8px", width: "auto" }
+    : menuTop.value === null
+      ? {
+          left: `${menuLeft.value}px`,
+          bottom: `${menuBottom.value}px`,
+          maxHeight:
+            menu.value === "chapters" || mobile.value ? `${menuMaxHeight.value}px` : undefined,
+        }
+      : {
+          left: `${menuLeft.value}px`,
+          top: `${menuTop.value}px`,
+          maxHeight: `${menuMaxHeight.value}px`,
+        },
 );
 
 /** Touch layout: the player can dock or resize under an open menu. */
 watch(mobile, () => closeMenu());
+watch(
+  () => props.chapters,
+  () => {
+    if (menu.value === "chapters") closeMenu();
+  },
+);
+watch(
+  () => props.compact,
+  (compact) => {
+    if (compact && menu.value === "chapters") closeMenu();
+  },
+);
 
 /** Touch layout: there is no fader, so unmuting a zero volume must raise it. */
 function toggleMute(): void {
@@ -420,6 +541,11 @@ function chooseSubtitle(id: number | null): void {
 
 function chooseAudio(id: number): void {
   emit("audio", id);
+  closeMenu();
+}
+
+function chooseChapter(chapter: NormalizedVideoChapter): void {
+  emit("seek", chapter.start);
   closeMenu();
 }
 
@@ -608,11 +734,22 @@ onBeforeUnmount(() => {
         class="absolute rounded-lg border border-white/15 bg-neutral-950/95 text-sm text-neutral-100 shadow-xl backdrop-blur"
         :class="[
           panelWidth,
-          mobile ? 'pointer-events-auto z-20 overflow-y-auto' : 'overflow-hidden',
+          menu === 'chapters'
+            ? 'flex flex-col overflow-hidden'
+            : mobile
+              ? 'pointer-events-auto z-20 overflow-y-auto'
+              : 'overflow-hidden',
+          menu === 'chapters' && mobile ? 'pointer-events-auto z-20' : '',
         ]"
         :style="panelStyle"
         role="dialog"
-        :aria-label="menu === 'settings' ? 'Player settings' : 'Playback settings'"
+        :aria-label="
+          menu === 'settings'
+            ? 'Player settings'
+            : menu === 'chapters'
+              ? 'Chapters'
+              : 'Playback settings'
+        "
       >
         <!-- Gear: the sticky playback toggles, then the audio tracks. -->
         <template v-if="menu === 'settings'">
@@ -833,6 +970,110 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
+        <!-- Chapters: thumbnail rows when YouTube supplies stills, otherwise a
+             compact timestamp list. The current chapter stays highlighted. -->
+        <template v-else-if="menu === 'chapters'">
+          <div
+            class="flex flex-none items-center justify-between border-b border-white/10 px-3.5 py-2.5"
+          >
+            <span class="text-[13px] font-semibold tracking-tight">Chapters</span>
+            <div class="flex items-center gap-2">
+              <span class="text-[11px] text-neutral-400">
+                {{ orderedChapters.length }} chapters
+              </span>
+              <button
+                v-if="chapterFillsPlayer"
+                type="button"
+                class="flex size-7 items-center justify-center rounded-full text-neutral-300 hover:bg-white/10 hover:text-white"
+                aria-label="Close chapters"
+                @click="closeMenu"
+              >
+                <X :size="16" />
+              </button>
+            </div>
+          </div>
+          <div
+            ref="chapterList"
+            class="min-h-0 flex-1 overflow-y-auto p-1.5"
+            data-testid="chapter-list"
+          >
+            <button
+              v-for="(chapter, index) in orderedChapters"
+              :key="chapter.start"
+              type="button"
+              class="relative flex w-full items-center rounded-md text-left transition-colors"
+              :class="[
+                chapterThumbnailsAvailable ? 'gap-3 p-1.5' : 'h-8 gap-3 px-3',
+                index === currentChapterIndex ? 'bg-white/10' : 'hover:bg-white/10',
+              ]"
+              :data-chapter-active="index === currentChapterIndex ? 'true' : undefined"
+              :aria-current="index === currentChapterIndex ? 'true' : undefined"
+              :aria-label="`${chapter.title} at ${formatTime(chapter.start)}`"
+              @click="chooseChapter(chapter)"
+            >
+              <span
+                v-if="index === currentChapterIndex"
+                class="absolute top-1/2 left-0 h-5 w-0.5 -translate-y-1/2 rounded-full bg-primary"
+                aria-hidden="true"
+              />
+              <span
+                v-if="!chapterThumbnailsAvailable"
+                class="w-10 shrink-0 font-mono text-[11px] tabular-nums text-white/45"
+                :class="index === currentChapterIndex ? 'text-white/80' : ''"
+              >
+                {{ formatTime(chapter.start) }}
+              </span>
+              <span
+                v-if="chapterThumbnailsAvailable"
+                class="relative aspect-video w-24 shrink-0 overflow-hidden rounded-md bg-white/10"
+              >
+                <img
+                  :src="chapter.thumbnail?.url"
+                  alt=""
+                  loading="lazy"
+                  class="h-full w-full object-cover"
+                />
+                <span
+                  class="absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
+                  aria-hidden="true"
+                />
+                <span
+                  class="absolute bottom-1 left-1.5 rounded bg-black/75 px-1 py-0.5 font-mono text-[10px] tabular-nums text-white"
+                >
+                  {{ formatTime(chapter.start) }}
+                </span>
+              </span>
+              <span class="min-w-0 flex-1">
+                <span
+                  class="block text-[13px] text-white/80"
+                  :class="[
+                    chapterThumbnailsAvailable ? 'line-clamp-2' : 'truncate',
+                    index === currentChapterIndex ? 'font-semibold text-white' : '',
+                  ]"
+                >
+                  {{ chapter.title }}
+                </span>
+                <span
+                  v-if="chapterThumbnailsAvailable"
+                  class="mt-0.5 flex items-center gap-1.5 text-[11px]"
+                  :class="index === currentChapterIndex ? 'text-primary' : 'text-white/40'"
+                >
+                  <span
+                    v-if="index === currentChapterIndex"
+                    class="inline-flex h-2.5 items-end gap-0.5"
+                    aria-hidden="true"
+                  >
+                    <span class="h-1.5 w-0.5 rounded-full bg-current" />
+                    <span class="h-2.5 w-0.5 rounded-full bg-current" />
+                    <span class="h-2 w-0.5 rounded-full bg-current" />
+                  </span>
+                  {{ index === currentChapterIndex ? "Now playing" : chapterLengthLabel(chapter) }}
+                </span>
+              </span>
+            </button>
+          </div>
+        </template>
+
         <!-- Speed -->
         <ul v-else class="py-1">
           <li v-for="speed in SPEEDS" :key="speed">
@@ -847,6 +1088,43 @@ onBeforeUnmount(() => {
             </button>
           </li>
         </ul>
+      </div>
+
+      <!-- Current chapter: the label doubles as the chapter list's trigger. -->
+      <div
+        v-if="showChapterLabel"
+        class="flex min-w-0 items-center pb-1"
+        :class="mobile ? touchTargets : ''"
+      >
+        <button
+          type="button"
+          data-testid="player-chapter"
+          class="inline-flex h-7 max-w-full min-w-0 items-center gap-2 rounded-md border border-white/15 bg-black/55 px-2 text-white shadow-sm backdrop-blur-sm transition-colors hover:bg-black/75"
+          :aria-expanded="menu === 'chapters'"
+          aria-haspopup="dialog"
+          :title="currentChapter?.title"
+          @click="toggleMenu('chapters', $event.currentTarget)"
+        >
+          <template v-if="currentChapter">
+            <span class="shrink-0 text-[10px] font-semibold tracking-wider text-white/55 uppercase">
+              Chapter {{ currentChapterIndex + 1 }} of {{ orderedChapters.length }}
+            </span>
+            <span class="min-w-0 truncate text-[13px] font-semibold">
+              {{ currentChapter.title }}
+            </span>
+          </template>
+          <template v-else>
+            <span class="text-[13px] font-semibold">Chapters</span>
+            <span class="text-[11px] text-white/55">{{ orderedChapters.length }}</span>
+          </template>
+          <ChevronUp
+            v-if="menu === 'chapters'"
+            :size="14"
+            class="shrink-0 text-white/70"
+            aria-hidden="true"
+          />
+          <ChevronDown v-else :size="14" class="shrink-0 text-white/70" aria-hidden="true" />
+        </button>
       </div>
 
       <!-- Seek track: buffered behind, played in front, pointer drag to scrub. -->
@@ -872,6 +1150,14 @@ onBeforeUnmount(() => {
           <div
             class="absolute inset-y-0 left-0 bg-primary"
             :style="{ width: `${playedPercent}%` }"
+          />
+          <div
+            v-for="percent in chapterBoundaryPercents"
+            :key="percent"
+            data-testid="chapter-marker"
+            class="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-neutral-950/95"
+            :style="{ left: `${percent}%` }"
+            aria-hidden="true"
           />
         </div>
         <div

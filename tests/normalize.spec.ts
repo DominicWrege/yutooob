@@ -5,6 +5,7 @@ import {
   normalizeComment,
   normalizeFeedPlaylist,
   normalizeFeedVideo,
+  normalizeVideoDetails,
 } from "../packages/backend/src/lib/normalize";
 
 /**
@@ -100,4 +101,77 @@ test("HTML character references in playlist and comment text are decoded", () =>
   });
   expect(comment?.author.name).toBe("ナ ナ");
   expect(comment?.content).toBe('"あい" <3');
+});
+
+test("video chapters gain ends and use their largest still", () => {
+  const details = normalizeVideoDetails({
+    basic_info: { id: "aircAruvnKk", title: "Neural networks", duration: 1_120 },
+    player_overlays: {
+      decorated_player_bar: {
+        player_bar: {
+          markers_map: [
+            { marker_key: "QUIZ_MARKERS", value: {} },
+            {
+              marker_key: "DESCRIPTION_CHAPTERS",
+              value: {
+                chapters: [
+                  {
+                    title: { toString: () => "Introduction &amp; overview" },
+                    time_range_start_millis: 0,
+                    thumbnail: [
+                      { url: "small.jpg", width: 168, height: 94 },
+                      { url: "large.jpg", width: 336, height: 188 },
+                    ],
+                  },
+                  {
+                    title: { toString: () => "Second" },
+                    time_range_start_millis: 67_000,
+                    thumbnail: [],
+                  },
+                  {
+                    title: { toString: () => "Third" },
+                    time_range_start_millis: 162_000,
+                  },
+                ],
+              },
+            },
+          ],
+        },
+      },
+    },
+  });
+
+  expect(details.chapters).toEqual([
+    {
+      title: "Introduction & overview",
+      start: 0,
+      end: 67,
+      thumbnail: { url: "large.jpg", width: 336, height: 188 },
+    },
+    {
+      title: "Second",
+      start: 67,
+      end: 162,
+      thumbnail: null,
+    },
+    {
+      title: "Third",
+      start: 162,
+      end: 1_120,
+      thumbnail: null,
+    },
+  ]);
+});
+
+test("video details without a chapter marker have no chapters", () => {
+  const details = normalizeVideoDetails({
+    basic_info: { id: "dQw4w9WgXcQ", title: "No chapters", duration: 213 },
+    player_overlays: {
+      decorated_player_bar: {
+        player_bar: { markers_map: [{ marker_key: "QUIZ_MARKERS", value: {} }] },
+      },
+    },
+  });
+
+  expect(details.chapters).toEqual([]);
 });

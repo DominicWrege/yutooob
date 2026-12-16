@@ -133,7 +133,9 @@ test.describe("Player controls", () => {
     await expect
       .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
       .toBeGreaterThan(39);
-    expect(await video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeLessThan(41);
+    expect(await video.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeLessThan(
+      41,
+    );
   });
 
   test("seeking scrubs the video", async ({ page }) => {
@@ -185,9 +187,7 @@ test.describe("Player controls", () => {
     });
 
     await page.getByRole("button", { name: "Fullscreen" }).click();
-    await expect
-      .poll(() => page.evaluate(() => (window as any).__nativeFullscreenCalls))
-      .toBe(1);
+    await expect.poll(() => page.evaluate(() => (window as any).__nativeFullscreenCalls)).toBe(1);
   });
 
   test("the gear applies and remembers mirror, loop and autoplay", async ({ page }) => {
@@ -619,5 +619,78 @@ test.describe("Player controls", () => {
     await expect
       .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
       .toBeGreaterThan(89);
+  });
+
+  test("chapters segment the timeline and seek from a thumbnail list", async ({ page }) => {
+    test.setTimeout(120_000);
+    const thumb =
+      "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='336' height='188'%3E%3Crect width='336' height='188' fill='%23666'/%3E%3C/svg%3E";
+    await page.route(`**/api/youtube/video/${VIDEO_ID}`, (route) =>
+      route.fulfill({
+        json: {
+          id: VIDEO_ID,
+          title: "Chaptered video",
+          description: null,
+          thumbnails: [],
+          channel: { id: "UCTest", name: "Test", handle: null, thumbnails: [] },
+          duration: 213,
+          viewCount: 1,
+          publishedAt: "2026-01-01T00:00:00.000Z",
+          isLive: false,
+          keywords: [],
+          category: null,
+          allowRatings: true,
+          chapters: [
+            {
+              title: "Opening",
+              start: 0,
+              end: 90,
+              thumbnail: { url: thumb, width: 336, height: 188 },
+            },
+            {
+              title: "The middle",
+              start: 90,
+              end: 150,
+              thumbnail: { url: thumb, width: 336, height: 188 },
+            },
+            {
+              title: "The end",
+              start: 150,
+              end: 213,
+              thumbnail: { url: thumb, width: 336, height: 188 },
+            },
+          ],
+        },
+      }),
+    );
+
+    await openPlayer(page);
+    const video = page.locator("video").first();
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await page.keyboard.press("Space");
+    await expect.poll(() => video.evaluate((element) => element.paused)).toBe(true);
+    await video.evaluate((element: HTMLVideoElement) => {
+      element.currentTime = 0;
+    });
+
+    const label = page.getByTestId("player-chapter");
+    await expect(label).toContainText("Chapter 1 of 3");
+    await expect(label).toContainText("Opening");
+
+    // The boundaries are painted between the progress and playhead layers.
+    await expect(page.getByTestId("chapter-marker")).toHaveCount(2);
+
+    await label.click();
+    const dialog = page.getByRole("dialog", { name: "Chapters" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toContainText("3 chapters");
+    await expect(dialog.locator("img")).toHaveCount(3);
+
+    await dialog.getByRole("button", { name: "The middle at 1:30" }).click();
+    await expect(dialog).toBeHidden();
+    await expect
+      .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+      .toBeGreaterThan(89);
+    await expect(label).toContainText("Chapter 2 of 3");
   });
 });

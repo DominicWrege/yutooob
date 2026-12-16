@@ -29,6 +29,16 @@ export interface NormalizedVideoDetails extends NormalizedVideo {
   keywords: string[];
   category: string | null;
   allowRatings: boolean;
+  chapters: NormalizedVideoChapter[];
+}
+
+/** A creator or auto-generated chapter, positioned in seconds from the start. */
+export interface NormalizedVideoChapter {
+  title: string;
+  start: number;
+  end: number;
+  /** The largest still YouTube supplies for the chapter, when it has one. */
+  thumbnail: NormalizedThumbnail | null;
 }
 
 export interface NormalizedCommentAuthor {

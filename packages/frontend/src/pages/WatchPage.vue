@@ -643,6 +643,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
                 :audio-tracks="audioTracks"
                 :active-audio-id="activeAudioId"
                 :playback-rate="playbackRate"
+                :chapters="video?.chapters ?? []"
                 :mirror="settings.player.mirror"
                 :loop="settings.player.loop"
                 :autoplay="settings.player.autoplay"
