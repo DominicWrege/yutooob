@@ -78,7 +78,9 @@ function resolveAppCommit(): string {
 
 function resolveAppVersion(): string {
   try {
-    const manifest = readFileSync(path.resolve(__dirname, "package.json"), "utf8");
+    // The desktop manifest is the release version; bump-desktop-version.mjs
+    // updates it together with Tauri and Cargo on every release.
+    const manifest = readFileSync(path.resolve(__dirname, "../desktop/package.json"), "utf8");
     const version = (JSON.parse(manifest) as { version?: unknown }).version;
     return typeof version === "string" && version.length > 0 ? version : "unknown";
   } catch {

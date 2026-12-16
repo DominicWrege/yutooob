@@ -78,9 +78,6 @@ watch(() => route.query.q, doSearch, { immediate: true });
 
 <template>
   <div class="p-4">
-    <h1 v-if="currentQuery()" class="text-xl font-semibold mb-4">
-      Results for "{{ currentQuery() }}"
-    </h1>
     <p v-if="error" class="text-destructive">{{ error }}</p>
     <Empty v-else-if="!loading && videos.length === 0">
       <EmptyHeader>

@@ -8,7 +8,9 @@ test.describe("About page", () => {
     await expect(page).toHaveURL(/\/about$/);
     await expect(page.getByRole("dialog", { name: "About Yutooob" })).toBeVisible();
     // The previous page stays mounted underneath the overlay.
-    await expect(page.getByRole("heading", { name: /Results for/ })).toBeVisible();
+    await expect(page.locator('a[href^="/watch?v="]').first()).toBeVisible({
+      timeout: 20_000,
+    });
 
     // Click the page margin, outside the About content.
     await page.mouse.click(10, 300);

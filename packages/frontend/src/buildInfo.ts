@@ -13,7 +13,7 @@
 export interface BuildInfo {
   /** Short git SHA, `…-dirty` when built from a modified tree, or `unknown`. */
   commit: string;
-  /** Package version from packages/frontend/package.json. */
+  /** App release version from packages/desktop/package.json. */
   version: string;
   /** Vite mode: `development` for `pnpm dev`, `production` for `pnpm build`. */
   mode: string;

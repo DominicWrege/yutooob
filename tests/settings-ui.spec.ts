@@ -12,7 +12,9 @@ test.describe("Settings page", () => {
     await expect(page).toHaveURL(/\/settings$/);
     await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
     // The page it was opened from stays mounted underneath.
-    await expect(page.getByRole("heading", { name: /Results for/ })).toBeVisible();
+    await expect(page.locator('a[href^="/watch?v="]').first()).toBeVisible({
+      timeout: 20_000,
+    });
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
 
