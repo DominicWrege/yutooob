@@ -60,6 +60,22 @@ test.describe("Subscriptions in the UI", () => {
 
     await callApi(page, `/subscriptions/${TEST_CHANNEL.channelId}`, { method: "DELETE" });
   });
+
+  test("offers a prominent import action when there are no subscriptions", async ({ page }) => {
+    test.setTimeout(120_000);
+    await signIn(page);
+    await unsubscribeAll(page);
+
+    await page.goto("/subscriptions");
+    await expect(page.getByText("No subscriptions yet")).toBeVisible({ timeout: 30_000 });
+    const content = page.locator('[data-slot="empty-content"]');
+    const button = content.getByRole("button", { name: "Import OPML", exact: true });
+    await expect(button).toBeVisible();
+    const contentBox = (await content.boundingBox())!;
+    const buttonBox = (await button.boundingBox())!;
+    expect(buttonBox.width).toBeGreaterThan(contentBox.width - 2);
+  });
+
   test("imports and exports the subscription list as OPML", async ({ page }) => {
     test.setTimeout(120_000);
     await signIn(page);

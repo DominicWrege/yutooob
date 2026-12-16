@@ -1,11 +1,19 @@
 <script setup lang="ts">
 import { ref, useTemplateRef, watch } from "vue";
 import { useRoute } from "vue-router";
+import { SearchX } from "@lucide/vue";
 import { useYouTube } from "@/composables/useYouTube";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { isExpiredCursor } from "@/lib/api";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedVideo } from "@/types";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import VideoGrid from "@/components/video/VideoGrid.vue";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
@@ -70,9 +78,28 @@ watch(() => route.query.q, doSearch, { immediate: true });
 
 <template>
   <div class="p-4">
-    <h1 class="text-xl font-semibold mb-4">Results for "{{ route.query.q }}"</h1>
+    <h1 v-if="currentQuery()" class="text-xl font-semibold mb-4">
+      Results for "{{ currentQuery() }}"
+    </h1>
     <p v-if="error" class="text-destructive">{{ error }}</p>
-    <VideoGrid :videos="videos" :loading="loading" auto-playlist />
+    <Empty v-else-if="!loading && videos.length === 0">
+      <EmptyHeader>
+        <EmptyMedia variant="icon">
+          <SearchX />
+        </EmptyMedia>
+        <EmptyTitle class="text-base">
+          {{ currentQuery() ? "No results found" : "Search for videos" }}
+        </EmptyTitle>
+        <EmptyDescription>
+          {{
+            currentQuery()
+              ? "Try different keywords or check the spelling."
+              : "Use the search box to find videos."
+          }}
+        </EmptyDescription>
+      </EmptyHeader>
+    </Empty>
+    <VideoGrid v-if="videos.length || loading" :videos="videos" :loading="loading" auto-playlist />
 
     <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
     <div v-else-if="loadingMore" class="flex justify-center p-4">

@@ -77,4 +77,17 @@ test.describe("Watch history", () => {
     await expect(page.getByRole("heading", { name: "Previously watched" })).toBeVisible();
     await expect(page.getByText("Watched 2h ago")).toBeVisible();
   });
+
+  test("shows an empty state when nothing has been watched", async ({ page }) => {
+    await signIn(page);
+    await page.route("**/api/history*", (route) =>
+      route.fulfill({ json: { items: [], continuation: null, estimatedResults: null } }),
+    );
+
+    await page.goto("/history");
+
+    await expect(page.locator('[data-slot="empty"]')).toBeVisible();
+    await expect(page.getByText("No watch history yet")).toBeVisible();
+    await expect(page.getByText("Videos you watch will appear here.")).toBeVisible();
+  });
 });

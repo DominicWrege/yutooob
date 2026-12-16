@@ -1,9 +1,17 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from "vue";
+import { ListVideo } from "@lucide/vue";
 import { useYouTube } from "@/composables/useYouTube";
 import { usePagedList } from "@/composables/usePagedList";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedPlaylist } from "@/types";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import PlaylistCard from "@/components/channel/PlaylistCard.vue";
 
@@ -22,7 +30,20 @@ onMounted(load);
 <template>
   <p v-if="error" class="px-4 pb-4 text-sm text-destructive">{{ error }}</p>
 
-  <div class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+  <Empty v-else-if="!loading && items.length === 0" class="m-4 w-auto">
+    <EmptyHeader>
+      <EmptyMedia variant="icon">
+        <ListVideo />
+      </EmptyMedia>
+      <EmptyTitle class="text-base">No playlists on this channel</EmptyTitle>
+      <EmptyDescription>This channel has not created any playlists yet.</EmptyDescription>
+    </EmptyHeader>
+  </Empty>
+
+  <div
+    v-if="items.length || loading"
+    class="grid grid-cols-1 gap-4 p-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
+  >
     <template v-if="loading">
       <div v-for="i in 8" :key="i" class="space-y-2">
         <Skeleton class="aspect-video rounded-lg" />
@@ -32,13 +53,6 @@ onMounted(load);
     </template>
     <PlaylistCard v-for="playlist in items" :key="playlist.id" :playlist="playlist" />
   </div>
-
-  <p
-    v-if="!loading && !error && items.length === 0"
-    class="px-4 pb-4 text-sm text-muted-foreground"
-  >
-    No playlists on this channel.
-  </p>
 
   <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
   <div v-else-if="loadingMore" class="flex justify-center p-4">

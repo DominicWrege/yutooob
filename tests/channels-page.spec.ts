@@ -146,6 +146,38 @@ test.describe("Channels page", () => {
     await expect(page.getByRole("link", { name: /Alpha channel/ })).toBeVisible();
   });
 
+  test("shows a prominent import action when there are no subscriptions", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({
+        json: {
+          user: {
+            id: 1,
+            username: "alice",
+            email: "alice@example.test",
+            name: "Alice Anderson",
+            groups: [],
+            createdAt: "2026-01-01T00:00:00.000Z",
+          },
+        },
+      }),
+    );
+    await page.route("**/api/subscriptions", (route) => route.fulfill({ json: { channels: [] } }));
+
+    await page.goto("/channels");
+
+    await expect(page.locator('[data-slot="empty"]')).toBeVisible();
+    await expect(page.getByText("No subscriptions yet")).toBeVisible();
+    await expect(page.getByText("Import an OPML file", { exact: false })).toBeVisible();
+
+    const content = page.locator('[data-slot="empty-content"]');
+    const button = content.getByRole("button", { name: "Import OPML", exact: true });
+    await expect(button).toBeVisible();
+    const contentBox = (await content.boundingBox())!;
+    const buttonBox = (await button.boundingBox())!;
+    expect(buttonBox.width).toBeGreaterThan(contentBox.width - 2);
+    await expect(page.locator('input[type="file"]')).toHaveCount(1);
+  });
+
   test("Subscriptions and Channels sit right of the logo", async ({ page }) => {
     await page.goto("/subscriptions");
 

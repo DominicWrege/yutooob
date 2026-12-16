@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { onMounted, useTemplateRef } from "vue";
+import { ListVideo } from "@lucide/vue";
 import { useYouTube } from "@/composables/useYouTube";
 import { usePagedList } from "@/composables/usePagedList";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import type { NormalizedPlaylist } from "@/types";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import PlaylistCard from "@/components/channel/PlaylistCard.vue";
 
@@ -22,7 +24,17 @@ onMounted(load);
 <template>
   <p v-if="error" class="px-1 text-sm text-destructive">{{ error }}</p>
 
+  <Empty v-else-if="!loading && items.length === 0" class="border-0 p-4">
+    <EmptyHeader>
+      <EmptyMedia variant="icon">
+        <ListVideo />
+      </EmptyMedia>
+      <EmptyTitle>No playlists on this channel</EmptyTitle>
+    </EmptyHeader>
+  </Empty>
+
   <div
+    v-if="items.length || loading"
     class="flex gap-4 overflow-x-auto pb-2 [scrollbar-width:thin]"
     data-testid="channel-playlist-shelf"
   >
@@ -51,8 +63,4 @@ onMounted(load);
       aria-hidden="true"
     />
   </div>
-
-  <p v-if="!loading && !error && items.length === 0" class="px-1 text-sm text-muted-foreground">
-    No playlists on this channel.
-  </p>
 </template>

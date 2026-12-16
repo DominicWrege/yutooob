@@ -8,6 +8,13 @@ import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import type { NormalizedPlaylistDetails, NormalizedVideo } from "@/types";
 import { formatCompactNumber, formatRelativeDate } from "@/lib/utils";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import VideoGrid from "@/components/video/VideoGrid.vue";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
@@ -102,7 +109,22 @@ function cover(thumbnails: { url: string }[] | undefined): string {
         </div>
       </div>
 
-      <VideoGrid :videos="items" :loading="loading" hide-channel :list-id="playlistId()" />
+      <Empty v-if="!loading && items.length === 0" class="m-4 w-auto">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <ListVideo />
+          </EmptyMedia>
+          <EmptyTitle class="text-base">This playlist is empty</EmptyTitle>
+          <EmptyDescription>Videos added to this playlist will appear here.</EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+      <VideoGrid
+        v-if="items.length || loading"
+        :videos="items"
+        :loading="loading"
+        hide-channel
+        :list-id="playlistId()"
+      />
 
       <div v-if="continuation && !loadingMore" ref="sentinel" class="h-1" aria-hidden="true" />
       <div v-else-if="loadingMore" class="flex justify-center p-4">

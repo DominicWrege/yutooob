@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
-import { ChevronDown, ChevronUp } from "@lucide/vue";
+import { ChevronDown, ChevronUp, MessageSquare } from "@lucide/vue";
 import { useYouTube, type CommentSort } from "@/composables/useYouTube";
 import { isExpiredCursor } from "@/lib/api";
 import type { NormalizedComment } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import CommentItem from "@/components/video/CommentItem.vue";
 
@@ -176,9 +177,14 @@ watch(() => props.videoId, load, { immediate: true });
 
       <p v-else-if="error" class="text-sm text-destructive">{{ error }}</p>
 
-      <p v-else-if="comments.length === 0" class="text-sm text-muted-foreground">
-        No comments to show.
-      </p>
+      <Empty v-else-if="comments.length === 0" class="border-0 p-4">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <MessageSquare />
+          </EmptyMedia>
+          <EmptyTitle>No comments to show</EmptyTitle>
+        </EmptyHeader>
+      </Empty>
 
       <template v-else>
         <ul class="space-y-5">
