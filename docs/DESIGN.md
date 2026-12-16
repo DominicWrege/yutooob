@@ -809,6 +809,8 @@ player's sticky toggles:
 | `playbackRate` | 0.25–2 in 0.25 steps | Media element rate on load |
 | `mirror`, `loop` | booleans | Live: the watch page applies them as they change |
 | `autoplay` | boolean | Start playing when the video is ready; otherwise the first frame waits |
+| `relatedVideos` | boolean | Show the related videos shelf below the player |
+| `style` | `dominik` (default) or `text-heavy` | Which control bar to render; the old `standard` value is read as `text-heavy` |
 
 The server validates the same fields (a bad speed or an unknown quality answers
 `400`), so a tampered `localStorage` document can only choose from the real
@@ -1165,14 +1167,17 @@ video element; the native controls are switched off in the composable. The
 element itself is created once, imperatively, and reused when the next video of a
 queue is selected, so the watch page only replaces itself with a skeleton for the
 first video: unmounting the player subtree while it is playing would detach that
-element and leave the audio running with a black picture. The bar
-has the transport, the time, the seek track, the quality, speed and subtitle
-shortcuts, volume and a gear.
+element and leave the audio running with a black picture. The default `dominik`
+bar has the transport, time, seek track, captions icon, volume and a gear, with
+quality and speed in the gear. The `text-heavy` bar keeps separate quality,
+speed and subtitle labels on the bar.
 
-Each menu is a single panel anchored to the button that opens it: Auto → quality,
-Speed → speed, Subtitles → subtitles, the speaker → volume, gear → the
-Mirror/Loop/Autoplay toggles and the audio tracks. The volume panel is the one
-vertical control in the bar: a fader (a rotated range input, so it works in every
+Each menu is a single panel anchored to the button that opens it. Quality and
+speed open from the bar in the text-heavy style and from the gear in the default
+dominik style; subtitles open from their label or the captions button; the
+speaker opens volume; and the gear also holds the Mirror/Loop/Autoplay toggles and
+the audio tracks. The volume panel is the one vertical control in the bar: a
+fader (a rotated range input, so it works in every
 engine without `writing-mode` support) with the percentage above it and a mute
 toggle beneath, sized to its contents like the others and anchored the same way. The panel is centred on its button (clamped to the player so a
 button near the right edge cannot push it off-screen), sits flush with the top of
@@ -1260,8 +1265,8 @@ whether or not the shell is inside it, so docking never shifts the page. There
 is one video element, so it cannot be shown twice — the trigger is therefore
 "has left the viewport", not "is not fully visible", which also avoids a hole
 where the player used to be. Fullscreen clears docking: there is nothing to
-scroll past. In docked mode the bar is `compact`, which drops the Auto/Speed/
-Subtitles shortcuts (they do not fit 360 px) and keeps transport, time, volume
+scroll past. In docked mode the bar is `compact`, which drops the quality and
+subtitle shortcuts (they do not fit 360 px) and keeps transport, time, volume
 and the gear.
 
 The queue is also **shown** (`components/video/PlaylistPanel.vue`): a list of the

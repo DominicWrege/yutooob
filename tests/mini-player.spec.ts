@@ -14,6 +14,7 @@ test.describe("Mini player", () => {
     await expect(page.getByRole("button", { name: "Player settings" })).toBeVisible({
       timeout: 30_000,
     });
+    await expect(page.getByRole("button", { name: /^Subtitles: / })).toBeVisible();
 
     const shell = page.getByTestId("player-shell");
     const home = (await shell.boundingBox())!;
@@ -41,6 +42,6 @@ test.describe("Mini player", () => {
     await expect(shell).not.toHaveClass(/fixed/, { timeout: 5_000 });
     const restored = (await shell.boundingBox())!;
     expect(restored.width).toBeCloseTo(home.width, 0);
-    await expect(page.getByRole("button", { name: /^Quality: / })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Subtitles: / })).toBeVisible();
   });
 });

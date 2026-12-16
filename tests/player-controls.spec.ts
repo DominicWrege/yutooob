@@ -36,9 +36,22 @@ async function useDominikPlayer(page: import("@playwright/test").Page): Promise<
   );
 }
 
+/** Switch an anonymous viewer to the text-heavy control layout. */
+async function useTextHeavyPlayer(page: import("@playwright/test").Page): Promise<void> {
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      "yutooob.settings.v1",
+      JSON.stringify({ player: { style: "text-heavy" } }),
+    ),
+  );
+}
+
 test.describe("Player controls", () => {
-  test("the bar carries transport, time, quality, speed and settings", async ({ page }) => {
+  test("the text-heavy bar carries separate quality, speed and subtitle controls", async ({
+    page,
+  }) => {
     test.setTimeout(120_000);
+    await useTextHeavyPlayer(page);
     await openPlayer(page);
 
     // A video opened on its own has nowhere to step, so neither button is drawn.
@@ -75,11 +88,10 @@ test.describe("Player controls", () => {
       .toBeGreaterThan(before + 1);
   });
 
-  test("the Dominik style keeps speed in the gear menu and subtitles as an icon", async ({
+  test("the default Dominik player keeps speed in the gear menu and subtitles as an icon", async ({
     page,
   }) => {
     test.setTimeout(120_000);
-    await useDominikPlayer(page);
     await openPlayer(page);
 
     await expect(page.getByRole("button", { name: /^Speed: / })).toHaveCount(0);

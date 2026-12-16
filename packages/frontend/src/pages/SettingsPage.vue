@@ -59,7 +59,7 @@ function setDefaultSpeed(event: Event): void {
 }
 
 function setPlayerStyle(event: Event): void {
-  const style = selectValue(event) === "dominik" ? "dominik" : "standard";
+  const style = selectValue(event) === "text-heavy" ? "text-heavy" : "dominik";
   void persist(() => settings.setPlayerDefault("style", style));
 }
 
@@ -252,8 +252,9 @@ function setShowRelatedVideos(enabled: boolean): void {
           <div class="mt-5 border-t pt-5">
             <label for="player-style" class="block text-sm font-medium">Player style</label>
             <p class="mt-0.5 text-sm text-muted-foreground">
-              Dominik moves speed into the gear menu, shows subtitles as an icon and changes the
-              volume with the scroll wheel.
+              Dominik is the default: speed moves into the gear menu, subtitles become an icon, and
+              the scroll wheel changes the volume. Text heavy keeps separate Speed and Subtitles
+              labels.
             </p>
             <select
               id="player-style"
@@ -261,8 +262,8 @@ function setShowRelatedVideos(enabled: boolean): void {
               :value="player.style"
               @change="setPlayerStyle"
             >
-              <option value="standard">Standard</option>
               <option value="dominik">Dominik</option>
+              <option value="text-heavy">Text heavy</option>
             </select>
           </div>
 

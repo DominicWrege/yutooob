@@ -33,7 +33,7 @@ export interface PlayerDefaults {
   autoplay: boolean;
   /** Show the related videos shelf below the player. */
   relatedVideos: boolean;
-  /** Player control layout: the original bar or the Dominik variant. */
+  /** Player control layout: the default Dominik bar or the text-heavy bar. */
   style: PlayerStyle;
 }
 
@@ -53,7 +53,7 @@ export const SETTING_CATEGORIES: readonly string[] = SEGMENT_CATEGORIES.map(
 /** Quality caps the settings page offers; `auto` lets Shaka decide. */
 export const QUALITY_PREFERENCES = ["auto", "1080p", "720p", "480p", "360p"] as const;
 
-export const PLAYER_STYLES = ["standard", "dominik"] as const;
+export const PLAYER_STYLES = ["dominik", "text-heavy"] as const;
 export type PlayerStyle = (typeof PLAYER_STYLES)[number];
 
 /** Playback speeds, in the 0.25 steps the player menu uses. */
@@ -117,7 +117,7 @@ export function defaultPreferences(): Preferences {
       loop: false,
       autoplay: true,
       relatedVideos: true,
-      style: "standard",
+      style: "dominik",
     },
   };
 }
@@ -173,7 +173,9 @@ export function normalisePreferences(value: unknown): Preferences {
       loop: player.loop === true,
       autoplay: player.autoplay !== false,
       relatedVideos: player.relatedVideos !== false,
-      style: player.style === "dominik" ? "dominik" : "standard",
+      // "standard" is the old value for the text-heavy layout.
+      style:
+        player.style === "text-heavy" || player.style === "standard" ? "text-heavy" : "dominik",
     },
   };
 }

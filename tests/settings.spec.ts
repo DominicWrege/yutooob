@@ -17,7 +17,7 @@ const DEFAULT_SETTINGS = {
     loop: false,
     autoplay: true,
     relatedVideos: true,
-    style: "standard",
+    style: "dominik",
   },
 };
 
@@ -72,7 +72,7 @@ test.describe("Settings API", () => {
         loop: true,
         autoplay: false,
         relatedVideos: true,
-        style: "standard",
+        style: "dominik",
       },
     });
 
@@ -115,6 +115,19 @@ test.describe("Settings API", () => {
       body: { player: { subtitles: "English, please" } },
     });
     expect(badLanguage.status).toBe(400);
+  });
+
+  test("maps the legacy standard style to text-heavy", async ({ page }) => {
+    await signIn(page);
+
+    const saved = await callApi(page, "/settings", {
+      method: "PUT",
+      body: { player: { style: "standard" } },
+    });
+    expect(saved.status).toBe(200);
+    expect((saved.body as any).settings.player.style).toBe("text-heavy");
+
+    await callApi(page, "/settings", { method: "PUT", body: {} });
   });
 
   test("an empty body restores the defaults", async ({ page }) => {

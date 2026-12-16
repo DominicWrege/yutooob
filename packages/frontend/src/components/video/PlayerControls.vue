@@ -33,11 +33,12 @@ import type { NormalizedVideoChapter } from "@/types";
  * Menus have no back button: each one opens centred above the button it belongs
  * to (Auto → quality, Speed → speed, Subtitles → subtitles, speaker → volume,
  * gear → settings), so where it came from is visible, and a click anywhere else
- * dismisses it. The "dominik" style instead puts speed in the gear menu, shows
- * subtitles as an icon and lets the scroll wheel change the volume. On a
- * phone-sized player it switches to a touch layout after YouTube's phone
- * player: round chips, the menus top right with quality in the gear, a tap
- * toggles the controls and a double tap skips 10 seconds.
+ * dismisses it. The default "dominik" style puts speed in the gear menu, shows
+ * subtitles as an icon and lets the scroll wheel change the volume. The
+ * "text-heavy" style keeps separate Speed and Subtitles labels on the bar. On a
+ * phone-sized dominik player it switches to a touch layout after YouTube's
+ * phone player: round chips, the menus top right with quality in the gear, a
+ * tap toggles the controls and a double tap skips 10 seconds.
  */
 const props = defineProps<{
   paused: boolean;
@@ -67,7 +68,7 @@ const props = defineProps<{
   compact?: boolean;
   /** Wide layout (the whole page width) rather than the standard column. */
   theater?: boolean;
-  /** Control layout; see the component comment. */
+  /** Control layout; defaults to the Dominik bar. */
   variant?: PlayerStyle;
   /** Playback surface is fullscreen, including iOS native or CSS fallback mode. */
   fullscreen?: boolean;
@@ -103,7 +104,7 @@ type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume" | "cha
 const MOBILE_MAX_WIDTH = 560;
 const SKIP_SECONDS = 10;
 
-const dominik = computed(() => props.variant === "dominik");
+const dominik = computed(() => (props.variant ?? "dominik") === "dominik");
 const rootWidth = ref(Number.POSITIVE_INFINITY);
 const mobile = computed(
   () => dominik.value && !props.compact && rootWidth.value < MOBILE_MAX_WIDTH,

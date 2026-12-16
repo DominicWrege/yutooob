@@ -36,7 +36,10 @@ test.describe("Settings page", () => {
     // The close button in its corner as well.
     await page.getByRole("link", { name: "Settings" }).click();
     await expect(page).toHaveURL(/\/settings$/);
-    await page.getByRole("dialog", { name: "Settings" }).getByRole("button", { name: "Close" }).click();
+    await page
+      .getByRole("dialog", { name: "Settings" })
+      .getByRole("button", { name: "Close" })
+      .click();
     await expect(page).toHaveURL(/\/about$/);
   });
 
@@ -59,6 +62,33 @@ test.describe("Settings page", () => {
     await page.reload();
     await expect(page.getByRole("checkbox", { name: /Intro/ })).not.toBeChecked();
     await expect(page.getByRole("checkbox", { name: /^Sponsor/ })).toBeChecked();
+  });
+
+  test("Dominik is the default player style and Standard is now Text heavy", async ({ page }) => {
+    await page.goto("/settings");
+
+    const style = page.locator("#player-style");
+    await expect(style).toHaveValue("dominik");
+    await expect(style.locator("option")).toHaveText(["Dominik", "Text heavy"]);
+
+    await style.selectOption("text-heavy");
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key) ?? "null")?.player?.style,
+          SETTINGS_STORAGE_KEY,
+        ),
+      )
+      .toBe("text-heavy");
+  });
+
+  test("a stored Standard style is read as Text heavy", async ({ page }) => {
+    await page.addInitScript((key) => {
+      localStorage.setItem(key, JSON.stringify({ player: { style: "standard" } }));
+    }, SETTINGS_STORAGE_KEY);
+
+    await page.goto("/settings");
+    await expect(page.locator("#player-style")).toHaveValue("text-heavy");
   });
 
   test("the master switch turns the categories off", async ({ page }) => {
