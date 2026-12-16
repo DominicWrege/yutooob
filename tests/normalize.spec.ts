@@ -175,3 +175,28 @@ test("video details without a chapter marker have no chapters", () => {
 
   expect(details.chapters).toEqual([]);
 });
+
+test("watch-page metadata keeps the player's singular thumbnail list", () => {
+  const details = normalizeVideoDetails({
+    basic_info: {
+      id: "dQw4w9WgXcQ",
+      title: "Rick Astley",
+      duration: 213,
+      thumbnail: [
+        {
+          url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+          width: 480,
+          height: 360,
+        },
+      ],
+    },
+  });
+
+  expect(details.thumbnails).toEqual([
+    {
+      url: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      width: 480,
+      height: 360,
+    },
+  ]);
+});

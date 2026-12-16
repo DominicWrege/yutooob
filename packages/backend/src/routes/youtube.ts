@@ -16,8 +16,10 @@ import { logger } from "../lib/logger.js";
 import { continueFeed, saveCursor } from "../services/cursors.js";
 import { getPoToken } from "../services/poToken.js";
 import { recordVideoView } from "../services/popularVideos.js";
+import { recordWatchHistory } from "../services/watchHistory.js";
+import { optionalAuth, type AppEnv } from "../middleware/auth.js";
 
-const youtube = new Hono();
+const youtube = new Hono<AppEnv>();
 
 const videoId = z.string().regex(/^[A-Za-z0-9_-]{11}$/, "Invalid video id");
 const channelId = z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, "Invalid channel id");
@@ -83,25 +85,39 @@ youtube.get("/search/suggestions", zValidator("query", suggestionsSchema), async
 });
 
 // GET /api/youtube/video/:id
-youtube.get("/video/:id", zValidator("param", z.object({ id: videoId })), async (c) => {
-  const videoIdParam = c.req.valid("param").id;
-  const yt = await getInnertube();
+youtube.get(
+  "/video/:id",
+  optionalAuth,
+  zValidator("param", z.object({ id: videoId })),
+  async (c) => {
+    const videoIdParam = c.req.valid("param").id;
+    const yt = await getInnertube();
 
-  try {
-    const info = await yt.getInfo(videoIdParam);
-    const details = normalizeVideoDetails(info);
     try {
-      await recordVideoView(details);
-    } catch (err) {
-      logger.warn({ err, videoId: videoIdParam }, "popular videos: could not record view");
-    }
+      const info = await yt.getInfo(videoIdParam);
+      const details = normalizeVideoDetails(info);
+      try {
+        await recordVideoView(details);
+      } catch (err) {
+        logger.warn({ err, videoId: videoIdParam }, "popular videos: could not record view");
+      }
 
-    return c.json(details);
-  } catch (err) {
-    logger.error({ err, videoId: videoIdParam }, "video fetch failed");
-    return c.json({ error: "Video not found or unavailable" }, 404);
-  }
-});
+      const userId = c.get("userId");
+      if (userId) {
+        try {
+          await recordWatchHistory(userId, details);
+        } catch (err) {
+          logger.warn({ err, videoId: videoIdParam, userId }, "history: could not record watch");
+        }
+      }
+
+      return c.json(details);
+    } catch (err) {
+      logger.error({ err, videoId: videoIdParam }, "video fetch failed");
+      return c.json({ error: "Video not found or unavailable" }, 404);
+    }
+  },
+);
 
 // GET /api/youtube/related/:videoId?continuation=...
 youtube.get(

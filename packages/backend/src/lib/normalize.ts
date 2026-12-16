@@ -140,12 +140,16 @@ export function normalizeVideo(node: any): NormalizedVideo {
       : typeof node.duration === "number"
         ? node.duration
         : 0;
+  // Feed renderers call the list `thumbnails`; the player's `VideoDetails`
+  // calls it `thumbnail`. Without the second name watch-page metadata (and
+  // every snapshot built from it, like popular and history) lost its images.
+  const thumbnails = normalizeThumbnails(node.thumbnails);
 
   return {
     id: String(node.id || ""),
     title: decodeHtmlEntities(String(node.title?.text || node.title || "")),
     description: node.description ? decodeHtmlEntities(String(node.description)) : null,
-    thumbnails: normalizeThumbnails(node.thumbnails),
+    thumbnails: thumbnails.length > 0 ? thumbnails : normalizeThumbnails(node.thumbnail),
     channel: normalizeChannelSnippet(node),
     duration: durationSec,
     viewCount: node.view_count ? Number(node.view_count) : node.views ? Number(node.views) : null,

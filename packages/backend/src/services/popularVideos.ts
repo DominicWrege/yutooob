@@ -2,6 +2,7 @@ import { desc, sql } from "drizzle-orm";
 import { db } from "../db/index.js";
 import { videoViews } from "../db/schema.js";
 import type { NormalizedVideo } from "../lib/normalize.js";
+import { videoSnapshot } from "../lib/videoSnapshot.js";
 
 /** How many videos the instance overview shows. */
 export const POPULAR_LIMIT = 24;
@@ -10,25 +11,11 @@ export interface PopularVideo extends NormalizedVideo {
   instanceViews: number;
 }
 
-function snapshot(video: NormalizedVideo): NormalizedVideo {
-  return {
-    id: video.id,
-    title: video.title,
-    description: video.description,
-    thumbnails: video.thumbnails,
-    channel: video.channel,
-    duration: video.duration,
-    viewCount: video.viewCount,
-    publishedAt: video.publishedAt,
-    isLive: video.isLive,
-  };
-}
-
 /** Count one successful watch-page metadata load. */
 export async function recordVideoView(video: NormalizedVideo): Promise<void> {
   if (!video.id) return;
   const now = new Date().toISOString();
-  const payload = JSON.stringify(snapshot(video));
+  const payload = JSON.stringify(videoSnapshot(video));
 
   await db
     .insert(videoViews)

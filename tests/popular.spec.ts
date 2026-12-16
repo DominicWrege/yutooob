@@ -34,6 +34,9 @@ test.describe("Instance popularity", () => {
     await expect(page).toHaveURL(/\/popular$/);
     await expect(page.getByRole("heading", { name: "Popular on this instance" })).toBeVisible();
     await expect(page.getByText("Watched on this instance")).toBeVisible();
+    await expect(
+      page.locator('img[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]'),
+    ).toBeVisible();
     await expect(page.getByText("7 views on this instance")).toBeVisible();
   });
 
@@ -47,5 +50,6 @@ test.describe("Instance popularity", () => {
     const item = body.items.find((entry: any) => entry.id === "dQw4w9WgXcQ");
     expect(item).toBeTruthy();
     expect(item.instanceViews).toBeGreaterThan(0);
+    expect(item.thumbnails.length).toBeGreaterThan(0);
   });
 });

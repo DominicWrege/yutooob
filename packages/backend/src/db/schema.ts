@@ -157,6 +157,31 @@ export type WatchProgressRow = typeof watchProgress.$inferSelect;
 export type NewWatchProgress = typeof watchProgress.$inferInsert;
 
 /**
+ * A user's watch history. Unlike watch_progress, this keeps a row after the
+ * video is finished: the pair is unique, so rewatching updates `watched_at`
+ * instead of adding another copy. The normalised video is snapshotted so the
+ * history page does not need a YouTube request per card.
+ */
+export const watchHistory = sqliteTable(
+  "watch_history",
+  {
+    userId: integer("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    videoId: text("video_id").notNull(),
+    watchedAt: text("watched_at").notNull().default(isoNow),
+    payload: text("payload").notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.userId, table.videoId] }),
+    index("watch_history_user_watched_at_index").on(table.userId, table.watchedAt),
+  ],
+);
+
+export type WatchHistoryRow = typeof watchHistory.$inferSelect;
+export type NewWatchHistory = typeof watchHistory.$inferInsert;
+
+/**
  * Instance-local popularity: how often a video was opened here, shared by every
  * viewer. The normalised video is snapshotted so the landing page does not need
  * a YouTube request for every card.

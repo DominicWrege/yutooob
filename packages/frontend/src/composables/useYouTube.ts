@@ -40,6 +40,14 @@ export function useYouTube() {
     return api.get("/popular");
   }
 
+  /** The signed-in viewer's watch history, newest first. */
+  async function getHistory(continuation?: string): Promise<PaginatedResponse<NormalizedVideo>> {
+    const params = new URLSearchParams();
+    if (continuation) params.set("continuation", continuation);
+    const query = params.size ? `?${params.toString()}` : "";
+    return api.get(`/history${query}`);
+  }
+
   /** Watch-page recommendations: paged feed of videos YouTube suggests next. */
   async function getRelated(
     videoId: string,
@@ -109,6 +117,7 @@ export function useYouTube() {
     getSearchSuggestions,
     getVideo,
     getPopular,
+    getHistory,
     getRelated,
     getComments,
     getChannel,

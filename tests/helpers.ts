@@ -62,11 +62,11 @@ export async function callApiText(
 }
 
 /** Sign in through the fixture provider started by playwright.config.ts. */
-export async function signIn(page: Page): Promise<void> {
+export async function signInAs(page: Page, username: string, displayName: string): Promise<void> {
   await page.goto("/");
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.waitForURL(/localhost:9091\/interaction\//, { timeout: 20_000 });
-  await page.fill('input[name="login"]', "alice");
+  await page.fill('input[name="login"]', username);
   await page.fill('input[name="password"]', "not-a-real-password");
   await page.locator('button[type="submit"]').click();
 
@@ -74,9 +74,13 @@ export async function signIn(page: Page): Promise<void> {
   await expect(consent).toBeVisible({ timeout: 20_000 });
   await consent.click();
 
-  await expect(page.getByRole("button", { name: "Account menu for Alice Anderson" })).toBeVisible({
+  await expect(page.getByRole("button", { name: `Account menu for ${displayName}` })).toBeVisible({
     timeout: 20_000,
   });
+}
+
+export async function signIn(page: Page): Promise<void> {
+  await signInAs(page, "alice", "Alice Anderson");
 }
 
 /** The test database persists between runs, so start from a known state. */

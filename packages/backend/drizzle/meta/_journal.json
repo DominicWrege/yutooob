@@ -43,6 +43,13 @@
       "when": 1794900000000,
       "tag": "0005_video_views",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1797436207275,
+      "tag": "0006_watch_history",
+      "breakpoints": true
     }
   ]
 }

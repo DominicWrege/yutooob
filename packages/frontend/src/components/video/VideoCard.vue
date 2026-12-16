@@ -38,8 +38,11 @@ function watchLocation(videoId: string) {
   };
 }
 
-function bestThumbnail(thumbnails: { url: string }[]) {
-  return thumbnails[thumbnails.length - 1]?.url ?? "";
+function bestThumbnail(video: NormalizedVideo): string {
+  const thumbnail = video.thumbnails[video.thumbnails.length - 1]?.url;
+  // Older popular/history snapshots were stored before watch metadata included
+  // its thumbnail; the video id still resolves the standard YouTube still.
+  return thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/hqdefault.jpg`;
 }
 </script>
 
@@ -49,7 +52,7 @@ function bestThumbnail(thumbnails: { url: string }[]) {
       <div class="relative overflow-hidden rounded-lg">
         <AspectRatio :ratio="16 / 9">
           <img
-            :src="bestThumbnail(video.thumbnails)"
+            :src="bestThumbnail(video)"
             :alt="video.title"
             class="w-full h-full object-cover transition-transform group-hover:scale-105"
             loading="lazy"
@@ -86,6 +89,10 @@ function bestThumbnail(thumbnails: { url: string }[]) {
         <p class="text-xs text-muted-foreground">
           {{ formatViewCount(video.viewCount) }}
           <span v-if="video.publishedAt"> · {{ formatRelativeDate(video.publishedAt) }}</span>
+        </p>
+        <p v-if="video.watchedAt" class="text-xs text-muted-foreground">
+          Watched
+          <time :datetime="video.watchedAt">{{ formatRelativeDate(video.watchedAt) }}</time>
         </p>
         <p v-if="video.instanceViews !== undefined" class="text-xs text-muted-foreground">
           {{ video.instanceViews }} {{ video.instanceViews === 1 ? "view" : "views" }} on this

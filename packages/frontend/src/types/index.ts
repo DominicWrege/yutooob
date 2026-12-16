@@ -10,6 +10,8 @@ export interface NormalizedVideo {
   isLive: boolean;
   /** Present on the instance-popularity overview. */
   instanceViews?: number;
+  /** Present on the per-account watch history feed. */
+  watchedAt?: string;
 }
 
 export interface NormalizedThumbnail {

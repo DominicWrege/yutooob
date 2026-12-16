@@ -11,6 +11,7 @@ import { subscriptions } from "./routes/subscriptions.js";
 import { sponsorblock } from "./routes/sponsorblock.js";
 import { settings } from "./routes/settings.js";
 import { progress } from "./routes/progress.js";
+import { history } from "./routes/history.js";
 import { popular } from "./routes/popular.js";
 import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
@@ -87,6 +88,7 @@ app.route("/api/settings", settings);
 
 // Per-user playback positions (session cookie required)
 app.route("/api/progress", progress);
+app.route("/api/history", history);
 app.route("/api/popular", popular);
 
 // Same-origin CORS proxy for YouTube CDNs (googlevideo, ytimg, youtubei)
