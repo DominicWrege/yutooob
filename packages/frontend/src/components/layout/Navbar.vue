@@ -7,9 +7,11 @@ import SearchBox from "@/components/layout/SearchBox.vue";
 import UserMenu from "@/components/layout/UserMenu.vue";
 import { useTheme } from "@/composables/useTheme";
 import { leavePage } from "@/lib/navigation";
+import { useAuthStore } from "@/stores/auth";
 
 const router = useRouter();
 const route = useRoute();
+const auth = useAuthStore();
 const { isDark, toggleDark } = useTheme();
 const isMobile = useMediaQuery("(max-width: 639px)");
 
@@ -44,6 +46,7 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
             <ListVideo :size="18" />
           </RouterLink>
           <RouterLink
+            v-if="auth.isAuthenticated"
             to="/history"
             aria-label="History"
             class="rounded-md p-2 hover:bg-accent"
@@ -52,6 +55,7 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
             <History :size="18" />
           </RouterLink>
           <RouterLink
+            v-if="!auth.isAuthenticated"
             to="/popular"
             aria-label="Popular"
             class="rounded-md p-2 hover:bg-accent"
@@ -125,6 +129,7 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
           Subscriptions
         </RouterLink>
         <RouterLink
+          v-if="auth.isAuthenticated"
           to="/history"
           class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
           active-class="bg-accent text-accent-foreground"
@@ -132,6 +137,7 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
           History
         </RouterLink>
         <RouterLink
+          v-if="!auth.isAuthenticated"
           to="/popular"
           class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
           active-class="bg-accent text-accent-foreground"
