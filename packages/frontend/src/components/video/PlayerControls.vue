@@ -155,6 +155,11 @@ const seekTrack = ref<HTMLElement | null>(null);
 const progressLine = ref<HTMLElement | null>(null);
 const panel = ref<HTMLElement | null>(null);
 const chapterList = ref<HTMLElement | null>(null);
+const chapterTooltip = ref<HTMLElement | null>(null);
+/** Timeline hover position as a 0–1 fraction, and the tooltip's bar coordinates. */
+const hoverRatio = ref<number | null>(null);
+const hoverLeft = ref(0);
+const hoverBottom = ref(0);
 
 const activeQuality = computed(
   () => props.qualityLevels.find((level) => level.id === props.activeQualityId) ?? null,
@@ -225,6 +230,22 @@ const currentChapter = computed(() =>
     ? (orderedChapters.value[currentChapterIndex.value] ?? null)
     : null,
 );
+
+const hoverTime = computed(() => {
+  if (hoverRatio.value === null || !(props.duration > 0)) return null;
+  return hoverRatio.value * props.duration;
+});
+
+const hoverChapter = computed(() => {
+  const time = hoverTime.value;
+  if (time === null) return null;
+  let chapter: NormalizedVideoChapter | null = null;
+  for (const candidate of orderedChapters.value) {
+    if (candidate.start <= time) chapter = candidate;
+    else break;
+  }
+  return chapter;
+});
 
 /** The label above the seek bar needs room; the docked player does not have it. */
 const showChapterLabel = computed(() => orderedChapters.value.length > 0 && !props.compact);
@@ -432,6 +453,7 @@ watch(mobile, () => closeMenu());
 watch(
   () => props.chapters,
   () => {
+    clearSeekHover();
     if (menu.value === "chapters") closeMenu();
   },
 );
@@ -633,18 +655,69 @@ function seekFromPointer(event: PointerEvent): void {
   emit("seek", ratio * (props.duration || 0));
 }
 
+/** Track the chapter under a hovering pointer so the timeline can label it. */
+function updateSeekHover(event: PointerEvent): void {
+  if (event.pointerType === "touch") return;
+  const track = event.currentTarget as HTMLElement;
+  const rect = track.getBoundingClientRect();
+  if (rect.width <= 0) return;
+
+  const ratio = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+  hoverRatio.value = ratio;
+
+  const barElement = bar.value;
+  if (!barElement) return;
+  const barRect = barElement.getBoundingClientRect();
+  const lineRect = progressLine.value?.getBoundingClientRect();
+  const lineTop = lineRect?.top ?? rect.top + rect.height / 2;
+  hoverBottom.value = Math.round(barRect.bottom - lineTop + 10);
+
+  const pointerLeft = event.clientX - barRect.left;
+  void nextTick(() => {
+    const tooltip = chapterTooltip.value;
+    if (!tooltip || hoverRatio.value === null) return;
+    const maxLeft = Math.max(8, barRect.width - tooltip.offsetWidth - 8);
+    hoverLeft.value = Math.round(
+      Math.min(Math.max(pointerLeft - tooltip.offsetWidth / 2, 8), maxLeft),
+    );
+  });
+}
+
+function clearSeekHover(): void {
+  hoverRatio.value = null;
+}
+
+function onSeekLeave(): void {
+  if (!seeking.value) clearSeekHover();
+}
+
 function onSeekDown(event: PointerEvent): void {
   seeking.value = true;
   (event.currentTarget as HTMLElement).setPointerCapture?.(event.pointerId);
+  updateSeekHover(event);
   seekFromPointer(event);
 }
 
 function onSeekMove(event: PointerEvent): void {
+  updateSeekHover(event);
   if (seeking.value) seekFromPointer(event);
 }
 
-function onSeekUp(): void {
+function onSeekUp(event: PointerEvent): void {
   seeking.value = false;
+  if (event.pointerType === "touch") return;
+  const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+  const inside =
+    event.clientX >= rect.left &&
+    event.clientX <= rect.right &&
+    event.clientY >= rect.top &&
+    event.clientY <= rect.bottom;
+  if (!inside) clearSeekHover();
+}
+
+function onSeekCancel(): void {
+  seeking.value = false;
+  clearSeekHover();
 }
 
 function onPointerMove(event: PointerEvent): void {
@@ -725,6 +798,21 @@ onBeforeUnmount(() => {
         :style="{ left: `${hintLeft}px`, bottom: `${hintBottom}px` }"
       >
         {{ hintLabel }}
+      </div>
+
+      <!-- Chapter under the cursor while hovering the timeline. -->
+      <div
+        v-if="menu === null && hoverChapter && hoverTime !== null"
+        ref="chapterTooltip"
+        data-testid="chapter-tooltip"
+        role="tooltip"
+        class="pointer-events-none absolute z-10 flex max-w-[min(20rem,calc(100%-1rem))] items-center gap-2 whitespace-nowrap rounded-md border border-white/15 bg-neutral-950/95 px-2 py-1 text-xs text-neutral-100 shadow-lg backdrop-blur"
+        :style="{ left: `${hoverLeft}px`, bottom: `${hoverBottom}px` }"
+      >
+        <span class="shrink-0 font-mono tabular-nums text-white/60">
+          {{ formatTime(hoverTime) }}
+        </span>
+        <span class="min-w-0 truncate font-medium">{{ hoverChapter.title }}</span>
       </div>
 
       <!-- Panel, anchored to the button that opened it. No back button:
@@ -1135,9 +1223,11 @@ onBeforeUnmount(() => {
         class="group relative -mx-1 h-5 cursor-pointer touch-none select-none"
         :class="mobile ? ['mb-1', touchTargets] : ''"
         @pointerdown="onSeekDown"
+        @pointerenter="updateSeekHover"
         @pointermove="onSeekMove"
         @pointerup="onSeekUp"
-        @pointercancel="onSeekUp"
+        @pointercancel="onSeekCancel"
+        @pointerleave="onSeekLeave"
       >
         <div
           ref="progressLine"
