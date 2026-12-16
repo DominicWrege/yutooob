@@ -2,6 +2,7 @@
   lib,
   stdenvNoCC,
   nodejs_24,
+  bun,
   pnpm,
   pnpmConfigHook,
   pnpmDeps,
@@ -22,6 +23,7 @@ stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [
     nodejs_24
+    bun
     pnpm
     pnpmConfigHook
     makeWrapper
@@ -53,13 +55,12 @@ stdenvNoCC.mkDerivation {
 
     # A clean production tree for the backend alone.
     #
-    # `pnpm deploy` is the usual tool and it is what the Dockerfile uses, but it
-    # resolves the tree against the registry, which a sandboxed build cannot
-    # reach. Installing into a scratch project that has only the manifests and
-    # the lockfile gets the same result offline: `--prod` plus the filter leaves
-    # 49 packages where the workspace tree has 565, and `--node-linker=hoisted`
-    # puts them in one flat directory so the runtime needs nothing from
-    # `.pnpm`. It is 70 MB instead of 1.1 GB.
+    # `pnpm deploy` is the usual tool, but it resolves the tree against the
+    # registry, which a sandboxed build cannot reach. Installing into a scratch
+    # project that has only the manifests and the lockfile gets the same result
+    # offline: `--prod` plus the filter leaves 49 packages where the workspace
+    # tree has 565, and `--node-linker=hoisted` puts them in one flat directory
+    # so the runtime needs nothing from `.pnpm`. It is 70 MB instead of 1.1 GB.
     mkdir -p "$TMPDIR/prod/packages"
     cp package.json pnpm-lock.yaml pnpm-workspace.yaml "$TMPDIR/prod/"
     # pnpm-workspace.yaml points at pnpm patches, so the scratch project needs
@@ -84,8 +85,8 @@ stdenvNoCC.mkDerivation {
 
     mkdir -p $out/lib/yutooob/backend $out/share/yutooob/web $out/bin
 
-    # Node resolves `import "hono"` from dist/index.js by walking up, so the
-    # flat production tree sits beside the backend rather than inside it.
+    # Bun resolves `import "hono"` from dist/index.js by walking up, so the flat
+    # production tree sits beside the backend rather than inside it.
     cp -a "$TMPDIR/prod/node_modules" $out/lib/yutooob/node_modules
     cp -a packages/backend/dist $out/lib/yutooob/backend/dist
     cp -a packages/backend/drizzle $out/lib/yutooob/backend/drizzle
@@ -93,16 +94,16 @@ stdenvNoCC.mkDerivation {
     cp -a packages/frontend/dist/. $out/share/yutooob/web/
 
     # pnpm's bin shims are shell scripts, and the server is started as
-    # `node dist/index.js`, so keep bash out of the closure.
+    # `bun dist/index.js`, so keep bash out of the closure.
     find $out -type d -name .bin -prune -exec rm -rf {} +
 
     # The filtered install links the workspace project itself into the tree.
     # Nothing imports it at runtime and its target is not shipped.
     rm -rf $out/lib/yutooob/node_modules/@yutooob
 
-    # YouTube's ~19 KiB response headers exceed Node's 16 KiB default; without
+    # YouTube's ~19 KiB response headers exceed Bun's 16 KiB default; without
     # this, Innertube and BotGuard fail with "Headers Overflow Error".
-    makeWrapper ${nodejs_24}/bin/node $out/bin/yutooob \
+    makeWrapper ${bun}/bin/bun $out/bin/yutooob \
       --add-flags "--max-http-header-size=65536" \
       --add-flags $out/lib/yutooob/backend/dist/index.js
 

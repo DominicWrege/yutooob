@@ -24,15 +24,16 @@ import { isValidLandingUrl } from "./lib/landingUrl.js";
 import { rateLimit } from "./middleware/rateLimit.js";
 
 // YouTube answers with 17–19 KiB of response headers (report-only CSP,
-// `reporting-endpoints`, origin trials) and both Node's parser and undici stop
-// at 16 KiB, which surfaces as `Headers Overflow Error` on every Innertube and
-// BotGuard request. Every launcher therefore passes
-// `--max-http-header-size=65536`; this warns when a new one forgets, because the
-// symptom (unattested playback, metadata 500s) does not name the cause.
+// `reporting-endpoints`, origin trials) and Node's parser, undici, and Bun's
+// Node-compatible HTTP client all start at 16 KiB, which surfaces as
+// `Headers Overflow Error` on every Innertube and BotGuard request. Every
+// launcher therefore passes `--max-http-header-size=65536`; this warns when a
+// new one forgets, because the symptom (unattested playback, metadata 500s)
+// does not name the cause.
 if (maxHeaderSize < DEFAULT_MAX_RESPONSE_HEADERS) {
   logger.warn(
     { maxHeaderSize },
-    "Node's response header limit is below YouTube's; start node with --max-http-header-size=65536",
+    "HTTP response header limit is below YouTube's; start the backend with --max-http-header-size=65536",
   );
 }
 

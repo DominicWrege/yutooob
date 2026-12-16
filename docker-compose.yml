@@ -1,8 +1,15 @@
+# Run images built locally by Nix:
+#
+#   nix build .#docker-backend -o result-backend
+#   nix build .#docker-web -o result-web
+#   docker load -i result-backend
+#   docker load -i result-web
+#   docker compose up -d
+#
+# For the published images, use docker-compose.ghcr.yml.
 services:
   backend:
-    build:
-      context: .
-      target: backend
+    image: yutooob-backend:latest
     restart: unless-stopped
     environment:
       PORT: "3001"
@@ -21,9 +28,7 @@ services:
       - yutooob-data:/data
 
   web:
-    build:
-      context: .
-      target: web
+    image: yutooob-web:latest
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"

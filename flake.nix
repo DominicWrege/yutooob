@@ -194,6 +194,7 @@
           default = pkgs.mkShell {
             packages = [
               pkgs.nodejs_24
+              pkgs.bun
               pkgs.pnpm
               pkgs.git
 

@@ -26,10 +26,11 @@ import { logger } from "../lib/logger.js";
  *
  * The upstream is a plain `https.request` rather than `fetch`. YouTube sends
  * roughly 17 KiB of response headers for a browser user agent — report-only
- * CSP and connection-allowlist policies — and undici caps those at 16 KiB,
- * which it reports as `UND_ERR_HEADERS_OVERFLOW`. `fetch` surfaces that as a
- * thrown request, so the proxy answered 502 and player creation failed with
- * "Failed to get player id". The `http` module takes the limit per request.
+ * CSP and connection-allowlist policies — and Node's parser, undici, and Bun's
+ * Node-compatible client all start at a 16 KiB limit. `fetch` surfaced that as
+ * a thrown request, so the proxy answered 502 and player creation failed with
+ * "Failed to get player id". The `http` module takes the limit per request,
+ * which keeps this working under both runtimes.
  */
 
 const proxy = new Hono();

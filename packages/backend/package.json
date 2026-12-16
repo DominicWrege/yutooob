@@ -4,13 +4,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "NODE_OPTIONS=--max-http-header-size=65536 tsx watch src/index.ts",
+    "dev": "bun --watch --max-http-header-size=65536 src/index.ts",
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src",
     "format": "oxfmt --write src",
     "format:check": "oxfmt --check src",
-    "start": "node --max-http-header-size=65536 dist/index.js",
+    "start": "bun --max-http-header-size=65536 dist/index.js",
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio"
   },
@@ -36,7 +36,6 @@
     "drizzle-kit": "^0.31.11",
     "oxfmt": "^0.60.0",
     "oxlint": "^1.75.0",
-    "tsx": "^4.19.2",
     "typescript": "~5.7.3"
   },
   "license": "(Unlicense OR MIT)"

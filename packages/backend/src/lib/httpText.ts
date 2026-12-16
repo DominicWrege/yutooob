@@ -6,12 +6,13 @@ import { request as httpsRequest } from "node:https";
  *
  * YouTube answers a browser user agent with roughly 17–19 KiB of response
  * headers (a report-only content-security-policy and a connection-allowlist
- * `reporting-endpoints` value). Node's `http` parser and undici both stop at
- * 16 KiB, so `fetch` fails with `UND_ERR_HEADERS_OVERFLOW` before a single byte
- * of the page is read — which is how PO token minting broke: the watch page
- * challenge could not be fetched at all, `getPoToken` returned null, and every
- * SABR request went out unattested (`streamProtectionStatus: 2`, then Shaka
- * 3004 when the server answered an index request with policy only).
+ * `reporting-endpoints` value). Node's `http` parser (and undici) and Bun's
+ * Node-compatible client start at 16 KiB, so the request fails with
+ * `Headers Overflow Error` before a single byte of the page is read — which is
+ * how PO token minting broke: the watch page challenge could not be fetched at
+ * all, `getPoToken` returned null, and every SABR request went out unattested
+ * (`streamProtectionStatus: 2`, then Shaka 3004 when the server answered an
+ * index request with policy only).
  *
  * `http`/`https` take the limit per request, so this helper is a small `fetch`
  * that streams nothing and returns the body as text: the pages it is used for
@@ -20,9 +21,9 @@ import { request as httpsRequest } from "node:https";
  */
 
 /**
- * Node's parser and undici both default to 16 KiB. YouTube exceeds that, so
- * give the upstream room; the bound stays finite so a hostile host cannot
- * exhaust memory with headers.
+ * Node's parser (and undici) and Bun's Node-compatible client default to
+ * 16 KiB. YouTube exceeds that, so give the upstream room; the bound stays
+ * finite so a hostile host cannot exhaust memory with headers.
  */
 export const DEFAULT_MAX_RESPONSE_HEADERS = 64 * 1024;
 

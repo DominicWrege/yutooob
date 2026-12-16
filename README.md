@@ -9,6 +9,8 @@ pnpm install
 pnpm dev
 ```
 
+The backend runs on Bun (1.4+); pnpm remains the package manager.
+
 See [DESIGN.md](docs/DESIGN.md) for architecture and deployment details.
 
 ## NixOS

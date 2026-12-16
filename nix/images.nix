@@ -82,8 +82,8 @@ let
     ln -s ${nginxConfig} $out/etc/nginx/nginx.conf
   '';
 
-  # The SPA is static output: copying it keeps the Node runtime out of the web
-  # image's closure.
+  # The SPA is static output: copying it keeps the backend runtime out of the
+  # web image's closure.
   spa = pkgs.runCommand "yutooob-spa" { } ''
     mkdir -p $out
     cp -a ${yutooob}/share/yutooob/web/. $out/

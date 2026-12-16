@@ -162,9 +162,12 @@ tree is written.
 | **hono/jwt** | (hono) | Signs the session and login-state cookies |
 | **zod** | latest | Request/response validation |
 | **pino** | ^10 | Structured JSON logger (pretty-printed in dev) |
-| **tsx** | latest | TypeScript execution (dev + production) |
+| **Bun** | 1.4+ | HTTP runtime and TypeScript execution (dev + production) |
 
 **Why Hono over Express/Fastify?** Hono is lighter, has built-in Zod integration via `@hono/zod-validator`, excellent streaming support (useful for proxying video segments), and a clean middleware API. It also runs on Node, Deno, and Bun — giving deployment flexibility.
+
+The backend itself runs on Bun; Node 24 remains the build and test runtime for
+TypeScript, Vite, and Playwright.
 
 **Why Turso over better-sqlite3?** For local development, `@tursodatabase/database` works just like SQLite — a single file, zero config. For production, you can point it at a Turso Cloud database for distributed read replicas, edge caching, and horizontal scale — without changing a line of query code. Drizzle ORM abstracts the connection via `drizzle-orm/tursodatabase/database`, so migration between local file and cloud is a config change.
 
@@ -543,13 +546,13 @@ tokens the server accepts.
 
 The watch page cannot be fetched with plain `fetch`: YouTube answers a browser
 user agent with roughly 17–19 KiB of response headers (report-only CSP,
-`reporting-endpoints`, origin trials) while Node's `http` parser and undici cap
-those at 16 KiB, so the request failed with `Headers Overflow Error` before a
-byte was read. That left every SABR session unattested — the player played for
-as long as the server's cold-start budget lasted, then died. `lib/httpText.ts`
-is the `fetch` replacement for those three requests (watch page, BotGuard
-interpreter, Web Anti-Abuse API): it raises the header limit per request, follows
-redirects like `fetch`, and bounds the body.
+`reporting-endpoints`, origin trials) while Node/undici and Bun's
+Node-compatible HTTP client start at 16 KiB, so the request failed with
+`Headers Overflow Error` before a byte was read. That left every SABR session
+unattested — the player played for as long as the server's cold-start budget
+lasted, then died. `lib/httpText.ts` is the `fetch` replacement for those three
+requests (watch page, BotGuard interpreter, Web Anti-Abuse API): it raises the
+header limit per request, follows redirects like `fetch`, and bounds the body.
 
 **Frontend's role — run the SABR client:**
 
@@ -1521,9 +1524,9 @@ pnpm dev:idp                     # starts on :9091
 ```json
 {
   "scripts": {
-    "dev": "tsx watch src/index.ts",
+    "dev": "bun --watch --max-http-header-size=65536 src/index.ts",
     "build": "tsc",
-    "start": "node dist/index.js",
+    "start": "bun --max-http-header-size=65536 dist/index.js",
     "typecheck": "tsc --noEmit",
     "lint": "oxlint src",
     "db:push": "drizzle-kit push",
@@ -1548,26 +1551,21 @@ pnpm dev:idp                     # starts on :9091
 
 ## 9. Production Deployment
 
-### Two containers, one Dockerfile
+### Two containers, two images
 
-`Dockerfile` builds the workspace once (`deps` → `build`) and then produces two
-runtime targets:
+The flake builds two runtime images with `dockerTools.buildLayeredImage`:
 
-| Target | Contents | Port |
+| Image | Contents | Port |
 |---|---|---|
-| `backend` | Node + `dist/`, `node_modules/`, `drizzle/` | 3001 |
-| `web` | nginx + the built SPA + `deploy/nginx.conf` | 80 |
+| `docker-backend` | Bun + `dist/`, `node_modules/`, `drizzle/` | 3001 |
+| `docker-web` | nginx + the built SPA + `deploy/nginx.conf` | 80 |
 
 The SPA is static and calls the API on its own origin, so nginx proxies `/api/`
 to the backend and falls back to `index.html` for client-side routes. Video
 segments arrive through `/api/proxy`, where buffering is disabled and the read
 timeout raised so a long stream is not cut short.
 
-### Nix-built images
-
-The flake also exposes `packages.docker-backend` and `packages.docker-web`,
-built with `dockerTools.buildLayeredImage` from the same `yutooob` package. The
-backend image runs the wrapped Node server with `DATABASE_PATH=/data/yutooob.db`
+The backend image runs the wrapped Bun server with `DATABASE_PATH=/data/yutooob.db`
 and a `/data` volume; the web image contains nginx and the static SPA only.
 
 The GitHub Actions workflow in `.github/workflows/publish-images.yml` builds
@@ -1577,7 +1575,7 @@ Container Registry (commit SHA and `latest`). Locally, `nix build .#docker-backe
 or `nix build .#docker-web` produces a tarball that `docker load -i` accepts.
 
 `docker-compose.ghcr.yml` runs those published images with the same environment
-and volume layout as the local-build compose:
+and volume layout as the local-image compose:
 
 ```bash
 cp docker.env.example .env
@@ -1598,12 +1596,18 @@ with `push` and would otherwise see a clashing migration journal.
 
 ### Compose
 
+For images built locally by Nix:
+
 ```bash
+nix build .#docker-backend -o result-backend
+nix build .#docker-web -o result-web
+docker load -i result-backend
+docker load -i result-web
 cp docker.env.example .env
-docker compose up --build -d
+docker compose up -d
 ```
 
-`docker-compose.yml` interpolates the OIDC client values and `SESSION_SECRET`
+Both compose files interpolate the OIDC client values and `SESSION_SECRET`
 with `:?`, so it refuses to start rather than booting half-configured. SQLite
 lives on the `yutooob-data` volume: recreating the containers keeps users and
 subscriptions.
@@ -1627,7 +1631,7 @@ dependency.
 
 `flake.nix` pins nixpkgs to the nixos.org channel tarball and exposes:
 `packages.default` (backend runtime plus the built SPA), `devShells.default`
-(Node 24, pnpm, Playwright's browsers) and `nixosModules.default`.
+(Node 24, Bun, pnpm, Playwright's browsers) and `nixosModules.default`.
 
 The dependency tree is one `fetchPnpmDeps` derivation, addressed by the single
 `pnpmDepsHash` in `flake.nix`, and every consumer installs from it offline
@@ -1636,7 +1640,7 @@ the production build and the browser suite all share it, so `nix flake check`
 fetches nothing twice. The package derivation builds both packages, then drops
 the dev dependency tree with a filtered `--prod --frozen-lockfile --offline
 install` (`pnpm deploy` resolves against the registry, which a sandboxed build
-cannot reach) before wrapping `node dist/index.js` with `makeWrapper`.
+cannot reach) before wrapping `bun dist/index.js` with `makeWrapper`.
 
 `checks` is the offline gate — package, `tsc`, `oxlint`, `oxfmt`, `nixfmt` — and
 is what `nix flake check` runs. The browser suite cannot be one: it exercises the
@@ -1708,7 +1712,7 @@ never reachable around the front and the rate limiter sees real clients.
 - [x] Frontend: Responsive layout down to a phone
 - [x] Backend: Rate limiting per client and per API group
 - [x] Backend: Zod validation on every route, including path parameters
-- [x] Production build + deployment docs (Dockerfile, compose, nginx)
+- [x] Production build + deployment docs (Nix images, compose, nginx)
 
 ### Phase 6: Comments and Descriptions (Week 4) ✅
 - [x] Backend: full description from the watch page secondary info

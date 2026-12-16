@@ -9,6 +9,8 @@
   duplicate installs and version mismatches.
 - Install dependencies with: `pnpm add -C packages/<name> <pkg>`
 - Install dev dependencies with: `pnpm add -C packages/<name> -D <pkg>`
+- The backend runs on Bun (dev and production); keep using pnpm as the package
+  manager. Node is still used for builds, type checking, Vite, and Playwright.
 
 ## Repository Structure
 
@@ -44,7 +46,7 @@ All commands run from the repo root.
 | Check formatting | `pnpm format:check` |
 | Build both | `pnpm build` |
 | Run the whole gate in Nix (types, lint, format, build, e2e) | `nix flake check` |
-| Dev shell with Node, pnpm and Chromium | `nix develop` |
+| Dev shell with Node, Bun, pnpm and Chromium | `nix develop` |
 | DB migration push | `pnpm db:push` |
 | DB studio (UI) | `pnpm db:studio` |
 | Add shadcn component | `pnpx shadcn-vue@latest add <name> -y` (from `packages/frontend`) |
