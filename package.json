@@ -5,6 +5,8 @@
     "dev:backend": "pnpm run -C packages/backend dev",
     "dev:frontend": "pnpm run -C packages/frontend dev",
     "dev:idp": "pnpm run -C packages/dev-idp dev",
+    "desktop:dev": "pnpm -C packages/desktop desktop:dev",
+    "desktop:build": "pnpm -C packages/desktop desktop:build",
     "build": "pnpm run --recursive build",
     "build:backend": "pnpm run -C packages/backend build",
     "build:frontend": "pnpm run -C packages/frontend build",

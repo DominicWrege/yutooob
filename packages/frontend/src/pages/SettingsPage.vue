@@ -84,7 +84,8 @@ function setShowRelatedVideos(enabled: boolean): void {
         <OverlayCloseButton />
         <h1 id="settings-title" class="text-2xl font-bold">Settings</h1>
         <p class="mt-1 text-sm text-muted-foreground">
-          <template v-if="auth.isAuthenticated">
+          <template v-if="auth.local"> Saved on this device. </template>
+          <template v-else-if="auth.isAuthenticated">
             Saved to your account, so these settings follow you to every device you sign in on.
           </template>
           <template v-else>

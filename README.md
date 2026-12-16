@@ -13,6 +13,37 @@ The backend runs on Bun (1.4+); pnpm remains the package manager.
 
 See [DESIGN.md](docs/DESIGN.md) for architecture and deployment details.
 
+## Desktop
+
+The desktop app is a Tauri shell around the existing app. It starts the Bun
+backend as a sidecar on a random loopback port and loads the SPA from that
+backend, so no server is required and the existing API/player code is unchanged.
+It uses a single local user and a SQLite database in the app data directory.
+
+```bash
+pnpm desktop:dev
+pnpm desktop:build
+```
+
+The build stages a Bun sidecar, the production backend tree, and the SPA under
+`packages/desktop/src-tauri/` first. On NixOS, `nix develop` provides Rust and
+the WebKitGTK/GTK build dependencies. The staging script uses the host's Rust
+target and Bun binary, so build each OS/architecture on that platform. The Linux
+target is an AppImage and the Windows target is an NSIS `.exe` installer. Pushing
+a `v*` tag builds both on GitHub Actions and publishes them to the GitHub
+release. From the dev shell, cut a release from a clean `master` checkout:
+
+```bash
+just release major
+just release minor
+just release patch
+```
+
+The task bumps the desktop version, commits it, tags it, and pushes the commit
+and tag to `origin`; `origin` auto-pushes to GitHub, where the tag starts the
+release workflow. It asks for confirmation first and requires a clean `master`
+branch.
+
 ## NixOS
 
 Add the flake input and `yutooob.nixosModules.default`, then configure the

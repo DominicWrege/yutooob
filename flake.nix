@@ -35,7 +35,7 @@
       #   nix build .#yutooob 2>&1 | grep 'got:'
       #
       # then paste the sha256-… value here.
-      pnpmDepsHash = "sha256-Wtrg0eVJ0PGh2kaY0Ht5VLZbR8HD5itn6Kd6ekW4sDg=";
+      pnpmDepsHash = "sha256-/qsfMi9UrXYEh1jUGcon1lydLfDkxn5+opBoWIY57/g=";
 
       # The dependency tree, fetched once and shared by the package, every check
       # and the CI test tree, so nothing installs twice.
@@ -196,6 +196,7 @@
               pkgs.nodejs_24
               pkgs.bun
               pkgs.pnpm
+              pkgs.just
               pkgs.git
 
               # The browser the suite drives. Playwright's own download does not
@@ -206,10 +207,26 @@
               # there is none outside an FHS system.
               pkgs.fontconfig
               pkgs.dejavu_fonts
+
+              # Tauri desktop shell: Rust and the Linux webview/toolkit.
+              pkgs.rustc
+              pkgs.cargo
+              pkgs.pkg-config
+              pkgs.webkitgtk_4_1
+              pkgs.gtk3
+              pkgs.libsoup_3
+              pkgs.librsvg
+              pkgs.openssl
+              pkgs.libayatana-appindicator
+              pkgs.xdotool
+              pkgs.patchelf
+              # Tauri's npm CLI links against liblzma.
+              pkgs.xz
             ];
 
             env.CHROMIUM_PATH = pkgs.lib.getExe pkgs.chromium;
             env.FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+            env.LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [ pkgs.xz ];
 
             env.PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
             env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";

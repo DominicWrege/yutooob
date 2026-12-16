@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { resolve } from "node:path";
 import { resolveLandingUrl } from "./lib/landingUrl.js";
 
 const redirectUri = process.env.OIDC_REDIRECT_URI || "http://localhost:5173/api/auth/callback";
@@ -19,6 +20,12 @@ export const config = {
   host: process.env.HOST || "0.0.0.0",
   corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
   databasePath: process.env.DATABASE_PATH || "./data/yutooob.db",
+
+  /** Single-user desktop mode: no OIDC, one local account. */
+  local: process.env.YUTOOOB_LOCAL === "true",
+
+  /** Built SPA to serve when running as the desktop app's embedded server. */
+  frontendDir: process.env.FRONTEND_DIR ? resolve(process.env.FRONTEND_DIR) : null,
 
   /** Authelia is the identity provider; Yutooob never stores passwords. */
   oidc: {

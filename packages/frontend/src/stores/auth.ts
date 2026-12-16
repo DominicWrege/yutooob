@@ -9,6 +9,7 @@ import type { AuthUser } from "@/types";
  */
 export const useAuthStore = defineStore("auth", () => {
   const user = ref<AuthUser | null>(null);
+  const local = ref(false);
   const loaded = ref(false);
   const loading = ref(false);
 
@@ -17,8 +18,9 @@ export const useAuthStore = defineStore("auth", () => {
   async function fetchMe(): Promise<void> {
     loading.value = true;
     try {
-      const data = await api.get<{ user: AuthUser }>("/auth/me");
+      const data = await api.get<{ user: AuthUser; local?: boolean }>("/auth/me");
       user.value = data.user;
+      local.value = data.local ?? false;
     } catch {
       user.value = null;
     } finally {
@@ -34,6 +36,7 @@ export const useAuthStore = defineStore("auth", () => {
   }
 
   async function logout(): Promise<void> {
+    if (local.value) return;
     try {
       await api.post("/auth/logout");
     } catch {
@@ -42,5 +45,5 @@ export const useAuthStore = defineStore("auth", () => {
     user.value = null;
   }
 
-  return { user, loaded, loading, isAuthenticated, fetchMe, login, logout };
+  return { user, local, loaded, loading, isAuthenticated, fetchMe, login, logout };
 });

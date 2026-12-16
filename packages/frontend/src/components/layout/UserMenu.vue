@@ -57,11 +57,13 @@ async function signOut(): Promise<void> {
             {{ username }}
           </span>
         </DropdownMenuLabel>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem @select="signOut">
-          <LogOut />
-          <span>Sign out</span>
-        </DropdownMenuItem>
+        <template v-if="!auth.local">
+          <DropdownMenuSeparator />
+          <DropdownMenuItem @select="signOut">
+            <LogOut />
+            <span>Sign out</span>
+          </DropdownMenuItem>
+        </template>
       </DropdownMenuContent>
     </DropdownMenu>
 

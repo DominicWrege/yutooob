@@ -1,0 +1,15 @@
+{
+  "name": "@yutooob/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "desktop:dev": "node scripts/prepare-desktop.mjs && tauri dev",
+    "desktop:build": "node scripts/prepare-desktop.mjs && tauri build",
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  },
+  "license": "(Unlicense OR MIT)"
+}

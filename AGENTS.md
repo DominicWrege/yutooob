@@ -18,7 +18,8 @@
 yutooob/
 ├── packages/
 │   ├── backend/       ← Hono + YouTube.js API server
-│   └── frontend/      ← Vue 3 + Vite + shadcn-vue SPA
+│   ├── frontend/      ← Vue 3 + Vite + shadcn-vue SPA
+│   └── desktop/       ← Tauri shell + Bun sidecar packaging
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
 ├── docs/DESIGN.md
@@ -36,6 +37,9 @@ All commands run from the repo root.
 | Dev backend only | `pnpm dev:backend` |
 | Dev frontend only | `pnpm dev:frontend` |
 | Dev identity provider (local OIDC) | `pnpm dev:idp` |
+| Desktop app (Tauri, starts the Bun backend) | `pnpm desktop:dev` |
+| Build desktop app (AppImage on Linux, NSIS on Windows) | `pnpm desktop:build` |
+| Cut a desktop release | `just release major\|minor\|patch` |
 | Type-check both | `pnpm typecheck` |
 | Type-check backend | `pnpm typecheck:backend` |
 | Type-check frontend | `pnpm typecheck:frontend` |
@@ -46,7 +50,7 @@ All commands run from the repo root.
 | Check formatting | `pnpm format:check` |
 | Build both | `pnpm build` |
 | Run the whole gate in Nix (types, lint, format, build, e2e) | `nix flake check` |
-| Dev shell with Node, Bun, pnpm and Chromium | `nix develop` |
+| Dev shell with Node, Bun, Rust/Tauri, pnpm and Chromium | `nix develop` |
 | DB migration push | `pnpm db:push` |
 | DB studio (UI) | `pnpm db:studio` |
 | Add shadcn component | `pnpx shadcn-vue@latest add <name> -y` (from `packages/frontend`) |
@@ -61,7 +65,3 @@ All commands run from the repo root.
   - `ci: Fix it`
   - `agents: Update AGENTS.md`
 - Lowercase after the colon, imperative mood, no period at the end.
-- When committing, add Deepseek V4 Pro as a co-author:
-  ```
-  Co-authored-by: Deepseek V4 Pro (via Reasonix) <deepseek@deepseek.com>
-  ```

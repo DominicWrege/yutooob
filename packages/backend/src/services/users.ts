@@ -38,6 +38,56 @@ function displayName(identity: OidcIdentity): string {
   return identity.username ?? fromEmail ?? `user-${identity.subject.slice(0, 8)}`;
 }
 
+const LOCAL_ISSUER = "local";
+const LOCAL_SUBJECT = "desktop";
+
+let localUserPromise: Promise<UserRow> | null = null;
+
+async function findOrCreateLocalUser(): Promise<UserRow> {
+  const [existing] = await db
+    .select()
+    .from(users)
+    .where(and(eq(users.issuer, LOCAL_ISSUER), eq(users.subject, LOCAL_SUBJECT)))
+    .limit(1);
+  if (existing) return existing;
+
+  const now = new Date().toISOString();
+  await db
+    .insert(users)
+    .values({
+      issuer: LOCAL_ISSUER,
+      subject: LOCAL_SUBJECT,
+      email: null,
+      username: "local",
+      name: "Local user",
+      groups: "[]",
+      createdAt: now,
+      updatedAt: now,
+      lastLoginAt: now,
+    })
+    .onConflictDoNothing();
+
+  const [created] = await db
+    .select()
+    .from(users)
+    .where(and(eq(users.issuer, LOCAL_ISSUER), eq(users.subject, LOCAL_SUBJECT)))
+    .limit(1);
+  if (!created) throw new Error("Could not create the local desktop user");
+  return created;
+}
+
+/**
+ * The single local account used by the desktop build. It is cached for the
+ * lifetime of the process, and the insert is idempotent if two requests race.
+ */
+export function ensureLocalUser(): Promise<UserRow> {
+  localUserPromise ??= findOrCreateLocalUser().catch((err) => {
+    localUserPromise = null;
+    throw err;
+  });
+  return localUserPromise;
+}
+
 /** Create or refresh the local mirror of an Authelia user. */
 export async function upsertUser(identity: OidcIdentity): Promise<UserRow> {
   const now = new Date().toISOString();

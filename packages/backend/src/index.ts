@@ -1,8 +1,11 @@
 import { maxHeaderSize } from "node:http";
+import { existsSync, statSync } from "node:fs";
+import { extname, join } from "node:path";
 
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { config } from "./config.js";
 import { auth } from "./routes/auth.js";
 import { youtube } from "./routes/youtube.js";
@@ -17,6 +20,7 @@ import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
 import { warmChannelUploads } from "./services/channelUploads.js";
 import { listAllSubscribedChannelIds } from "./services/subscriptions.js";
+import { ensureLocalUser } from "./services/users.js";
 import { DEFAULT_MAX_RESPONSE_HEADERS } from "./lib/httpText.js";
 import { logger } from "./lib/logger.js";
 import { HttpError } from "./lib/errors.js";
@@ -108,6 +112,26 @@ app.get("/api/config", (c) =>
 // Health check
 app.get("/api/health", (c) => c.json({ status: "ok" }));
 
+// The desktop shell serves the already-built SPA from the local backend, making
+// every API and proxied segment request same-origin. Only navigations fall back
+// to index.html; a missing asset or API path stays a 404.
+const frontendDir = config.frontendDir;
+if (frontendDir) {
+  const staticFiles = serveStatic({
+    root: frontendDir,
+    rewriteRequestPath: (path) => {
+      const candidate = join(frontendDir, path);
+      if (existsSync(candidate) && statSync(candidate).isFile()) return path;
+      return extname(path) ? path : "/index.html";
+    },
+  });
+
+  app.get("*", async (c, next) => {
+    if (c.req.path === "/api" || c.req.path.startsWith("/api/")) return next();
+    return staticFiles(c, next);
+  });
+}
+
 // Start server
 async function start(): Promise<void> {
   logger.info(
@@ -115,7 +139,7 @@ async function start(): Promise<void> {
     "starting backend",
   );
 
-  if (!config.oidc.clientSecret) {
+  if (!config.local && !config.oidc.clientSecret) {
     logger.warn("OIDC_CLIENT_SECRET is not set; sign-in will fail until the client is configured");
   }
 
@@ -130,6 +154,10 @@ async function start(): Promise<void> {
   if (config.runMigrations) {
     await migrateToLatest();
     logger.info("database migrations applied");
+  }
+
+  if (config.local) {
+    await ensureLocalUser();
   }
 
   // Pre-warm the YouTube.js session

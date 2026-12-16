@@ -39,6 +39,8 @@ function safeReturnTo(value: string | undefined): string {
 
 // GET /api/auth/login — start the OIDC authorization code flow.
 auth.get("/login", async (c) => {
+  if (config.local) return c.redirect("/", 302);
+
   const pending = {
     state: newState(),
     nonce: newNonce(),
@@ -53,6 +55,8 @@ auth.get("/login", async (c) => {
 
 // GET /api/auth/callback — verify state, exchange the code, start a session.
 auth.get("/callback", async (c) => {
+  if (config.local) return c.redirect("/", 302);
+
   const pending = await takePendingLogin(c);
   if (!pending) {
     throw new HttpError(
@@ -107,7 +111,7 @@ auth.get("/me", requireAuth, async (c) => {
     clearSessionCookie(c);
     throw new HttpError(401, "Unauthorized", "Session user no longer exists");
   }
-  return c.json({ user: toPublicUser(user) });
+  return c.json({ user: toPublicUser(user), local: config.local });
 });
 
 // POST /api/auth/logout — clear the local session. Authelia advertises no

@@ -1619,6 +1619,27 @@ compose does) so rate limits key on the forwarded client address. Register
 `https://<host>/api/auth/callback` on the Authelia client, and set
 `OIDC_REDIRECT_URI` to the same value.
 
+### Desktop app
+
+The Tauri app is a shell around the same backend and SPA. On start it picks a
+free loopback port, spawns the Bun backend as a sidecar (or, during `tauri dev`,
+the workspace Bun binary), and waits for it to listen. The window then loads
+`http://127.0.0.1:<port>`, and the backend serves the built SPA from
+`FRONTEND_DIR`. Keeping the SPA and API on the same origin means the existing
+fetch calls, proxy URLs, and cookies need no desktop-specific branch.
+
+Desktop mode sets `YUTOOOB_LOCAL=true`. The backend then skips OIDC, creates one
+stable local user, and lets the normal per-user routes use that account. The
+database lives under the Tauri app-data directory. `pnpm desktop:dev` builds and
+stages the assets, then runs Tauri; `pnpm desktop:build` stages the production
+backend tree, SPA, and platform Bun binary as a Tauri sidecar before bundling.
+On Linux the bundle target is an AppImage; on Windows it is an NSIS `.exe`
+installer. Pushing a `v*` tag runs `.github/workflows/release-desktop.yml` on
+Ubuntu and Windows, which attaches both to the GitHub release; the tag must
+match the desktop app version. `just release major|minor|patch` bumps the
+desktop version, commits it, tags it, and pushes the commit and tag to
+GitLab (`origin`), which auto-pushes them to GitHub.
+
 ### Rate limits
 
 Each API group has its own fixed window per client — `RATE_LIMIT_MAX` requests
