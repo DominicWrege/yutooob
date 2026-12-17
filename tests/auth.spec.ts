@@ -53,6 +53,30 @@ test.describe("Auth (OIDC)", () => {
     expect(res.status()).toBe(204);
   });
 
+  test("local mode shows no account menu or sign-in control", async ({ page }) => {
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({
+        json: {
+          user: {
+            id: 1,
+            username: "local",
+            email: null,
+            name: "Local user",
+            groups: [],
+            createdAt: "2026-01-01T00:00:00.000Z",
+          },
+          local: true,
+        },
+      }),
+    );
+
+    await page.goto("/");
+    // The authenticated navbar only appears after `/api/auth/me` resolves.
+    await expect(page.getByRole("link", { name: "History" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Account menu for Local user" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Sign in" })).toHaveCount(0);
+  });
+
   test("signs in through the provider and exposes the session", async ({ page }) => {
     test.setTimeout(60_000);
 

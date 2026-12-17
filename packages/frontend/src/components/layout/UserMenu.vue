@@ -32,7 +32,9 @@ async function signOut(): Promise<void> {
 </script>
 
 <template>
-  <div class="flex shrink-0 items-center justify-end">
+  <!-- Local mode is the single-user desktop app: there is no account to sign
+       in or out of, so the avatar would only open an empty menu. -->
+  <div v-if="!auth.local" class="flex shrink-0 items-center justify-end">
     <DropdownMenu v-if="auth.user" :modal="false">
       <DropdownMenuTrigger as-child>
         <Button
