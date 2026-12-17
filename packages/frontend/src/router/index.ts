@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory, type RouteLocationRaw } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
+import { basePath } from "@/lib/basePath";
 import { DEFAULT_LANDING_URL, loadClientConfig } from "@/lib/clientConfig";
 
 /**
@@ -7,7 +8,7 @@ import { DEFAULT_LANDING_URL, loadClientConfig } from "@/lib/clientConfig";
  * needs a component, and a stub keeps the landing decision in one place.
  */
 const router = createRouter({
-  history: createWebHistory(),
+  history: createWebHistory(basePath),
   routes: [
     {
       path: "/",

@@ -1,6 +1,7 @@
 import type { SponsorBlockResponse } from "@/types";
+import { apiBase } from "@/lib/basePath";
 
-const BASE_URL = "/api";
+const BASE_URL = apiBase;
 
 /** An HTTP failure that keeps the status, so callers can react to 410/400. */
 export class ApiError extends Error {

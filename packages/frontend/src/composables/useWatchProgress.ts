@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { api, ApiError } from "@/lib/api";
 import type { WatchProgress } from "@/types";
+import { apiBase } from "@/lib/basePath";
 
 /** A saved position closer than this to the start is not worth resuming. */
 export const RESUME_MIN_SECONDS = 5;
@@ -56,7 +57,7 @@ export function useWatchProgress() {
    */
   function saveOnLeave(videoId: string, position: number, duration: number): void {
     if (unavailable.value || !Number.isFinite(position) || position < 1) return;
-    void fetch(`/api/progress/${encodeURIComponent(videoId)}`, {
+    void fetch(`${apiBase}/progress/${encodeURIComponent(videoId)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ position, duration: Number.isFinite(duration) ? duration : 0 }),

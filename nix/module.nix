@@ -28,7 +28,23 @@ let
     ];
 
   redirectUri =
-    if cfg.oidc.redirectUri != null then cfg.oidc.redirectUri else "${cfg.publicUrl}/api/auth/callback";
+    if cfg.oidc.redirectUri != null then
+      cfg.oidc.redirectUri
+    else
+      "${cfg.publicUrl}${cfg.basePath}api/auth/callback";
+
+  # The SPA with index.html's <base href> set to basePath, placed under that
+  # prefix so a plain `root` serves it.
+  webRoot = pkgs.runCommand "yutooob-web-root" { } ''
+    dir="$out${lib.removeSuffix "/" cfg.basePath}"
+    mkdir -p "$dir"
+    for entry in ${cfg.package}/share/yutooob/web/*; do
+      ln -s "$entry" "$dir/"
+    done
+    rm "$dir/index.html"
+    sed 's|<base href="/"|<base href="${cfg.basePath}"|' \
+      ${cfg.package}/share/yutooob/web/index.html > "$dir/index.html"
+  '';
 
   # /var/lib is where systemd's StateDirectory lives; anywhere else the module
   # creates the directory itself and grants write access through the unit's
@@ -78,6 +94,29 @@ in
       description = ''
         Origin the browser reaches Yutooob at, without a trailing slash. Used for
         CORS and as the default OIDC redirect target.
+      '';
+    };
+
+    basePath = mkOption {
+      type = types.strMatching "(/[A-Za-z0-9._~-]+)*/";
+      default = "/";
+      example = "/youtube/";
+      description = ''
+        Path prefix Yutooob is served under, with leading and trailing slash,
+        for hosting below a path such as <literal>https://example.com/youtube/</literal>.
+        A reverse proxy in front must pass the prefix through unchanged.
+      '';
+    };
+
+    webRoot = mkOption {
+      type = types.package;
+      readOnly = true;
+      default = webRoot;
+      defaultText = literalExpression "the SPA prepared for basePath";
+      description = ''
+        Directory to serve with your own web server when
+        <literal>web.enable</literal> is off. It holds the SPA under
+        <literal>basePath</literal>, so use it as the document root.
       '';
     };
 
@@ -160,7 +199,7 @@ in
       redirectUri = mkOption {
         type = types.nullOr types.str;
         default = null;
-        description = "OIDC redirect URI. Defaults to <literal>publicUrl</literal> + <literal>/api/auth/callback</literal>.";
+        description = "OIDC redirect URI. Defaults to <literal>publicUrl</literal> + <literal>basePath</literal> + <literal>api/auth/callback</literal>.";
       };
 
       scope = mkOption {
@@ -245,9 +284,9 @@ in
           Serve the built SPA and proxy <literal>/api</literal> through nginx.
           Off by default: many hosts already run Caddy, Traefik or something else
           as their only reverse proxy, and turning nginx on unasked is a surprise.
-          With this off, point your own web server at
-          <literal>''${package}/share/yutooob/web</literal> — see the README for a
-          Caddy example.
+          With this off, use <literal>webRoot</literal> as your own web server's
+          document root and proxy <literal>''${basePath}api/</literal> to the
+          backend.
         '';
       };
 
@@ -350,6 +389,10 @@ in
         message = "services.yutooob.session.secretFile must be an absolute path (a relative one is copied into the Nix store).";
       }
       {
+        assertion = !lib.hasInfix "/./" cfg.basePath && !lib.hasInfix "/../" cfg.basePath;
+        message = "services.yutooob.basePath must not contain . or .. segments.";
+      }
+      {
         assertion = cfg.publicUrl != "http://localhost";
         message = "Set services.yutooob.publicUrl to the origin the browser uses; CORS and the OIDC redirect URI derive from it.";
       }
@@ -388,6 +431,7 @@ in
         # A fresh volume has no tables; migrations are idempotent.
         RUN_MIGRATIONS = "true";
         CORS_ORIGIN = cfg.publicUrl;
+        BASE_PATH = cfg.basePath;
         # Rate limits key on the real client only if the proxy is believed.
         TRUST_PROXY = lib.boolToString cfg.trustProxy;
         SESSION_TTL = cfg.session.ttl;
@@ -469,20 +513,25 @@ in
 
         inherit (cfg.web) enableACME forceSSL;
 
-        root = mkDefault "${cfg.package}/share/yutooob/web";
+        root = mkDefault cfg.webRoot;
 
-        locations."/" = {
-          tryFiles = "$uri $uri/ /index.html";
+        # Relative, so "/youtube" -> "/youtube/" keeps the scheme of a proxy in front.
+        extraConfig = ''
+          absolute_redirect off;
+        '';
+
+        locations."${cfg.basePath}" = {
+          tryFiles = "$uri $uri/ ${cfg.basePath}index.html";
         };
 
         # Vite names assets by content hash, so they never change.
-        locations."/assets/" = {
+        locations."${cfg.basePath}assets/" = {
           extraConfig = ''
             add_header Cache-Control "public, max-age=31536000, immutable";
           '';
         };
 
-        locations."/api/" = {
+        locations."${cfg.basePath}api/" = {
           proxyPass = "http://127.0.0.1:${toString cfg.port}";
           # Video segments come back through /api/proxy: do not let nginx
           # buffer or time out a long stream.

@@ -1,7 +1,8 @@
+import { apiBase } from "@/lib/basePath";
 import { checkExtension } from "@/utils/helpers";
 
 /** Same-origin proxy exposed by the backend; Vite forwards /api in dev. */
-const PROXY_PATH = "/api/proxy";
+const PROXY_PATH = `${apiBase}/proxy`;
 
 /**
  * Route a googlevideo URL through the backend proxy.

@@ -6,6 +6,7 @@ import { Flame, History, Info, ListVideo, Moon, Settings, Sun, Users } from "@lu
 import SearchBox from "@/components/layout/SearchBox.vue";
 import UserMenu from "@/components/layout/UserMenu.vue";
 import { useTheme } from "@/composables/useTheme";
+import { basePath } from "@/lib/basePath";
 import { leavePage } from "@/lib/navigation";
 import { useAuthStore } from "@/stores/auth";
 
@@ -33,7 +34,7 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
     <template v-if="isMobile">
       <div class="flex h-14 items-center gap-2 px-4">
         <RouterLink to="/" class="flex shrink-0 items-center" aria-label="Yutooob">
-          <img src="/favicon.svg" alt="" class="h-8 w-8" />
+          <img :src="`${basePath}favicon.svg`" alt="" class="h-8 w-8" />
         </RouterLink>
 
         <nav class="flex items-center gap-1 shrink-0">
@@ -116,7 +117,7 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
     <div v-else class="flex h-full items-center gap-4 px-6">
       <!-- Logo -->
       <RouterLink to="/" class="flex items-center gap-2 font-bold text-xl shrink-0">
-        <img src="/favicon.svg" alt="" class="h-8 w-8" />
+        <img :src="`${basePath}favicon.svg`" alt="" class="h-8 w-8" />
         <span>Yutooob</span>
       </RouterLink>
 

@@ -16,6 +16,7 @@ services:
       DATABASE_PATH: /data/yutooob.db
       RUN_MIGRATIONS: "true"
       CORS_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      BASE_PATH: ${BASE_PATH:-/}
       TRUST_PROXY: "true"
       OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env}
       OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:?set OIDC_CLIENT_ID in .env}
@@ -30,6 +31,8 @@ services:
     restart: unless-stopped
     ports:
       - "${PORT:-8080}:80"
+    environment:
+      BASE_PATH: ${BASE_PATH:-/}
     depends_on:
       - backend
 

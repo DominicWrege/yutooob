@@ -1,5 +1,5 @@
 import { maxHeaderSize } from "node:http";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, join } from "node:path";
 
 import { Hono } from "hono";
@@ -24,6 +24,7 @@ import { ensureLocalUser } from "./services/users.js";
 import { DEFAULT_MAX_RESPONSE_HEADERS } from "./lib/httpText.js";
 import { logger } from "./lib/logger.js";
 import { HttpError } from "./lib/errors.js";
+import { injectBaseHref } from "./lib/basePath.js";
 import { isValidLandingUrl } from "./lib/landingUrl.js";
 import { rateLimit } from "./middleware/rateLimit.js";
 
@@ -41,7 +42,13 @@ if (maxHeaderSize < DEFAULT_MAX_RESPONSE_HEADERS) {
   );
 }
 
-const app = new Hono();
+const root = new Hono();
+// Every route below is registered under BASE_PATH.
+const app = config.basePath === "/" ? root : root.basePath(config.basePath.slice(0, -1));
+
+if (config.basePath !== "/") {
+  root.get(config.basePath.slice(0, -1), (c) => c.redirect(config.basePath, 301));
+}
 
 // Global CORS for API routes
 app.use(
@@ -117,25 +124,36 @@ app.get("/api/health", (c) => c.json({ status: "ok" }));
 // to index.html; a missing asset or API path stays a 404.
 const frontendDir = config.frontendDir;
 if (frontendDir) {
-  const staticFiles = serveStatic({
-    root: frontendDir,
-    rewriteRequestPath: (path) => {
-      const candidate = join(frontendDir, path);
-      if (existsSync(candidate) && statSync(candidate).isFile()) return path;
-      return extname(path) ? path : "/index.html";
-    },
-  });
+  const indexHtml = injectBaseHref(
+    readFileSync(join(frontendDir, "index.html"), "utf8"),
+    config.basePath,
+  );
+  const toFilePath = (path: string) => `/${path.slice(config.basePath.length)}`;
+  const isFile = (filePath: string) => {
+    const candidate = join(frontendDir, filePath);
+    return existsSync(candidate) && statSync(candidate).isFile();
+  };
+  const staticFiles = serveStatic({ root: frontendDir, rewriteRequestPath: toFilePath });
 
   app.get("*", async (c, next) => {
-    if (c.req.path === "/api" || c.req.path.startsWith("/api/")) return next();
-    return staticFiles(c, next);
+    const filePath = toFilePath(c.req.path);
+    if (filePath === "/api" || filePath.startsWith("/api/")) return next();
+    if (filePath !== "/index.html" && isFile(filePath)) return staticFiles(c, next);
+    if (extname(filePath) && filePath !== "/index.html") return next();
+    // index.html is served from memory with the configured <base href>.
+    return c.html(indexHtml, 200, { "Cache-Control": "no-cache" });
   });
 }
 
 // Start server
 async function start(): Promise<void> {
   logger.info(
-    { host: config.host, port: config.port, oidcIssuer: config.oidc.issuer },
+    {
+      host: config.host,
+      port: config.port,
+      basePath: config.basePath,
+      oidcIssuer: config.oidc.issuer,
+    },
     "starting backend",
   );
 

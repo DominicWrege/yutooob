@@ -128,7 +128,7 @@ const credits: Credit[] = [
               >MIT License</a
             >. That covers this application; the bundled dependencies keep their own licences, and
             their texts are generated into
-            <a href="/licenses.txt" class="text-foreground underline underline-offset-4"
+            <a href="licenses.txt" class="text-foreground underline underline-offset-4"
               >/licenses.txt</a
             >
             at build time.
@@ -186,7 +186,7 @@ const credits: Credit[] = [
           <a :href="sourceUrl" target="_blank" rel="noreferrer noopener" class="hover:underline"
             >Source</a
           >
-          <a href="/licenses.txt" class="hover:underline">Third-party licences</a>
+          <a href="licenses.txt" class="hover:underline">Third-party licences</a>
           <RouterLink to="/" class="hover:underline">Back to Yutooob</RouterLink>
         </footer>
       </div>

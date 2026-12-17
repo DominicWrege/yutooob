@@ -38,7 +38,7 @@ function nowSeconds(): number {
 const cookieOptions = {
   httpOnly: true,
   sameSite: "Lax" as const,
-  path: "/",
+  path: config.basePath,
   secure: config.session.secure,
 };
 
@@ -79,7 +79,7 @@ export function setSessionCookie(c: Context, token: string): void {
 }
 
 export function clearSessionCookie(c: Context): void {
-  deleteCookie(c, config.session.cookieName, { path: "/" });
+  deleteCookie(c, config.session.cookieName, { path: config.basePath });
 }
 
 export async function setPendingLogin(c: Context, pending: PendingLogin): Promise<void> {
@@ -97,7 +97,7 @@ export async function setPendingLogin(c: Context, pending: PendingLogin): Promis
 /** Read and immediately discard the pending-login cookie (single use). */
 export async function takePendingLogin(c: Context): Promise<PendingLogin | null> {
   const token = getCookie(c, PENDING_COOKIE);
-  deleteCookie(c, PENDING_COOKIE, { path: "/" });
+  deleteCookie(c, PENDING_COOKIE, { path: config.basePath });
   if (!token) return null;
 
   try {
@@ -113,7 +113,7 @@ export async function takePendingLogin(c: Context): Promise<PendingLogin | null>
       state: payload.state,
       nonce: payload.nonce,
       codeVerifier: payload.codeVerifier,
-      returnTo: typeof payload.returnTo === "string" ? payload.returnTo : "/",
+      returnTo: typeof payload.returnTo === "string" ? payload.returnTo : config.basePath,
     };
   } catch {
     return null;

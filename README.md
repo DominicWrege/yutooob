@@ -112,6 +112,38 @@ services.yutooob = {
 Register `https://yutooob.example.com/api/auth/callback` as the redirect URI on
 the OIDC client.
 
+### Below a path
+
+To serve at `https://example.com/youtube/` instead of the root, set
+`basePath`. The redirect URI then becomes
+`https://example.com/youtube/api/auth/callback`.
+
+```nix
+services.yutooob = {
+  enable = true;
+  publicUrl = "https://example.com";
+  basePath = "/youtube/";
+  web.enable = true;
+};
+```
+
+With your own web server instead of `web.enable`, serve
+`config.services.yutooob.webRoot` as the document root and proxy
+`/youtube/api/` to the backend without stripping the prefix.
+
+## Docker
+
+Set `BASE_PATH` in `.env` to serve below a path; both containers read it:
+
+```sh
+PUBLIC_ORIGIN=https://example.com
+BASE_PATH=/youtube/
+OIDC_REDIRECT_URI=https://example.com/youtube/api/auth/callback
+```
+
+A reverse proxy in front (IIS, Caddy, nginx, …) forwards `/youtube/` to the
+web container with the path unchanged.
+
 ## License
 
 Dual-licensed under the [Unlicense](UNLICENSE) or [MIT License](LICENSE-MIT).
