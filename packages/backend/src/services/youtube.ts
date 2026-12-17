@@ -232,6 +232,13 @@ export async function getPlaylistPage(
   const yt = await getInnertube();
   const playlist = await yt.getPlaylist(playlistId);
   const details = normalizePlaylistDetails(playlist.info, playlistId);
+
+  // A channel's auto-generated members-only playlist would page through
+  // hundreds of hidden videos for nothing.
+  if (playlistId.startsWith("UUMO")) {
+    return { playlist: { ...details, videoCount: 0 }, items: [], continuation: null };
+  }
+
   const items = feedVideos(playlist.items, details.channel);
 
   return { playlist: details, items, continuation: saveCursor(playlist, details) };
