@@ -23,6 +23,8 @@ AppImage and a Windows NSIS installer. Older builds are on the
 Each installation is its own self-contained, single-user Yutooob instance: it
 runs the backend locally, keeps a SQLite database in the app data directory, and
 uses one fixed local user, so no server, OIDC provider, or sign-in is needed.
+Release builds check GitHub Releases at startup and offer to install a newer
+version; the app restarts into the update after installing it.
 
 The desktop app is a Tauri shell around the existing app. It starts the Bun
 backend as a sidecar on a random loopback port and loads the SPA from that
@@ -32,6 +34,9 @@ backend, so no server is required and the existing API/player code is unchanged.
 pnpm desktop:dev
 pnpm desktop:build
 ```
+
+Release builds use `pnpm desktop:build:release`, which additionally creates the
+signed updater artifacts and requires `TAURI_SIGNING_PRIVATE_KEY` to be set.
 
 The build stages a Bun sidecar, the production backend tree, and the SPA under
 `packages/desktop/src-tauri/` first. On NixOS, `nix develop` provides Rust and
@@ -50,7 +55,11 @@ just release patch
 The task bumps the desktop version, commits it, tags it, and pushes the commit
 and tag to `origin`; `origin` auto-pushes to GitHub, where the tag starts the
 release workflow. It asks for confirmation first and requires a clean `master`
-branch.
+branch. The update artifacts are signed with the Tauri updater key in the
+`TAURI_SIGNING_PRIVATE_KEY` GitHub Actions secret (plus
+`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when the key is encrypted). The workflow
+uploads the installer `.sig` files and a `latest.json` manifest for the startup
+update check.
 
 ## NixOS
 

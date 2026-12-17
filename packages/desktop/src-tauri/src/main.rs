@@ -33,9 +33,87 @@ fn wait_for_port(port: u16) -> bool {
     false
 }
 
+fn stop_backend(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<BackendChild>() {
+        if let Ok(mut running) = state.0.lock() {
+            if let Some(child) = running.take() {
+                let _ = child.kill();
+            }
+        }
+    }
+}
+
+#[cfg(not(debug_assertions))]
+async fn check_for_updates(app: tauri::AppHandle) {
+    use tauri_plugin_dialog::DialogExt;
+    use tauri_plugin_updater::UpdaterExt;
+
+    let exit_app = app.clone();
+    let updater = match app
+        .updater_builder()
+        .on_before_exit(move || {
+            // Windows kills the app with process::exit after starting the
+            // installer, so the normal exit handler will not stop the Bun
+            // child before its files are replaced.
+            stop_backend(&exit_app);
+        })
+        .build()
+    {
+        Ok(updater) => updater,
+        Err(error) => {
+            eprintln!("[updater] could not configure updater: {error}");
+            return;
+        }
+    };
+
+    let update = match updater.check().await {
+        Ok(Some(update)) => update,
+        Ok(None) => return,
+        Err(error) => {
+            eprintln!("[updater] check failed: {error}");
+            return;
+        }
+    };
+
+    let message = format!(
+        "Yutooob {} is available. Install it now?\n\nYutooob will close while the installer runs.",
+        update.version
+    );
+    let install_app = app.clone();
+    app.dialog()
+        .message(message)
+        .title("Yutooob update available")
+        .buttons(tauri_plugin_dialog::MessageDialogButtons::OkCancelCustom(
+            "Install update".to_string(),
+            "Not now".to_string(),
+        ))
+        .show(move |accepted| {
+            if accepted {
+                tauri::async_runtime::spawn(async move {
+                    install_update(install_app, update).await;
+                });
+            }
+        });
+}
+
+#[cfg(not(debug_assertions))]
+async fn install_update(app: tauri::AppHandle, update: tauri_plugin_updater::Update) {
+    if let Err(error) = update
+        .download_and_install(|_chunk_length, _content_length| {}, || {})
+        .await
+    {
+        eprintln!("[updater] install failed: {error}");
+        return;
+    }
+
+    app.restart();
+}
+
 fn main() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
@@ -113,6 +191,14 @@ fn main() {
             .min_inner_size(960.0, 600.0)
             .build()?;
 
+            #[cfg(not(debug_assertions))]
+            {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    check_for_updates(handle).await;
+                });
+            }
+
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -120,13 +206,7 @@ fn main() {
 
     app.run(|app_handle, event| {
         if let tauri::RunEvent::Exit = event {
-            if let Some(state) = app_handle.try_state::<BackendChild>() {
-                if let Ok(mut running) = state.0.lock() {
-                    if let Some(child) = running.take() {
-                        let _ = child.kill();
-                    }
-                }
-            }
+            stop_backend(app_handle);
         }
     });
 }

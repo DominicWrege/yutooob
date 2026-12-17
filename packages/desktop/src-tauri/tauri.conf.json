@@ -27,5 +27,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDIxNjY1MjM0MTlDOTRFNEUKUldST1Rza1pORkptSVV1dnRPYllLOFROWUVRYWx4dThmcElWTzdCeEIzR1NMS1RwNmpwOGFrMG8K",
+      "endpoints": [
+        "https://github.com/foldu/yutooob/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

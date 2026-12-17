@@ -6,6 +6,7 @@
   "scripts": {
     "desktop:dev": "node scripts/prepare-desktop.mjs && tauri dev",
     "desktop:build": "node scripts/prepare-desktop.mjs && tauri build",
+    "desktop:build:release": "node scripts/prepare-desktop.mjs && tauri build --config src-tauri/tauri.updater.conf.json",
     "tauri": "tauri"
   },
   "devDependencies": {
