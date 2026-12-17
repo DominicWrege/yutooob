@@ -52,6 +52,7 @@ export const useSettingsStore = defineStore("settings", () => {
 
   const sponsorBlock = computed(() => preferences.value.sponsorBlock);
   const player = computed(() => preferences.value.player);
+  const comments = computed(() => preferences.value.comments);
 
   async function load(): Promise<void> {
     if (auth.isAuthenticated) {
@@ -127,6 +128,13 @@ export const useSettingsStore = defineStore("settings", () => {
     });
   }
 
+  async function setDanmakuEnabled(enabled: boolean): Promise<void> {
+    await save({
+      ...preferences.value,
+      comments: { ...preferences.value.comments, danmaku: enabled },
+    });
+  }
+
   // The initial run reads the local copy; the session fetch then flips the
   // auth state and this loads the account's version. Sign-out goes the other way.
   watch(
@@ -139,6 +147,7 @@ export const useSettingsStore = defineStore("settings", () => {
     preferences,
     sponsorBlock,
     player,
+    comments,
     loaded,
     saving,
     source,
@@ -146,6 +155,7 @@ export const useSettingsStore = defineStore("settings", () => {
     save,
     setSponsorBlockEnabled,
     setCategoryEnabled,
+    setDanmakuEnabled,
     setPlayerDefault,
   };
 });

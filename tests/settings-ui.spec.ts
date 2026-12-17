@@ -84,6 +84,28 @@ test.describe("Settings page", () => {
       .toBe("text-heavy");
   });
 
+  test("danmaku comments are off by default and can be enabled", async ({ page }) => {
+    await page.goto("/settings");
+
+    const danmaku = page.getByRole("checkbox", {
+      name: "Show timestamped comments as danmaku",
+    });
+    await expect(danmaku).not.toBeChecked();
+    await danmaku.check();
+
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key) ?? "null")?.comments?.danmaku,
+          SETTINGS_STORAGE_KEY,
+        ),
+      )
+      .toBe(true);
+
+    await page.reload();
+    await expect(danmaku).toBeChecked();
+  });
+
   test("a stored Standard style is read as Text heavy", async ({ page }) => {
     await page.addInitScript((key) => {
       localStorage.setItem(key, JSON.stringify({ player: { style: "standard" } }));

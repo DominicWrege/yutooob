@@ -19,6 +19,7 @@ useLeaveOnOutsideClick(content);
 
 const sponsorBlock = computed(() => settings.sponsorBlock);
 const player = computed(() => settings.player);
+const comments = computed(() => settings.comments);
 
 /** Run a preference write, reporting a failure instead of silently reverting. */
 async function persist(change: () => Promise<void>): Promise<void> {
@@ -65,6 +66,10 @@ function setPlayerStyle(event: Event): void {
 
 function setShowRelatedVideos(enabled: boolean): void {
   void persist(() => settings.setPlayerDefault("relatedVideos", enabled));
+}
+
+function toggleDanmaku(enabled: boolean): void {
+  void persist(() => settings.setDanmakuEnabled(enabled));
 }
 </script>
 
@@ -284,6 +289,31 @@ function setShowRelatedVideos(enabled: boolean): void {
               Display the related videos shelf below the player.
             </p>
           </div>
+        </section>
+
+        <section class="mt-6 rounded-xl border p-5">
+          <h2 class="font-semibold">Comments</h2>
+          <p class="mt-1 text-sm text-muted-foreground">
+            Show comments that start with a timestamp, such as
+            <code class="rounded bg-muted px-1 py-0.5">1:23 text</code>, as scrolling danmaku over
+            the video. The comment list then also gets a Timestamped only filter.
+          </p>
+
+          <div class="mt-4 flex items-center gap-2">
+            <input
+              id="comments-danmaku"
+              type="checkbox"
+              class="size-4 shrink-0 accent-primary"
+              :checked="comments.danmaku"
+              @change="toggleDanmaku(($event.target as HTMLInputElement).checked)"
+            />
+            <label for="comments-danmaku" class="text-sm font-medium">
+              Show timestamped comments as danmaku
+            </label>
+          </div>
+          <p class="mt-1 pl-6 text-sm text-muted-foreground">
+            Off by default. Only comments loaded in the comment list are used.
+          </p>
         </section>
       </div>
     </div>

@@ -23,7 +23,12 @@ import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { segmentLabel } from "@/lib/sponsorBlock";
 import { useStoredTheaterMode } from "@/composables/usePlayerStorage";
 import { isExpiredCursor } from "@/lib/api";
-import type { NormalizedPlaylistDetails, NormalizedVideo, NormalizedVideoDetails } from "@/types";
+import type {
+  NormalizedComment,
+  NormalizedPlaylistDetails,
+  NormalizedVideo,
+  NormalizedVideoDetails,
+} from "@/types";
 import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
@@ -31,6 +36,7 @@ import SubscribeButton from "@/components/channel/SubscribeButton.vue";
 import VideoDescription from "@/components/video/VideoDescription.vue";
 import RelatedVideos from "@/components/video/RelatedVideos.vue";
 import CommentSection from "@/components/video/CommentSection.vue";
+import DanmakuOverlay from "@/components/video/DanmakuOverlay.vue";
 import PlaybackErrorOverlay from "@/components/video/PlaybackErrorOverlay.vue";
 import PlayerControls from "@/components/video/PlayerControls.vue";
 import PlaylistPanel from "@/components/video/PlaylistPanel.vue";
@@ -41,6 +47,7 @@ const { getVideo, getPlaylist } = useYouTube();
 
 const video = ref<NormalizedVideoDetails | null>(null);
 const error = ref<string | null>(null);
+const loadedComments = ref<NormalizedComment[]>([]);
 
 useDocumentTitle(() => video.value?.title);
 
@@ -109,6 +116,10 @@ function setLoop(enabled: boolean): void {
 
 function setAutoplay(enabled: boolean): void {
   void savePlaybackToggle(() => settings.setPlayerDefault("autoplay", enabled));
+}
+
+function setLoadedComments(items: NormalizedComment[]): void {
+  loadedComments.value = items;
 }
 
 type WebKitVideoElement = HTMLVideoElement & {
@@ -619,6 +630,13 @@ watch(() => route.query.v, loadVideo, { immediate: true });
               "
             >
               <div id="player-container" ref="playerContainer" class="w-full h-full" />
+              <DanmakuOverlay
+                v-if="settings.comments.danmaku && !playerError"
+                :comments="loadedComments"
+                :current-time="playerCurrentTime"
+                :duration="playerDuration"
+                :paused="playerPaused || playerState !== 'playing'"
+              />
               <div
                 v-if="playerState === 'loading'"
                 class="absolute inset-0 z-30 flex items-center justify-center bg-black/60"
@@ -737,7 +755,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 
           <RelatedVideos v-if="settings.player.relatedVideos" :video-id="video.id" />
 
-          <CommentSection :video-id="video.id" @seek="seekTo" />
+          <CommentSection :video-id="video.id" @seek="seekTo" @comments="setLoadedComments" />
         </template>
         <div v-else class="mt-4 space-y-3">
           <Skeleton class="h-6 w-3/4" />

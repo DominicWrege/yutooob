@@ -37,9 +37,15 @@ export interface PlayerDefaults {
   style: PlayerStyle;
 }
 
+export interface CommentPreferences {
+  /** Show timestamped comments as scrolling text over the player. */
+  danmaku: boolean;
+}
+
 export interface Preferences {
   sponsorBlock: SponsorBlockPreferences;
   player: PlayerDefaults;
+  comments: CommentPreferences;
 }
 
 /** Versioned: a future incompatible shape can be ignored instead of misread. */
@@ -119,6 +125,7 @@ export function defaultPreferences(): Preferences {
       relatedVideos: true,
       style: "dominik",
     },
+    comments: { danmaku: false },
   };
 }
 
@@ -135,9 +142,14 @@ export function canonicalCategories(categories: readonly string[]): string[] {
  * rest.
  */
 export function normalisePreferences(value: unknown): Preferences {
-  const source = (value ?? {}) as { sponsorBlock?: unknown; player?: unknown };
+  const source = (value ?? {}) as {
+    sponsorBlock?: unknown;
+    player?: unknown;
+    comments?: unknown;
+  };
 
   const sponsorBlock = (source.sponsorBlock ?? {}) as { enabled?: unknown; categories?: unknown };
+  const comments = (source.comments ?? {}) as { danmaku?: unknown };
   const player = (source.player ?? {}) as {
     quality?: unknown;
     subtitles?: unknown;
@@ -177,5 +189,6 @@ export function normalisePreferences(value: unknown): Preferences {
       style:
         player.style === "text-heavy" || player.style === "standard" ? "text-heavy" : "dominik",
     },
+    comments: { danmaku: comments.danmaku === true },
   };
 }

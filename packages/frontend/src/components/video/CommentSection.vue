@@ -1,19 +1,22 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
+import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from "vue";
 import { ChevronDown, ChevronUp, MessageSquare } from "@lucide/vue";
 import { useYouTube, type CommentSort } from "@/composables/useYouTube";
 import { isExpiredCursor } from "@/lib/api";
+import { parseTimestampedComment } from "@/lib/danmaku";
 import type { NormalizedComment } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
+import { useSettingsStore } from "@/stores/settings";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from "@/components/ui/empty";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import CommentItem from "@/components/video/CommentItem.vue";
 
 const props = defineProps<{ videoId: string }>();
-const emit = defineEmits<{ seek: [seconds: number] }>();
+const emit = defineEmits<{ seek: [seconds: number]; comments: [items: NormalizedComment[]] }>();
 
 const { getComments } = useYouTube();
+const settings = useSettingsStore();
 
 const comments = ref<NormalizedComment[]>([]);
 const continuation = ref<string | null>(null);
@@ -23,8 +26,25 @@ const loading = ref(false);
 const loadingMore = ref(false);
 const error = ref<string | null>(null);
 const collapsed = ref(false);
+const timestampedOnly = ref(false);
 const section = useTemplateRef<HTMLElement>("section");
 const thread = useTemplateRef<HTMLElement>("thread");
+
+const danmakuEnabled = computed(() => settings.comments.danmaku);
+const filteringTimestamped = computed(() => danmakuEnabled.value && timestampedOnly.value);
+const timestampedIds = computed(
+  () =>
+    new Set(
+      comments.value
+        .filter((comment) => parseTimestampedComment(comment.content) !== null)
+        .map((comment) => comment.id),
+    ),
+);
+const visibleComments = computed(() =>
+  filteringTimestamped.value
+    ? comments.value.filter((comment) => timestampedIds.value.has(comment.id))
+    : comments.value,
+);
 
 /** Drops the space a hidden thread leaves behind; see `toggleCollapsed`. */
 let releaseSpace: (() => void) | null = null;
@@ -115,6 +135,7 @@ function setSort(next: CommentSort): void {
 }
 
 watch(() => props.videoId, load, { immediate: true });
+watch(comments, (items) => emit("comments", items), { immediate: true });
 </script>
 
 <template>
@@ -126,6 +147,15 @@ watch(() => props.videoId, load, { immediate: true });
       </h2>
 
       <div class="ml-auto flex items-center gap-1">
+        <Button
+          v-if="danmakuEnabled"
+          :variant="filteringTimestamped ? 'secondary' : 'ghost'"
+          size="sm"
+          :aria-pressed="filteringTimestamped"
+          @click="timestampedOnly = !timestampedOnly"
+        >
+          Timestamped only
+        </Button>
         <Button
           :variant="sort === 'top' ? 'secondary' : 'ghost'"
           size="sm"
@@ -177,19 +207,21 @@ watch(() => props.videoId, load, { immediate: true });
 
       <p v-else-if="error" class="text-sm text-destructive">{{ error }}</p>
 
-      <Empty v-else-if="comments.length === 0" class="border-0 p-4">
+      <Empty v-else-if="visibleComments.length === 0" class="border-0 p-4">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <MessageSquare />
           </EmptyMedia>
-          <EmptyTitle>No comments to show</EmptyTitle>
+          <EmptyTitle>
+            {{ filteringTimestamped ? "No timestamped comments to show" : "No comments to show" }}
+          </EmptyTitle>
         </EmptyHeader>
       </Empty>
 
       <template v-else>
         <ul class="space-y-5">
           <CommentItem
-            v-for="comment in comments"
+            v-for="comment in visibleComments"
             :key="comment.id"
             :comment="comment"
             @seek="emit('seek', $event)"

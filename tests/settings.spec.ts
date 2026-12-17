@@ -19,6 +19,9 @@ const DEFAULT_SETTINGS = {
     relatedVideos: true,
     style: "dominik",
   },
+  comments: {
+    danmaku: false,
+  },
 };
 
 test.describe("Settings API", () => {
@@ -57,6 +60,7 @@ test.describe("Settings API", () => {
           loop: true,
           autoplay: false,
         },
+        comments: { danmaku: true },
       },
     });
     expect(saved.status).toBe(200);
@@ -74,6 +78,7 @@ test.describe("Settings API", () => {
         relatedVideos: true,
         style: "dominik",
       },
+      comments: { danmaku: true },
     });
 
     // The document lives in the database, not in the page: a reload still sees it.

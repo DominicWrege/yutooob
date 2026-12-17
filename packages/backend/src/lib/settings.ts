@@ -37,6 +37,11 @@ export interface UserSettings {
     /** Player control layout: the default Dominik bar or the text-heavy bar. */
     style: PlayerStyle;
   };
+  /** Comment presentation preferences. */
+  comments: {
+    /** Show timestamped comments as scrolling text over the player. */
+    danmaku: boolean;
+  };
 }
 
 export const QUALITY_PREFERENCES = ["auto", "1080p", "720p", "480p", "360p"] as const;
@@ -69,6 +74,7 @@ export function defaultSettings(): UserSettings {
       relatedVideos: true,
       style: "dominik",
     },
+    comments: { danmaku: false },
   };
 }
 
@@ -116,6 +122,11 @@ export const settingsBodySchema = z.object({
       relatedVideos: true,
       style: "dominik",
     }),
+  comments: z
+    .object({
+      danmaku: z.boolean().default(false),
+    })
+    .default({ danmaku: false }),
 });
 
 /** Canonical order, deduplicated; the settings page can send any order. */
@@ -142,6 +153,9 @@ export function normaliseSettings(value: unknown): UserSettings {
       autoplay: parsed.player.autoplay,
       relatedVideos: parsed.player.relatedVideos,
       style: parsed.player.style,
+    },
+    comments: {
+      danmaku: parsed.comments.danmaku,
     },
   };
 }

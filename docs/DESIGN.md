@@ -328,6 +328,15 @@ endpoints do not carry:
 A video whose comments are turned off answers `200` with an empty page rather
 than an error, so the SPA shows "no comments" instead of a failure.
 
+**Timestamped comments and danmaku.** A comment is classified as timestamped
+only when its text starts with a valid `m:ss` or `h:mm:ss` timestamp followed by
+text; the convention (`1:23 the chorus`) is what the filtering relies on.
+Viewers can opt in to `comments.danmaku` (off by default) to show those comments
+as scrolling danmaku over the player. The comment list then offers a
+`Timestamped only` filter. The overlay uses the comments already loaded by the
+comment section (including pages added with Load more), so it adds no comment
+requests of its own; it pauses with the player and clears on seeks.
+
 **Watch-page recommendations.** The watch page's "next" feed rides along with
 the video details call, so `/youtube/related/:videoId` re-reads the same watch
 page and normalises its `watch_next_feed`. That feed now answers `LockupView`
@@ -800,7 +809,7 @@ filters with the viewer's list, so only the master switch changes what is
 requested. `PUT` replaces the document rather than merging fields — two open
 tabs toggling different switches should not interleave partial writes.
 
-The document has two groups. `sponsorBlock` is the master switch and the
+The document has three groups. `sponsorBlock` is the master switch and the
 categories to skip. `player` holds the defaults a video starts with and the
 player's sticky toggles:
 
@@ -814,6 +823,10 @@ player's sticky toggles:
 | `autoplay` | boolean | Start playing when the video is ready; otherwise the first frame waits |
 | `relatedVideos` | boolean | Show the related videos shelf below the player |
 | `style` | `dominik` (default) or `text-heavy` | Which control bar to render; the old `standard` value is read as `text-heavy` |
+
+`comments` holds comment presentation. Its `danmaku` boolean is off by default;
+when enabled it shows comments that begin with a timestamp as scrolling text
+over the player and adds the `Timestamped only` filter to the comment list.
 
 The server validates the same fields (a bad speed or an unknown quality answers
 `400`), so a tampered `localStorage` document can only choose from the real
