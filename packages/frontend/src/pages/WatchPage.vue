@@ -61,6 +61,7 @@ const {
   error: playerError,
   errorReport: playerErrorReport,
   state: playerState,
+  loadedVideoId: playerVideoId,
   paused: playerPaused,
   currentTime: playerCurrentTime,
   duration: playerDuration,
@@ -407,6 +408,20 @@ const toast = useToast();
 // after a reload, on another device, on another day — continues where it
 // stopped instead of starting over.
 const watchProgress = useWatchProgress();
+
+/** One saved-position read per video, shared by the player start and the resume toast. */
+let savedPositionRead: { id: string; position: Promise<number | null> } | null = null;
+
+function savedPosition(id: string): Promise<number | null> {
+  if (savedPositionRead?.id !== id) {
+    savedPositionRead = {
+      id,
+      position: watchProgress.load(id).then((saved) => saved?.positionSeconds ?? null),
+    };
+  }
+  return savedPositionRead.position;
+}
+
 const resumeAt = ref<number | null>(null);
 /** The video whose saved position has been read, so the seek can wait for it. */
 const progressReadyFor = ref<string | null>(null);
@@ -427,10 +442,10 @@ watch(
     lastSavedAt = 0;
     if (!id) return;
 
-    void watchProgress.load(id).then((saved) => {
+    void savedPosition(id).then((position) => {
       // A slow read must not apply to the video opened after it.
       if (videoId.value !== id) return;
-      resumeAt.value = saved?.positionSeconds ?? null;
+      resumeAt.value = position;
       progressReadyFor.value = id;
     });
   },
@@ -441,9 +456,12 @@ watch(
  * Seek once the player knows the video's duration and the saved position has
  * arrived; a seek before the manifest is ready would be thrown away.
  */
-watch([playerState, playerDuration, progressReadyFor], () => {
+watch([playerState, playerDuration, progressReadyFor, playerVideoId], () => {
   const id = videoId.value;
   if (!id || resumedFor.value === id || progressReadyFor.value !== id) return;
+  // Until the new manifest is loaded, state and duration still describe the
+  // previous video; seeking now would move that one instead.
+  if (playerVideoId.value !== id) return;
   if (playerState.value !== "playing" && playerState.value !== "paused") return;
   if (playerDuration.value <= 0) return;
 
@@ -451,7 +469,10 @@ watch([playerState, playerDuration, progressReadyFor], () => {
   const target = resumeAt.value;
   if (target === null || target >= playerDuration.value - RESUME_END_MARGIN_SECONDS) return;
 
-  seekTo(target);
+  // The player normally starts at the saved position already; seek only when
+  // the progress read was too slow for that.
+  const position = mediaElement.value?.currentTime ?? 0;
+  if (Math.abs(position - target) > 2) seekTo(target);
   toast.show(`Resumed at ${formatDuration(target)}`, "info", {
     action: { label: "Start over", run: () => seekTo(0) },
   });
@@ -608,7 +629,7 @@ async function loadVideo() {
   // metadata response used to serialize two independent network paths.
   await nextTick();
   if (route.query.v !== id) return;
-  void loadPlayer(id);
+  void loadPlayer(id, { startTime: savedPosition(id) });
 
   try {
     const data = await getVideo(id);
