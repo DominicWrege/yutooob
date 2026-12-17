@@ -51,6 +51,8 @@ let
   };
 
   nginxConfig = pkgs.writeText "yutooob-nginx.conf" ''
+    # fakeNss has no "nogroup", nginx's built-in default for workers.
+    user nobody nobody;
     worker_processes auto;
     pid /tmp/nginx.pid;
     error_log stderr notice;
