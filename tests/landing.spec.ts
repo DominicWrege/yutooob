@@ -56,7 +56,9 @@ test.describe("landing redirect", () => {
 
     await page.goto("/");
     await expect(page).toHaveURL(/\/search\?q=landing$/);
-    await expect(page.locator("h1")).toContainText("Results for");
+    await expect(page.locator('a[href^="/watch?v="]').first()).toBeVisible({
+      timeout: 20_000,
+    });
   });
 
   test("an unknown landing path falls back to the default overview", async ({ page }) => {

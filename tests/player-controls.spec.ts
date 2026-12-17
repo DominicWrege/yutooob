@@ -692,6 +692,21 @@ test.describe("Player controls", () => {
     // The boundaries are painted between the progress and playhead layers.
     await expect(page.getByTestId("chapter-marker")).toHaveCount(2);
 
+    // Hovering the timeline labels the chapter under the cursor.
+    const track = page.getByTestId("player-seek");
+    const trackBox = (await track.boundingBox())!;
+    const hoverAt = (ratio: number) =>
+      track.hover({ position: { x: trackBox.width * ratio, y: trackBox.height / 2 } });
+    const tooltip = page.getByTestId("chapter-tooltip");
+    await hoverAt(0.5);
+    await expect(tooltip).toContainText("The middle");
+    await hoverAt(0.9);
+    await expect(tooltip).toContainText("The end");
+    await hoverAt(0.1);
+    await expect(tooltip).toContainText("Opening");
+    await page.mouse.move(10, 10);
+    await expect(tooltip).toHaveCount(0);
+
     await label.click();
     const dialog = page.getByRole("dialog", { name: "Chapters" });
     await expect(dialog).toBeVisible();

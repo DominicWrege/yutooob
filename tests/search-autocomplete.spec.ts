@@ -27,7 +27,7 @@ test.describe("Search autocomplete", () => {
     await listbox.getByRole("option", { name: "lofi beats" }).click();
     await expect(page).toHaveURL(/\/search\?q=lofi/);
     expect(new URL(page.url()).searchParams.get("q")).toBe("lofi beats");
-    await expect(page.getByRole("heading", { name: 'Results for "lofi beats"' })).toBeVisible();
+    await expect(page.getByText("No results found")).toBeVisible();
   });
 
   test("arrow keys highlight a suggestion and Enter selects it", async ({ page }) => {

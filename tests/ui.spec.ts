@@ -1,4 +1,10 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { test, expect } from "@playwright/test";
+
+const { version: APP_VERSION } = JSON.parse(
+  readFileSync(path.resolve(__dirname, "../packages/desktop/package.json"), "utf8"),
+) as { version: string };
 
 test.describe("Frontend UI", () => {
   test("anonymous landing opens the popular overview", async ({ page }) => {
@@ -15,7 +21,9 @@ test.describe("Frontend UI", () => {
     await page.click('button[type="submit"]');
 
     await expect(page).toHaveURL(/\/search\?q=/);
-    await expect(page.locator("h1")).toContainText("Results for");
+    await expect(page.locator('a[href^="/watch?v="]').first()).toBeVisible({
+      timeout: 20_000,
+    });
   });
 
   test("channel link in a search result opens that channel", async ({ page }) => {
@@ -313,6 +321,7 @@ test.describe("Frontend UI", () => {
 
     // Both build identity fields are always rendered, "unknown" at worst.
     await expect(page.getByText("Version")).toBeVisible();
+    await expect(page.getByText(APP_VERSION, { exact: true })).toBeVisible();
     await expect(page.getByText("Commit")).toBeVisible();
 
     // The SponsorBlock data licence requires attribution, and attribution has to

@@ -88,17 +88,17 @@ const credits: Credit[] = [
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-title"
-        class="relative w-full max-w-3xl rounded-xl border bg-background px-6 py-8 shadow-2xl sm:px-8"
+        class="relative w-full max-w-3xl rounded-xl border bg-background px-6 py-6 shadow-2xl sm:px-8"
       >
         <OverlayCloseButton />
         <h1 id="about-title" class="text-3xl font-bold tracking-tight">About Yutooob</h1>
-        <p class="mt-3 text-muted-foreground">
+        <p class="mt-2 text-muted-foreground">
           A self-hosted YouTube frontend. It reaches YouTube through this server and plays video
           over YouTube's own SABR streaming protocol with Shaka Player — no ads, no tracking, and a
           feed made of the channels you asked for.
         </p>
 
-        <section class="mt-10">
+        <section class="mt-6">
           <h2 class="text-lg font-semibold">This build</h2>
           <dl class="mt-3 grid grid-cols-[6rem_1fr] gap-x-4 gap-y-2 text-sm">
             <dt class="text-muted-foreground">Version</dt>
@@ -108,9 +108,9 @@ const credits: Credit[] = [
           </dl>
         </section>
 
-        <section class="mt-10">
+        <section class="mt-6">
           <h2 class="text-lg font-semibold">Licence</h2>
-          <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
+          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
             Yutooob is dual-licensed, at your option, under the
             <a
               :href="`${sourceUrl}/-/blob/master/UNLICENSE`"
@@ -135,16 +135,16 @@ const credits: Credit[] = [
           </p>
         </section>
 
-        <section class="mt-10">
+        <section class="mt-6">
           <h2 class="text-lg font-semibold">Credits</h2>
-          <p class="mt-3 text-sm text-muted-foreground">
+          <p class="mt-2 text-sm text-muted-foreground">
             Yutooob is mostly other people's work, put together.
           </p>
-          <ul class="mt-4 divide-y overflow-hidden rounded-xl border text-sm">
+          <ul class="mt-3 divide-y overflow-hidden rounded-xl border text-sm">
             <li
               v-for="credit in credits"
               :key="credit.name"
-              class="flex flex-col gap-1 px-4 py-3 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+              class="flex flex-col gap-1 px-4 py-2.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
             >
               <div class="min-w-0">
                 <a
@@ -163,7 +163,7 @@ const credits: Credit[] = [
               }}</span>
             </li>
           </ul>
-          <p class="mt-4 text-xs leading-relaxed text-muted-foreground">
+          <p class="mt-3 text-xs leading-relaxed text-muted-foreground">
             SponsorBlock's API and database are licensed CC BY-NC-SA 4.0 by their authors,
             separately from SponsorBlock's own code. Segment data is fetched by this instance's
             server, cached and served to its viewers, and credited here. The NonCommercial clause
@@ -171,9 +171,9 @@ const credits: Credit[] = [
           </p>
         </section>
 
-        <section class="mt-10">
+        <section class="mt-6">
           <h2 class="text-lg font-semibold">Not affiliated with YouTube</h2>
-          <p class="mt-3 text-sm leading-relaxed text-muted-foreground">
+          <p class="mt-2 text-sm leading-relaxed text-muted-foreground">
             YouTube is a trademark of Google LLC. Yutooob is not affiliated with, endorsed by or
             sponsored by YouTube or Google. An instance accesses YouTube on its operator's behalf,
             and YouTube's Terms of Service apply to that use.
@@ -181,7 +181,7 @@ const credits: Credit[] = [
         </section>
 
         <footer
-          class="mt-12 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-6 text-sm text-muted-foreground"
+          class="mt-8 flex flex-wrap items-center gap-x-5 gap-y-2 border-t pt-4 text-sm text-muted-foreground"
         >
           <a :href="sourceUrl" target="_blank" rel="noreferrer noopener" class="hover:underline"
             >Source</a

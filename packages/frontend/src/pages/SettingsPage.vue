@@ -104,7 +104,7 @@ function setShowRelatedVideos(enabled: boolean): void {
         <section class="mt-8 rounded-xl border p-5">
           <h2 class="font-semibold">SponsorBlock</h2>
           <p class="mt-1 text-sm text-muted-foreground">
-            Skip sponsor reads, self-promos, intros and other segments the crowd-sourced
+            Skip sponsor reads and other segments from the crowd-sourced
             <a
               href="https://sponsor.ajay.app"
               target="_blank"
@@ -112,8 +112,7 @@ function setShowRelatedVideos(enabled: boolean): void {
               class="font-medium hover:underline"
               >SponsorBlock</a
             >
-            map knows about. The segments come from this instance, which caches them; your browser
-            never talks to SponsorBlock.
+            map. Fetched by this server, never your browser.
           </p>
 
           <div class="mt-4 flex items-center gap-2">
