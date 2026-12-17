@@ -12,7 +12,7 @@ import {
 import { useRoute, useRouter } from "vue-router";
 import { ListVideo } from "@lucide/vue";
 import { useMediaQuery } from "@vueuse/core";
-import { useYouTube } from "@/composables/useYouTube";
+import { useYouTube, type CommentSort } from "@/composables/useYouTube";
 import { useYoutubePlayer } from "@/composables/useYoutubePlayer";
 import { useSponsorBlock } from "@/composables/useSponsorBlock";
 import { useWatchProgress, RESUME_END_MARGIN_SECONDS } from "@/composables/useWatchProgress";
@@ -23,11 +23,13 @@ import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { segmentLabel } from "@/lib/sponsorBlock";
 import { useStoredTheaterMode } from "@/composables/usePlayerStorage";
 import { isExpiredCursor } from "@/lib/api";
+import { resolveVideoChapters } from "@/lib/chapters";
 import type {
   NormalizedComment,
   NormalizedPlaylistDetails,
   NormalizedVideo,
   NormalizedVideoDetails,
+  NormalizedVideoChapter,
 } from "@/types";
 import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +50,7 @@ const { getVideo, getPlaylist } = useYouTube();
 const video = ref<NormalizedVideoDetails | null>(null);
 const error = ref<string | null>(null);
 const loadedComments = ref<NormalizedComment[]>([]);
+const topComments = ref<NormalizedComment[]>([]);
 
 useDocumentTitle(() => video.value?.title);
 
@@ -118,9 +121,31 @@ function setAutoplay(enabled: boolean): void {
   void savePlaybackToggle(() => settings.setPlayerDefault("autoplay", enabled));
 }
 
-function setLoadedComments(items: NormalizedComment[]): void {
+function setLoadedComments({
+  items,
+  sort,
+}: {
+  items: NormalizedComment[];
+  sort: CommentSort;
+}): void {
   loadedComments.value = items;
+  if (sort === "top" && items.length > 0) topComments.value = items;
 }
+
+/**
+ * Native chapters win. Without them, fall back to a timestamp list in the
+ * description, then to the first top-sorted comment that has one.
+ */
+const chapters = computed<NormalizedVideoChapter[]>(() => {
+  const details = video.value;
+  if (!details) return [];
+  return resolveVideoChapters({
+    native: details.chapters ?? [],
+    description: details.description,
+    comments: topComments.value,
+    duration: details.duration,
+  });
+});
 
 type WebKitVideoElement = HTMLVideoElement & {
   webkitDisplayingFullscreen?: boolean;
@@ -565,6 +590,8 @@ onBeforeUnmount(() => {
 
 async function loadVideo() {
   const id = route.query.v as string;
+  loadedComments.value = [];
+  topComments.value = [];
   if (!id) {
     stop();
     video.value = null;
@@ -661,7 +688,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
                 :audio-tracks="audioTracks"
                 :active-audio-id="activeAudioId"
                 :playback-rate="playbackRate"
-                :chapters="video?.chapters ?? []"
+                :chapters="chapters"
                 :mirror="settings.player.mirror"
                 :loop="settings.player.loop"
                 :autoplay="settings.player.autoplay"

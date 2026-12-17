@@ -1204,6 +1204,13 @@ reads reactive state from `useYoutubePlayer`, which mirrors Shaka's variant, tex
 and audio tracks after every load and on `variantchanged`, `texttrackvisibility`
 and `audiotrackchanged`.
 
+Chapters come from YouTube's chapter markers. If the video has none, the watch
+page parses a chapter list out of the description; without one there, it checks
+the top-sorted comments in order for the first qualifying list. A fallback list
+needs at least two timestamp-and-title lines (`0:00 Introduction`) and is
+converted into ordinary chapter ranges with no thumbnails, so the chapter menu
+uses its compact timestamp rows instead of stills.
+
 The transport buttons (play/pause, previous, next) show their key in a hover
 tooltip that shares the menus' anchor and styling. `usePlayerShortcuts` adds
 Space (play/pause), `]` and `[` (next/previous playlist video), and ←/→ (seek five seconds) on `window`, so they work whatever has focus; it skips text fields,

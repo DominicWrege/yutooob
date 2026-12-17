@@ -13,7 +13,10 @@ import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import CommentItem from "@/components/video/CommentItem.vue";
 
 const props = defineProps<{ videoId: string }>();
-const emit = defineEmits<{ seek: [seconds: number]; comments: [items: NormalizedComment[]] }>();
+const emit = defineEmits<{
+  seek: [seconds: number];
+  comments: [payload: { items: NormalizedComment[]; sort: CommentSort }];
+}>();
 
 const { getComments } = useYouTube();
 const settings = useSettingsStore();
@@ -135,7 +138,7 @@ function setSort(next: CommentSort): void {
 }
 
 watch(() => props.videoId, load, { immediate: true });
-watch(comments, (items) => emit("comments", items), { immediate: true });
+watch(comments, (items) => emit("comments", { items, sort: sort.value }), { immediate: true });
 </script>
 
 <template>
