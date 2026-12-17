@@ -4,9 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "desktop:dev": "node scripts/prepare-desktop.mjs && tauri dev",
-    "desktop:build": "node scripts/prepare-desktop.mjs && tauri build",
-    "desktop:build:release": "node scripts/prepare-desktop.mjs && tauri build --config src-tauri/tauri.updater.conf.json",
+    "desktop:dev": "bun scripts/in-dev-shell.mjs pnpm run desktop:dev:shell",
+    "desktop:dev:shell": "bun scripts/prepare-desktop.mjs && tauri dev",
+    "desktop:build": "bun scripts/prepare-desktop.mjs && tauri build",
+    "desktop:build:release": "bun scripts/prepare-desktop.mjs && tauri build --config src-tauri/tauri.updater.conf.json",
     "tauri": "tauri"
   },
   "devDependencies": {

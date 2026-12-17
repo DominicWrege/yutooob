@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env bun
 /**
  * Stage everything the Tauri shell needs outside of `cargo build`:
  * - the built backend and its production dependency tree,
@@ -53,13 +53,8 @@ for (const entry of [".env", ".env.example", "data"]) {
 }
 cpSync(frontendDist, path.join(resources, "frontend"), { recursive: true });
 
-const bun =
-  process.env.BUN_BIN ||
-  execFileSync(process.platform === "win32" ? "where" : "which", ["bun"], {
-    encoding: "utf8",
-  })
-    .trim()
-    .split(/\r?\n/)[0];
+// This script runs under Bun; `bun` on PATH may be a version-manager shim.
+const bun = process.env.BUN_BIN || process.execPath;
 const targetTriple = execFileSync("rustc", ["--print", "host-tuple"], {
   encoding: "utf8",
 }).trim();
@@ -68,7 +63,7 @@ const binaries = path.join(srcTauri, "binaries");
 mkdirSync(binaries, { recursive: true });
 const sidecar = path.join(binaries, `yutooob-bun-${targetTriple}${extension}`);
 rmSync(sidecar, { force: true });
-cpSync(bun, sidecar);
+cpSync(bun, sidecar, { dereference: true });
 if (process.platform !== "win32") {
   chmodSync(sidecar, 0o755);
 }

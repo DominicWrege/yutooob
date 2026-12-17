@@ -51,6 +51,7 @@ All commands run from the repo root.
 | Build both | `pnpm build` |
 | Run the whole gate in Nix (types, lint, format, build, e2e) | `nix flake check` |
 | Dev shell with Node, Bun, Rust/Tauri, pnpm and Chromium | `nix develop` |
+| Install the CI toolchain versions with mise (optional) | `mise install` |
 | DB migration push | `pnpm db:push` |
 | DB studio (UI) | `pnpm db:studio` |
 | Add shadcn component | `pnpx shadcn-vue@latest add <name> -y` (from `packages/frontend`) |
