@@ -102,6 +102,8 @@ type MenuView = "settings" | "quality" | "subtitles" | "speed" | "volume" | "cha
 
 /** Below this player width the dominik style uses its touch layout. */
 const MOBILE_MAX_WIDTH = 560;
+/** With nothing drawn over the video, Firefox stops repainting parts of it. */
+const KEEP_HIDDEN_BAR_DRAWN = navigator.userAgent.includes("Firefox");
 const SKIP_SECONDS = 10;
 
 const dominik = computed(() => (props.variant ?? "dominik") === "dominik");
@@ -772,13 +774,17 @@ onBeforeUnmount(() => {
   >
     <!-- The bar itself, over a scrim so the white glyphs stay readable. The
          touch layout covers the video but lets taps on empty space through.
-         Hidden, it leaves the render tree once faded: Firefox stops repainting
-         parts of the video under an invisible backdrop-blur. -->
+         Hidden in Firefox, it stays faintly drawn instead of leaving the
+         render tree. -->
     <div
       ref="bar"
       class="transition-[opacity,visibility] duration-200"
       :class="[
-        controlsVisible || menu !== null ? 'visible opacity-100' : 'invisible opacity-0',
+        controlsVisible || menu !== null
+          ? 'visible opacity-100'
+          : KEEP_HIDDEN_BAR_DRAWN
+            ? 'opacity-[0.01]'
+            : 'invisible opacity-0',
         mobile
           ? 'pointer-events-none absolute inset-0 flex flex-col justify-end px-3 pb-3'
           : 'relative px-3 pb-2 pt-8',
