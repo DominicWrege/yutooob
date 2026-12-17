@@ -3,20 +3,9 @@ import { apiBase } from "@/lib/basePath";
 
 let innertubePromise: Promise<Innertube> | null = null;
 
-// Override eval to handle the player JavaScript, as kira does
-// (https://github.com/LuanRT/kira — MIT, Copyright (c) 2025 LuanRT; see
-// docs/NOTICE.md). Without this, the player source evaluation throws
-// "Unterminated string literal".
-Platform.shim.eval = async (
-  data: Types.BuildScriptResult,
-  env: Record<string, Types.VMPrimative>,
-) => {
-  const properties: string[] = [];
-  if (env.n) properties.push(`n: exportedVars.nFunction("${env.n}")`);
-  if (env.sig) properties.push(`sig: exportedVars.sigFunction("${env.sig}")`);
-  const code = `${data.output}\nreturn { ${properties.join(", ")} }`;
-  return new Function(code)();
-};
+// youtubei.js/web ships no JS evaluator. The player script it passes in already
+// ends with `return process(...)`, so it only needs to be run.
+Platform.shim.eval = async (data: Types.BuildScriptResult) => new Function(data.output)();
 
 /** Same-origin proxy exposed by the backend; Vite forwards /api in dev. */
 const PROXY_PATH = `${apiBase}/proxy`;
