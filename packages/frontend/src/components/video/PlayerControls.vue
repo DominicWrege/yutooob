@@ -771,12 +771,14 @@ onBeforeUnmount(() => {
     @dblclick.stop="onDoubleClick"
   >
     <!-- The bar itself, over a scrim so the white glyphs stay readable. The
-         touch layout covers the video but lets taps on empty space through. -->
+         touch layout covers the video but lets taps on empty space through.
+         Hidden, it leaves the render tree once faded: Firefox stops repainting
+         parts of the video under an invisible backdrop-blur. -->
     <div
       ref="bar"
-      class="transition-opacity duration-200"
+      class="transition-[opacity,visibility] duration-200"
       :class="[
-        controlsVisible || menu !== null ? 'opacity-100' : 'opacity-0',
+        controlsVisible || menu !== null ? 'visible opacity-100' : 'invisible opacity-0',
         mobile
           ? 'pointer-events-none absolute inset-0 flex flex-col justify-end px-3 pb-3'
           : 'relative px-3 pb-2 pt-8',
