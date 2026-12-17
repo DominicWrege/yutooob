@@ -16,6 +16,7 @@ import type {
 import { proxySegmentUrl } from "@/streaming/proxyUrl";
 import { Constants } from "youtubei.js/web";
 import { useStoredVolume } from "@/composables/usePlayerStorage";
+import { playbackUnavailableMessage } from "@/lib/playbackAvailability";
 
 export type PlayerState = "idle" | "loading" | "playing" | "paused" | "error";
 
@@ -672,13 +673,19 @@ export function useYoutubePlayer(
         !!info.streaming_data?.server_abr_streaming_url,
       );
       const sd = info.streaming_data;
+      const playability = info.playability_status;
       playbackDiagnostics.pushEvent("info", "video info fetched", {
         hasSabrStreamingUrl: !!sd?.server_abr_streaming_url,
         formats: sd?.adaptive_formats?.length ?? 0,
+        playabilityStatus: playability?.status,
+        playabilityReason: playability?.reason,
       });
 
       if (!sd?.server_abr_streaming_url) {
-        throw new Error("No SABR streaming data available for this video");
+        throw new Error(
+          playbackUnavailableMessage(playability) ??
+            "No SABR streaming data available for this video",
+        );
       }
 
       // The container is Vue's, the <video> is not: if the page swapped the
