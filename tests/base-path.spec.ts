@@ -27,4 +27,11 @@ test.describe("BASE_PATH", () => {
       '<head><base href="/youtube/" /><link href="favicon.svg"></head>',
     );
   });
+
+  test("prefixes the og:image", () => {
+    const html = '<meta property="og:image" content="/og-image.png" />';
+    expect(injectBaseHref(html, "/youtube/")).toBe(
+      '<meta property="og:image" content="/youtube/og-image.png" />',
+    );
+  });
 });

@@ -313,6 +313,27 @@ test.describe("Frontend UI", () => {
     }
   });
 
+  test("the web app manifest and share image are linked and served", async ({ request }) => {
+    const html = await (await request.get("/")).text();
+    expect(html).toContain('<link rel="manifest" href="manifest.webmanifest"');
+    expect(html).toContain('property="og:image" content="/og-image.png"');
+
+    const manifest = await (await request.get("/manifest.webmanifest")).json();
+    expect(manifest.start_url).toBe("./");
+    expect(manifest.display).toBe("standalone");
+    for (const icon of manifest.icons) {
+      const file = await request.get(`/${icon.src}`);
+      expect(file.ok(), icon.src).toBe(true);
+    }
+    expect(manifest.icons.some((icon: { purpose?: string }) => icon.purpose === "maskable")).toBe(
+      true,
+    );
+
+    for (const path of ["/og-image.png", "/sw.js"]) {
+      expect((await request.get(path)).ok(), path).toBe(true);
+    }
+  });
+
   test("the about page carries build identity, licence and credits", async ({ page }) => {
     await page.goto("/about");
 

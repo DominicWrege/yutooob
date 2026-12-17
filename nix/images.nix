@@ -109,7 +109,9 @@ let
         ln -s "$entry" "$html/"
       done
       rm "$html/index.html"
-      sed "s|<base href=\"/\"|<base href=\"$base\"|" ${spa}/index.html > "$html/index.html"
+      sed -e "s|<base href=\"/\"|<base href=\"$base\"|" \
+        -e "s|content=\"/og-image.png\"|content=\"''${base}og-image.png\"|" \
+        ${spa}/index.html > "$html/index.html"
       sed "s|@BASE_PATH@|$base|g" ${nginxConfigTemplate} > /tmp/nginx.conf
 
       exec nginx -c /tmp/nginx.conf

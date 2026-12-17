@@ -1503,7 +1503,10 @@ prefix such as `/youtube/`, decided at start-up rather than at build time:
 - The build uses relative asset URLs, and `index.html` carries
   `<base href="/">`. Whoever serves `index.html` rewrites that to the prefix:
   the backend for `FRONTEND_DIR`, the web image's entrypoint, or the Nix
-  module's `webRoot`.
+  module's `webRoot`. The same rewrite prefixes the root-relative `og:image`,
+  since link preview scrapers ignore `<base href>`.
+- The web app manifest and `sw.js` use relative URLs, so the installed app's
+  scope and start URL are the prefix too.
 - The frontend reads the prefix back from `document.baseURI`
   (`src/lib/basePath.ts`) for the router, API calls and the segment proxy.
 - The backend mounts every route under the prefix and scopes cookies and

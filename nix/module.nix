@@ -42,7 +42,8 @@ let
       ln -s "$entry" "$dir/"
     done
     rm "$dir/index.html"
-    sed 's|<base href="/"|<base href="${cfg.basePath}"|' \
+    sed -e 's|<base href="/"|<base href="${cfg.basePath}"|' \
+      -e 's|content="/og-image.png"|content="${cfg.basePath}og-image.png"|' \
       ${cfg.package}/share/yutooob/web/index.html > "$dir/index.html"
   '';
 
