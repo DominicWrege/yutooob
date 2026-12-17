@@ -72,6 +72,23 @@ export interface UseYoutubePlayerOptions {
   defaults?: () => PlaybackDefaults;
 }
 
+export interface LoadVideoOptions {
+  /** Where to start, in seconds; null or undefined starts at the beginning. */
+  startTime?: Promise<number | null>;
+}
+
+/** How long the manifest load waits for the start position. */
+const START_TIME_WAIT_MS = 500;
+
+/** The promise's value if it settles in time, otherwise null. */
+function settleWithin<T>(promise: Promise<T> | undefined, ms: number): Promise<T | null> {
+  if (!promise) return Promise.resolve(null);
+  return Promise.race([
+    promise.catch(() => null),
+    new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)),
+  ]);
+}
+
 /** Extract a human-readable message from a Shaka error. */
 function shakaErrorMessage(e: any): string {
   if (e instanceof (shaka as any).util.Error) {
@@ -121,6 +138,11 @@ export function useYoutubePlayer(
   const mediaElement = shallowRef<HTMLVideoElement | null>(null);
   const error = ref<string | null>(null);
   const state = ref<PlayerState>("idle");
+  /**
+   * The video whose manifest is loaded. Null while the next one loads, so
+   * callers cannot mistake the previous video's state for the new one's.
+   */
+  const loadedVideoId = ref<string | null>(null);
   /**
    * The copy-pasteable playback report for the current error. Set on every error
    * the player reports; shown by the watch page's overlay.
@@ -612,11 +634,12 @@ export function useYoutubePlayer(
     playbackRate.value = rate;
   }
 
-  async function loadVideo(videoId: string) {
+  async function loadVideo(videoId: string, loadOptions: LoadVideoOptions = {}) {
     // The old video must not keep playing while the next one is fetched and
     // prepared; its media element is reused for the new manifest.
     stop();
     state.value = "loading";
+    loadedVideoId.value = null;
     error.value = null;
     errorReport.value = null;
     currentVideoId = videoId;
@@ -758,7 +781,10 @@ export function useYoutubePlayer(
         console.log("[Player] Shaka attached to video element");
         player.value.configure({
           streaming: {
-            rebufferingGoal: 15,
+            // Start (and resume after a seek) as soon as the element can play,
+            // instead of waiting for 15 seconds of buffer first.
+            rebufferingGoal: 0,
+            bufferingGoal: 15,
             bufferBehind: 30,
             failureCallback: (err: any) => {
               handlePlaybackError(err, "streaming.failureCallback");
@@ -932,13 +958,19 @@ export function useYoutubePlayer(
       // Pass the MIME type explicitly: without it Shaka probes the blob URL
       // with HEAD first, which blob: URLs reject, and the retry delay alone
       // adds more than a second before the manifest is read.
-      await player.value.load(manifestUrl, null, "application/dash+xml");
+      // Start at the saved position rather than loading the opening and then
+      // seeking away from it, which costs a second SABR startup. A slow read
+      // must not hold the video back; the page seeks later in that case.
+      const startTime = await settleWithin(loadOptions.startTime, START_TIME_WAIT_MS);
+      await player.value.load(manifestUrl, startTime, "application/dash+xml");
       console.log("[Player] Manifest loaded, playback started");
 
       // A new manifest resets quality, subtitles, audio and speed; the viewer's
       // defaults are what should win over whatever the previous video had.
       applyDefaults();
 
+      // A newer load may have started while this one awaited the manifest.
+      if (currentVideoId === videoId) loadedVideoId.value = videoId;
       state.value = "playing";
       playbackDiagnostics.pushEvent("state", "playing");
     } catch (e: any) {
@@ -1007,6 +1039,7 @@ export function useYoutubePlayer(
     error,
     errorReport,
     state,
+    loadedVideoId,
     qualityLevels,
     autoQuality,
     activeQualityId,
