@@ -464,6 +464,24 @@ function normalizeShortsLockup(node: any, channel: NormalizedChannelSnippet): No
   };
 }
 
+const MEMBERS_ONLY_STYLE = "BADGE_STYLE_TYPE_MEMBERS_ONLY";
+
+function isMembersOnlyBadge(badge: any): boolean {
+  if (badge?.style === MEMBERS_ONLY_STYLE) return true;
+  const text = badge?.label ?? badge?.text ?? textOf(badge);
+  return typeof text === "string" && /members[ -]only/i.test(text);
+}
+
+/**
+ * Members-only uploads can't be played without a membership. Classic `Video`
+ * renderers flag them in `badges`; `LockupView`s in a metadata row badge.
+ */
+export function isMembersOnly(node: any): boolean {
+  if ((node?.badges ?? []).some(isMembersOnlyBadge)) return true;
+  const rows: any[] = node?.metadata?.metadata?.metadata_rows ?? [];
+  return rows.some((row) => (row?.badges ?? []).some(isMembersOnlyBadge));
+}
+
 /**
  * Normalise any node a feed can hand back, filling in the channel snippet when
  * the node itself does not carry one (channel listings).

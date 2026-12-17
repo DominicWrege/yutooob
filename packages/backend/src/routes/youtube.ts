@@ -11,7 +11,12 @@ import {
   getPlaylistPage,
   getRelatedPage,
 } from "../services/youtube.js";
-import { normalizeCommentsPage, normalizeVideo, normalizeVideoDetails } from "../lib/normalize.js";
+import {
+  isMembersOnly,
+  normalizeCommentsPage,
+  normalizeVideo,
+  normalizeVideoDetails,
+} from "../lib/normalize.js";
 import { logger } from "../lib/logger.js";
 import { continueFeed, saveCursor } from "../services/cursors.js";
 import { getPoToken } from "../services/poToken.js";
@@ -48,7 +53,7 @@ youtube.get("/search", zValidator("query", searchSchema), async (c) => {
     }
 
     const videos = (results.results ?? [])
-      .filter((item: any) => item.type === "Video")
+      .filter((item: any) => item.type === "Video" && !isMembersOnly(item))
       .map((item: any) => normalizeVideo(item));
 
     return c.json({
