@@ -88,7 +88,9 @@ function resolveAppVersion(): string {
   }
 }
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Relative asset URLs resolve against index.html's <base href>.
+  base: command === "build" ? "./" : "/",
   plugins: [vue(), tailwindcss(), thirdPartyLicenses()],
   define: {
     // Playback error reports embed these so a pasted report identifies the
@@ -110,4 +112,4 @@ export default defineConfig({
       },
     },
   },
-});
+}));

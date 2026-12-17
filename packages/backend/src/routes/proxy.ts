@@ -3,6 +3,7 @@ import { Agent, request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 
 import { Hono } from "hono";
+import { config } from "../config.js";
 import { DEFAULT_MAX_RESPONSE_HEADERS } from "../lib/httpText.js";
 import { logger } from "../lib/logger.js";
 
@@ -35,7 +36,7 @@ import { logger } from "../lib/logger.js";
 
 const proxy = new Hono();
 
-const PREFIX = "/api/proxy";
+const PREFIX = `${config.basePath}api/proxy`;
 
 const MAX_REDIRECTS = 5;
 const REDIRECT_CODES = new Set([301, 302, 303, 307, 308]);

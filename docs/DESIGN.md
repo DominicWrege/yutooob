@@ -1472,6 +1472,8 @@ OIDC_SCOPE=openid profile email groups
 SESSION_SECRET=change-me-to-a-random-64-char-string
 SESSION_TTL=7d
 CORS_ORIGIN=http://localhost:5173
+# Path prefix the app is served under, e.g. /youtube/. Defaults to /.
+BASE_PATH=/
 
 # Rate limiting: fixed window per client IP.
 RATE_LIMIT_WINDOW_MS=60000
@@ -1488,10 +1490,25 @@ TRUST_PROXY=false
 
 ### Frontend configuration
 
-The SPA needs no environment variables: it calls relative `/api/...` URLs and
-Vite proxies them to the backend in development (`server.proxy` in
+The SPA needs no environment variables: it calls `<base>api/...` on its own
+origin and Vite proxies `/api` to the backend in development (`server.proxy` in
 `vite.config.ts`). In production the reverse proxy serves the built SPA and
-routes `/api` to the backend.
+routes `<base>api/` to the backend.
+
+### Hosting below a path
+
+`BASE_PATH` (Nix: `services.yutooob.basePath`) serves the whole app under a
+prefix such as `/youtube/`, decided at start-up rather than at build time:
+
+- The build uses relative asset URLs, and `index.html` carries
+  `<base href="/">`. Whoever serves `index.html` rewrites that to the prefix:
+  the backend for `FRONTEND_DIR`, the web image's entrypoint, or the Nix
+  module's `webRoot`.
+- The frontend reads the prefix back from `document.baseURI`
+  (`src/lib/basePath.ts`) for the router, API calls and the segment proxy.
+- The backend mounts every route under the prefix and scopes cookies and
+  sign-in redirects to it, so a reverse proxy in front forwards the path
+  unchanged instead of stripping it.
 
 ---
 

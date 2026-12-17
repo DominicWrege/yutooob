@@ -50,7 +50,7 @@ let
     };
   };
 
-  nginxConfig = pkgs.writeText "yutooob-nginx.conf" ''
+  nginxConfigTemplate = pkgs.writeText "yutooob-nginx.conf" ''
     # fakeNss has no "nogroup", nginx's built-in default for workers.
     user nobody nobody;
     worker_processes auto;
@@ -77,13 +77,6 @@ let
     }
   '';
 
-  # Keep the config in the image closure explicitly: the store path inside
-  # `config.Cmd` is serialised as JSON without its Nix string context.
-  nginxRoot = pkgs.runCommand "yutooob-nginx-root" { } ''
-    mkdir -p $out/etc/nginx
-    ln -s ${nginxConfig} $out/etc/nginx/nginx.conf
-  '';
-
   # The SPA is static output: copying it keeps the backend runtime out of the
   # web image's closure.
   spa = pkgs.runCommand "yutooob-spa" { } ''
@@ -91,19 +84,46 @@ let
     cp -a ${yutooob}/share/yutooob/web/. $out/
   '';
 
-  webRoot = pkgs.runCommand "yutooob-web-root" { } ''
-    mkdir -p $out/usr/share/nginx
-    ln -s ${spa} $out/usr/share/nginx/html
-  '';
+  # BASE_PATH is only known when the container starts, so the served tree and
+  # the nginx config are written to /tmp then.
+  webStart = pkgs.writeShellApplication {
+    name = "yutooob-web-start";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnused
+      pkgs.nginx
+    ];
+    text = ''
+      base="''${BASE_PATH:-/}"
+      base="/''${base#/}"
+      base="''${base%/}/"
+      if [[ ! "$base" =~ ^(/[A-Za-z0-9._~-]+)*/$ ]] || [[ "$base" == */./* || "$base" == */../* ]]; then
+        echo "BASE_PATH \"''${BASE_PATH}\" is not a path such as /youtube/" >&2
+        exit 1
+      fi
+
+      html="/tmp/html''${base%/}"
+      rm -rf /tmp/html
+      mkdir -p "$html"
+      for entry in ${spa}/*; do
+        ln -s "$entry" "$html/"
+      done
+      rm "$html/index.html"
+      sed "s|<base href=\"/\"|<base href=\"$base\"|" ${spa}/index.html > "$html/index.html"
+      sed "s|@BASE_PATH@|$base|g" ${nginxConfigTemplate} > /tmp/nginx.conf
+
+      exec nginx -c /tmp/nginx.conf
+    '';
+  };
 
   web = pkgs.dockerTools.buildLayeredImage {
     name = "yutooob-web";
     tag = "latest";
     contents = [
-      pkgs.nginx
       pkgs.dockerTools.fakeNss
-      nginxRoot
-      webRoot
+      # In contents, not only in Entrypoint: a store path in the image config
+      # is serialised as JSON without its Nix string context.
+      webStart
     ];
     extraCommands = ''
       mkdir -p \
@@ -111,11 +131,8 @@ let
         var/log/nginx
     '';
     config = {
-      Cmd = [
-        "${pkgs.nginx}/bin/nginx"
-        "-c"
-        "/etc/nginx/nginx.conf"
-      ];
+      Entrypoint = [ "/bin/yutooob-web-start" ];
+      Env = [ "BASE_PATH=/" ];
       ExposedPorts = {
         "80/tcp" = { };
       };

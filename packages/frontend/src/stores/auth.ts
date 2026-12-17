@@ -2,6 +2,7 @@ import { computed, ref } from "vue";
 import { defineStore } from "pinia";
 import { api } from "@/lib/api";
 import type { AuthUser } from "@/types";
+import { apiBase } from "@/lib/basePath";
 
 /**
  * Session state for the SPA. There are no tokens in the browser: the backend
@@ -32,7 +33,7 @@ export const useAuthStore = defineStore("auth", () => {
   /** Full-page redirect: the backend starts the OIDC flow with Authelia. */
   function login(returnTo?: string): void {
     const target = returnTo ?? window.location.pathname + window.location.search;
-    window.location.assign(`/api/auth/login?returnTo=${encodeURIComponent(target)}`);
+    window.location.assign(`${apiBase}/auth/login?returnTo=${encodeURIComponent(target)}`);
   }
 
   async function logout(): Promise<void> {

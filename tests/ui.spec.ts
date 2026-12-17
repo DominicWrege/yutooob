@@ -289,9 +289,11 @@ test.describe("Frontend UI", () => {
     const document = await request.get("/");
     expect(document.ok()).toBe(true);
     const html = await document.text();
-    expect(html).toContain('href="/favicon.svg"');
-    expect(html).toContain('href="/favicon-32.png"');
-    expect(html).toContain('href="/apple-touch-icon.png"');
+    // Relative, so they follow the <base href> of a BASE_PATH deployment.
+    expect(html).toContain('<base href="/"');
+    expect(html).toContain('href="favicon.svg"');
+    expect(html).toContain('href="favicon-32.png"');
+    expect(html).toContain('href="apple-touch-icon.png"');
 
     const svg = await request.get("/favicon.svg");
     expect(svg.ok()).toBe(true);

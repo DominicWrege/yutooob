@@ -31,15 +31,17 @@ auth.onError((err, c) => {
   return c.json({ error: "Internal Server Error", message: "Something went wrong" }, 500);
 });
 
-/** Only allow same-origin relative return paths (no open redirects). */
+/** Only allow return paths inside this app (no open redirects). */
 function safeReturnTo(value: string | undefined): string {
-  if (!value || !value.startsWith("/") || value.startsWith("//")) return "/";
+  if (!value || !value.startsWith(config.basePath) || value.startsWith("//")) {
+    return config.basePath;
+  }
   return value;
 }
 
 // GET /api/auth/login — start the OIDC authorization code flow.
 auth.get("/login", async (c) => {
-  if (config.local) return c.redirect("/", 302);
+  if (config.local) return c.redirect(config.basePath, 302);
 
   const pending = {
     state: newState(),
@@ -55,7 +57,7 @@ auth.get("/login", async (c) => {
 
 // GET /api/auth/callback — verify state, exchange the code, start a session.
 auth.get("/callback", async (c) => {
-  if (config.local) return c.redirect("/", 302);
+  if (config.local) return c.redirect(config.basePath, 302);
 
   const pending = await takePendingLogin(c);
   if (!pending) {

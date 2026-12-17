@@ -1,4 +1,5 @@
 import { Innertube, UniversalCache, Platform, Types } from "youtubei.js/web";
+import { apiBase } from "@/lib/basePath";
 
 let innertubePromise: Promise<Innertube> | null = null;
 
@@ -18,7 +19,7 @@ Platform.shim.eval = async (
 };
 
 /** Same-origin proxy exposed by the backend; Vite forwards /api in dev. */
-const PROXY_PATH = "/api/proxy";
+const PROXY_PATH = `${apiBase}/proxy`;
 
 /**
  * Buffer any request body before handing it to the proxy.

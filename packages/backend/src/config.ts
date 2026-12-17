@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { resolve } from "node:path";
+import { normalizeBasePath } from "./lib/basePath.js";
 import { resolveLandingUrl } from "./lib/landingUrl.js";
 
 const redirectUri = process.env.OIDC_REDIRECT_URI || "http://localhost:5173/api/auth/callback";
@@ -19,6 +20,8 @@ export const config = {
    */
   host: process.env.HOST || "0.0.0.0",
   corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
+  /** Path prefix the app is served under; "/" unless hosted below a path. */
+  basePath: normalizeBasePath(process.env.BASE_PATH),
   databasePath: process.env.DATABASE_PATH || "./data/yutooob.db",
 
   /** Single-user desktop mode: no OIDC, one local account. */
