@@ -15,10 +15,18 @@ See [DESIGN.md](docs/DESIGN.md) for architecture and deployment details.
 
 ## Desktop
 
+Prebuilt desktop apps are available from
+[GitHub Releases](https://github.com/foldu/yutooob/releases/latest) as a Linux
+AppImage and a Windows NSIS installer. Older builds are on the
+[releases page](https://github.com/foldu/yutooob/releases).
+
+Each installation is its own self-contained, single-user Yutooob instance: it
+runs the backend locally, keeps a SQLite database in the app data directory, and
+uses one fixed local user, so no server, OIDC provider, or sign-in is needed.
+
 The desktop app is a Tauri shell around the existing app. It starts the Bun
 backend as a sidecar on a random loopback port and loads the SPA from that
 backend, so no server is required and the existing API/player code is unchanged.
-It uses a single local user and a SQLite database in the app data directory.
 
 ```bash
 pnpm desktop:dev
