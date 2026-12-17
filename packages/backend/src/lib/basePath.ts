@@ -22,7 +22,12 @@ export function normalizeBasePath(raw: string | undefined): string {
   return `/${segments.join("/")}/`;
 }
 
-/** Point the SPA's `<base href="/">` at the configured prefix. */
+/**
+ * Point the SPA's `<base href="/">` and its root-relative `og:image` at the
+ * configured prefix; link preview scrapers ignore `<base href>`.
+ */
 export function injectBaseHref(html: string, basePath: string): string {
-  return html.replace('<base href="/"', `<base href="${basePath}"`);
+  return html
+    .replace('<base href="/"', `<base href="${basePath}"`)
+    .replace('content="/og-image.png"', `content="${basePath}og-image.png"`);
 }

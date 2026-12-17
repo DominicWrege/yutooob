@@ -1,4 +1,5 @@
 import { useDark, useToggle } from "@vueuse/core";
+import { watchEffect } from "vue";
 
 /**
  * One shared theme state: `useDark` puts `dark` on <html>, which is what the
@@ -12,6 +13,14 @@ const isDark = useDark({
 });
 
 const toggleDark = useToggle(isDark);
+
+// The theme-color metas follow the OS; the in-app toggle has to win, or the
+// installed app's title bar keeps the other theme's colour.
+watchEffect(() => {
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) {
+    meta.setAttribute("content", isDark.value ? "#0a0a0a" : "#ffffff");
+  }
+});
 
 export function useTheme() {
   return { isDark, toggleDark };
