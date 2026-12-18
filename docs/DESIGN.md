@@ -1608,8 +1608,8 @@ timeout raised so a long stream is not cut short.
 The backend image runs the wrapped Bun server with `DATABASE_PATH=/data/yutooob.db`
 and a `/data` volume; the web image contains nginx and the static SPA only.
 
-The GitHub Actions workflow in `.github/workflows/publish-images.yml` builds
-both only on version tags (`v*`) and publishes
+The release workflow in `.github/workflows/release.yml` builds both only on
+version tags (`v*`) and publishes
 `ghcr.io/<owner>/<repo>-backend` and `ghcr.io/<owner>/<repo>-web` to GitHub
 Container Registry (the version tag and `latest`). Locally, `nix build
 .#docker-backend` or `nix build .#docker-web` produces a tarball that `docker
@@ -1680,8 +1680,10 @@ stages the SPA, and copies the platform Bun binary as a Tauri sidecar before
 bundling.
 On Linux the bundle target is an AppImage; on Windows it is an NSIS `.exe`
 installer; on macOS it is an Apple Silicon DMG plus an `.app.tar.gz` updater
-bundle. Pushing a `v*` tag runs `.github/workflows/release-desktop.yml` on
-Ubuntu, Windows, and macOS, which attaches all of them to the GitHub release;
+bundle. Pushing a `v*` tag runs `.github/workflows/release.yml`: it builds the
+desktop bundles on Ubuntu, Windows, and macOS, builds the Android APK with
+Nix, and builds and publishes the container images to GHCR. The desktop
+bundles, Android APK, and updater manifest are attached to the GitHub release;
 the tag must match the desktop app version. The macOS build is ad-hoc signed
 and not notarized, so its first launch needs approval under System Settings →
 Privacy & Security. `just release major|minor|patch` bumps the

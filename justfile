@@ -63,8 +63,8 @@ release target: (_release-preflight target)
 
     echo
     echo "$tag is pushed to origin, which auto-pushes it to GitHub."
-    echo "The tag starts .github/workflows/release-desktop.yml, which builds"
-    echo "and publishes the AppImage, Windows installer, and macOS DMG."
+    echo "The tag starts .github/workflows/release.yml, which builds and publishes"
+    echo "the AppImage, Windows installer, macOS DMG, Android APK, and container images."
 
 # Build the Android app (run inside `nix develop .#android`, or with an
 # Android SDK 35, JDK, zip and Bun available).

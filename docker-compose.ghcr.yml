@@ -1,4 +1,4 @@
-# Deploy the images published by .github/workflows/publish-images.yml.
+# Deploy the images published by .github/workflows/release.yml.
 #
 #   cp docker.env.example .env
 #   docker compose -f docker-compose.ghcr.yml up -d
