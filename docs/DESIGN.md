@@ -1673,8 +1673,10 @@ fetch calls, proxy URLs, and cookies need no desktop-specific branch.
 Desktop mode sets `YUTOOOB_LOCAL=true`. The backend then skips OIDC, creates one
 stable local user, and lets the normal per-user routes use that account. The
 database lives under the Tauri app-data directory. `pnpm desktop:dev` builds and
-stages the assets, then runs Tauri; `pnpm desktop:build` stages the production
-backend tree, SPA, and platform Bun binary as a Tauri sidecar before bundling.
+stages the assets, then runs Tauri; `pnpm desktop:build` bundles the backend
+into production JavaScript chunks (keeping only native addons and migrations),
+stages the SPA, and copies the platform Bun binary as a Tauri sidecar before
+bundling.
 On Linux the bundle target is an AppImage; on Windows it is an NSIS `.exe`
 installer; on macOS it is an Apple Silicon DMG plus an `.app.tar.gz` updater
 bundle. Pushing a `v*` tag runs `.github/workflows/release-desktop.yml` on

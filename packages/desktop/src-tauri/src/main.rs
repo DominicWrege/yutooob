@@ -138,7 +138,10 @@ fn main() {
                 (backend_dir, frontend_dir, command)
             };
 
+            #[cfg(debug_assertions)]
             let entry = backend_dir.join("dist/index.js");
+            #[cfg(not(debug_assertions))]
+            let entry = backend_dir.join("dist/server/index.js");
             let envs = vec![
                 ("NODE_ENV", "production".to_string()),
                 ("YUTOOOB_LOCAL", "true".to_string()),
