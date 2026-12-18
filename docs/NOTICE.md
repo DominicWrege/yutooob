@@ -25,7 +25,7 @@ began as a port of it and has since been substantially reworked:
 | --- | --- | --- |
 | `packages/frontend/src/streaming/ShakaPlayerAdapter.ts` | `src/streaming/ShakaPlayerAdapter.ts` | Drains every segment a UMP response carries, caches SABR segments, distinguishes init/index from media requests, rejects partial cache entries, reports PO-token rejection and playback statistics. |
 | `packages/frontend/src/utils/helpers.ts` | `src/utils/helpers.ts` | Trimmed to the helpers this app uses (`checkExtension`, `asMap`, `headersToGenericObject`, `makeResponse`, `createRecoverableError`, `getInjectedProxyFunction`). |
-| `packages/frontend/src/composables/useInnertube.ts` | `src/App.vue`, `src/utils/helpers.ts` | `Platform.shim.eval` override and `__headers` serialisation; rewired to a same-origin proxy with buffered request bodies. |
+| `packages/frontend/src/composables/useInnertube.ts` | `src/App.vue`, `src/utils/helpers.ts` | `__headers` serialisation; rewired to a same-origin proxy with buffered request bodies. |
 | `packages/backend/src/routes/proxy.ts` | `proxy/deno.ts` | Reimplemented on `node:https` with redirect handling and an explicit upstream header budget; implements the same `__host`/`__headers` protocol. |
 
 The MIT terms covering that code:
