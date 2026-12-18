@@ -1615,7 +1615,9 @@ Container Registry (commit SHA and `latest`). Locally, `nix build .#docker-backe
 or `nix build .#docker-web` produces a tarball that `docker load -i` accepts.
 
 `docker-compose.ghcr.yml` runs those published images with the same environment
-and volume layout as the local-image compose:
+and volume layout as the local-image compose. Both compose files include a test
+Dex OIDC provider (`deploy/dex.yaml`) with a static test account, so the local
+stack works without external Authelia:
 
 ```bash
 cp docker.env.example .env

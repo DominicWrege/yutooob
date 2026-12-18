@@ -3,12 +3,36 @@
 #   cp docker.env.example .env
 #   docker compose -f docker-compose.ghcr.yml up -d
 #
+# The stack includes a test Dex OIDC provider. Sign in with
+# admin@example.com / password, and change the secret/credentials before
+# exposing it publicly.
+#
 # Override YUTOOOB_BACKEND_IMAGE / YUTOOOB_WEB_IMAGE to pin a tag or use a
 # different registry prefix.
 services:
+  oidc:
+    image: ghcr.io/dexidp/dex:v2.46.1
+    restart: unless-stopped
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    environment:
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://auth.localhost:9091}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-yutooob}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-yutooob-dev-secret}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://localhost:8080/api/auth/callback}
+    ports:
+      - "9091:9091"
+    volumes:
+      - ./deploy/dex.yaml:/etc/dex/config.yaml:ro
+    networks:
+      default:
+        aliases:
+          - auth.localhost
+
   backend:
     image: ${YUTOOOB_BACKEND_IMAGE:-ghcr.io/foldu/yutooob-backend:latest}
     restart: unless-stopped
+    depends_on:
+      - oidc
     environment:
       PORT: "3001"
       # SQLite lives on the volume; migrations run on every start (they are

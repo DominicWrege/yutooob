@@ -8,9 +8,29 @@
 #
 # For the published images, use docker-compose.ghcr.yml.
 services:
+  oidc:
+    image: ghcr.io/dexidp/dex:v2.46.1
+    restart: unless-stopped
+    command: ["dex", "serve", "/etc/dex/config.yaml"]
+    environment:
+      OIDC_ISSUER: ${OIDC_ISSUER:-http://auth.localhost:9091}
+      OIDC_CLIENT_ID: ${OIDC_CLIENT_ID:-yutooob}
+      OIDC_CLIENT_SECRET: ${OIDC_CLIENT_SECRET:-yutooob-dev-secret}
+      OIDC_REDIRECT_URI: ${OIDC_REDIRECT_URI:-http://localhost:8080/api/auth/callback}
+    ports:
+      - "9091:9091"
+    volumes:
+      - ./deploy/dex.yaml:/etc/dex/config.yaml:ro
+    networks:
+      default:
+        aliases:
+          - auth.localhost
+
   backend:
     image: yutooob-backend:latest
     restart: unless-stopped
+    depends_on:
+      - oidc
     environment:
       PORT: "3001"
       # SQLite lives on the volume; migrations run on every start (they are

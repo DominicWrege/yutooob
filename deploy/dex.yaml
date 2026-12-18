@@ -1,0 +1,38 @@
+# Test OIDC provider bundled with the Docker Compose stack.
+#
+# The Dex container entrypoint renders this file with gomplate, taking these
+# values from the same environment variables as the backend.
+#
+# Test account: admin@example.com / password
+#
+# Do not expose this provider to the internet as-is.
+issuer: '{{ getenv "OIDC_ISSUER" "http://auth.localhost:9091" }}'
+
+storage:
+  type: memory
+
+web:
+  http: 0.0.0.0:9091
+
+oauth2:
+  skipApprovalScreen: true
+
+staticClients:
+  - id: '{{ getenv "OIDC_CLIENT_ID" "yutooob" }}'
+    name: Yutooob
+    secret: '{{ getenv "OIDC_CLIENT_SECRET" "yutooob-dev-secret" }}'
+    redirectURIs:
+      - '{{ getenv "OIDC_REDIRECT_URI" "http://localhost:8080/api/auth/callback" }}'
+
+enablePasswordDB: true
+staticPasswords:
+  - email: admin@example.com
+    # bcrypt hash of "password"
+    hash: "$2a$10$2b2cU8CPhOTaGrs1HRQuAueS7JTT5ZHsHSzYiFPm1leZck7Mc8T4W"
+    username: admin
+    name: Admin
+    emailVerified: true
+    preferredUsername: admin
+    groups:
+      - yutooob
+    userID: "08a8684b-db88-4b73-90a9-3cd1661f5466"

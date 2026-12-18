@@ -15,54 +15,11 @@ See [DESIGN.md](docs/DESIGN.md) for architecture and deployment details.
 
 ## Desktop
 
-Prebuilt desktop apps are available from
-[GitHub Releases](https://github.com/foldu/yutooob/releases/latest) as a Linux
-AppImage, a Windows NSIS installer, and a macOS DMG for Apple Silicon.
-Older builds are on the [releases page](https://github.com/foldu/yutooob/releases).
-
-Each installation is its own self-contained, single-user Yutooob instance: it
-runs the backend locally, keeps a SQLite database in the app data directory, and
-uses one fixed local user, so no server, OIDC provider, or sign-in is needed.
-Release builds check GitHub Releases at startup and offer to install a newer
-version; the app restarts into the update after installing it.
-
-The desktop app is a Tauri shell around the existing app. It starts the Bun
-backend as a sidecar on a random loopback port and loads the SPA from that
-backend, so no server is required and the existing API/player code is unchanged.
-
-```bash
-pnpm desktop:dev
-pnpm desktop:build
-```
-
-Release builds use `pnpm desktop:build:release`, which additionally creates the
-signed updater artifacts and requires `TAURI_SIGNING_PRIVATE_KEY` to be set.
-
-The build stages a Bun sidecar, the production backend tree, and the SPA under
-`packages/desktop/src-tauri/` first. On NixOS, `nix develop` provides Rust and
-the WebKitGTK/GTK build dependencies. The staging script uses the host's Rust
-target and Bun binary, so build each OS/architecture on that platform. The Linux
-target is an AppImage, the Windows target is an NSIS `.exe` installer, and the
-macOS target is an Apple Silicon DMG plus an `.app.tar.gz` updater bundle. The
-macOS build is ad-hoc signed, so the first launch needs approval under System
-Settings → Privacy & Security; it is not notarized. Pushing a `v*` tag builds
-all of them on GitHub Actions and publishes them to the GitHub release. From
-the dev shell, cut a release from a clean `master` checkout:
-
-```bash
-just release major
-just release minor
-just release patch
-```
-
-The task bumps the desktop version, commits it, tags it, and pushes the commit
-and tag to `origin`; `origin` auto-pushes to GitHub, where the tag starts the
-release workflow. It asks for confirmation first and requires a clean `master`
-branch. The update artifacts are signed with the Tauri updater key in the
-`TAURI_SIGNING_PRIVATE_KEY` GitHub Actions secret (plus
-`TAURI_SIGNING_PRIVATE_KEY_PASSWORD` when the key is encrypted). The workflow
-uploads the installer `.sig` files and a `latest.json` manifest for the startup
-update check.
+Download the latest Linux AppImage, Windows installer, or macOS DMG (Apple
+Silicon) from [GitHub Releases](https://github.com/foldu/yutooob/releases/latest).
+Each app is self-contained, keeps its data locally, and offers updates at
+startup. The macOS build is not notarized; allow it under System Settings →
+Privacy & Security on first launch.
 
 ## NixOS
 
@@ -136,16 +93,26 @@ With your own web server instead of `web.enable`, serve
 
 ## Docker
 
-Set `BASE_PATH` in `.env` to serve below a path; both containers read it:
+Published images are available from GitHub Container Registry:
+
+- `ghcr.io/foldu/yutooob-backend:latest`
+- `ghcr.io/foldu/yutooob-web:latest`
+
+Copy `docker.env.example` to `.env`, set `PUBLIC_ORIGIN`, the OIDC settings, and
+`SESSION_SECRET`, then start the stack:
 
 ```sh
-PUBLIC_ORIGIN=https://example.com
-BASE_PATH=/youtube/
-OIDC_REDIRECT_URI=https://example.com/youtube/api/auth/callback
+cp docker.env.example .env
+docker compose -f docker-compose.ghcr.yml up -d
 ```
 
-A reverse proxy in front (IIS, Caddy, nginx, …) forwards `/youtube/` to the
-web container with the path unchanged.
+`docker-compose.ghcr.yml` uses the `latest` images by default and includes a
+test Dex OIDC provider; sign in with `admin@example.com` / `password`. Change
+the credentials in `deploy/dex.yaml` and the client secret in `.env` before
+exposing it publicly.
+
+Set `BASE_PATH` in `.env` to serve below a path; the reverse proxy must forward
+the prefix unchanged.
 
 ## License
 
