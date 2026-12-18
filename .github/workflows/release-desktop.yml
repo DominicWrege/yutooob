@@ -112,6 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           version="${GITHUB_REF_NAME#v}"
+          arch="${{ matrix.arch }}"
           bundle="packages/desktop/src-tauri/target/release/bundle"
           app_tarball="$bundle/macos/Yutooob.app.tar.gz"
           app_signature="$app_tarball.sig"
@@ -128,7 +129,7 @@ jobs:
           done
           mkdir -p macos-release
           cp "$dmg" macos-release/
-          updater_name="Yutooob_${version}_${matrix.arch}.app.tar.gz"
+          updater_name="Yutooob_${version}_${arch}.app.tar.gz"
           cp "$app_tarball" "macos-release/$updater_name"
           cp "$app_signature" "macos-release/${updater_name}.sig"
 
