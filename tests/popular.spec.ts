@@ -36,14 +36,12 @@ test.describe("Instance popularity", () => {
     await expect(page.getByRole("heading", { name: "Popular on this instance" })).toBeVisible();
     await expect(page.getByText("Watched on this instance")).toBeVisible();
     await expect(
-      page.locator('img[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"]'),
+      page.locator('img[src="https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg"]'),
     ).toBeVisible();
     await expect(page.getByText("7 views on this instance")).toBeVisible();
   });
 
-  test("the navbar shows Popular only signed out and History only signed in", async ({
-    page,
-  }) => {
+  test("the navbar shows Popular only signed out and History only signed in", async ({ page }) => {
     test.setTimeout(60_000);
     await page.goto("/popular");
     await expect(page.getByRole("link", { name: "Popular", exact: true })).toBeVisible();

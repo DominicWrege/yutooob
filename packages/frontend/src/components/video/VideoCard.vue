@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import type { NormalizedVideo } from "@/types";
 import { channelVideosPlaylistId } from "@/lib/channel";
+import { onThumbnailError, videoThumbnail, videoThumbnailFallback } from "@/lib/thumbnail";
 import { formatDuration, formatViewCount, formatRelativeDate } from "@/lib/utils";
 import { AspectRatio } from "@/components/ui/aspect-ratio";
 import { Badge } from "@/components/ui/badge";
@@ -37,13 +38,6 @@ function watchLocation(videoId: string) {
     query: playlistId.value ? { v: videoId, list: playlistId.value } : { v: videoId },
   };
 }
-
-function bestThumbnail(video: NormalizedVideo): string {
-  const thumbnail = video.thumbnails[video.thumbnails.length - 1]?.url;
-  // Older popular/history snapshots were stored before watch metadata included
-  // its thumbnail; the video id still resolves the standard YouTube still.
-  return thumbnail || `https://i.ytimg.com/vi/${encodeURIComponent(video.id)}/hqdefault.jpg`;
-}
 </script>
 
 <template>
@@ -52,7 +46,8 @@ function bestThumbnail(video: NormalizedVideo): string {
       <div class="relative overflow-hidden rounded-lg">
         <AspectRatio :ratio="16 / 9">
           <img
-            :src="bestThumbnail(video)"
+            :src="videoThumbnail(video)"
+            @error="onThumbnailError($event, videoThumbnailFallback(video))"
             :alt="video.title"
             class="w-full h-full object-cover transition-transform group-hover:scale-105"
             loading="lazy"

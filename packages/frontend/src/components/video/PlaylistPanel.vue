@@ -3,6 +3,7 @@ import { computed, nextTick, useTemplateRef, watch } from "vue";
 import { ListVideo, Play, X } from "@lucide/vue";
 import type { NormalizedPlaylistDetails, NormalizedVideo } from "@/types";
 import { formatDuration, formatViewCount } from "@/lib/utils";
+import { onThumbnailError, videoThumbnail, videoThumbnailFallback } from "@/lib/thumbnail";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
@@ -87,7 +88,11 @@ watch(
 );
 
 function thumbnail(video: NormalizedVideo): string {
-  return video.thumbnails.at(-1)?.url ?? "";
+  return videoThumbnail(video);
+}
+
+function thumbnailFallback(video: NormalizedVideo): string {
+  return videoThumbnailFallback(video);
 }
 
 /** The second line of a row: who published it, and how often it was watched. */
@@ -161,6 +166,7 @@ const channelLabel = computed(() => {
             <img
               v-if="video.thumbnails.length"
               :src="thumbnail(video)"
+              @error="onThumbnailError($event, thumbnailFallback(video))"
               alt=""
               loading="lazy"
               class="size-full object-cover"
@@ -201,6 +207,7 @@ const channelLabel = computed(() => {
             <img
               v-if="video.thumbnails.length"
               :src="thumbnail(video)"
+              @error="onThumbnailError($event, thumbnailFallback(video))"
               alt=""
               loading="lazy"
               class="size-full object-cover"

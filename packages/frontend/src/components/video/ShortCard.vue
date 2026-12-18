@@ -2,14 +2,14 @@
 import { computed } from "vue";
 import type { NormalizedShort } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
+import { largestThumbnail } from "@/lib/thumbnail";
 import { Badge } from "@/components/ui/badge";
 
 const props = defineProps<{ short: NormalizedShort }>();
 
 /** Shorts only ship vertical frames; the largest available is the best fit. */
 const thumbnail = computed(() => {
-  const thumbnails = props.short.thumbnails;
-  return thumbnails[thumbnails.length - 1]?.url ?? "";
+  return largestThumbnail(props.short.thumbnails);
 });
 </script>
 

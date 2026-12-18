@@ -3,12 +3,12 @@ import { computed } from "vue";
 import { ListVideo, Play } from "@lucide/vue";
 import type { NormalizedPlaylist } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
+import { largestThumbnail, onThumbnailError, playlistThumbnail } from "@/lib/thumbnail";
 
 const props = defineProps<{ playlist: NormalizedPlaylist; hideChannel?: boolean }>();
 
 const thumbnail = computed(() => {
-  const thumbnails = props.playlist.thumbnails;
-  return thumbnails[thumbnails.length - 1]?.url ?? "";
+  return playlistThumbnail(props.playlist.thumbnails);
 });
 </script>
 
@@ -19,6 +19,7 @@ const thumbnail = computed(() => {
         <div class="aspect-video">
           <img
             :src="thumbnail"
+            @error="onThumbnailError($event, largestThumbnail(playlist.thumbnails))"
             :alt="playlist.title"
             class="h-full w-full object-cover transition-transform group-hover:scale-105"
             loading="lazy"

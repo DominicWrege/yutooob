@@ -8,6 +8,7 @@ import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import type { NormalizedPlaylistDetails, NormalizedVideo } from "@/types";
 import { formatCompactNumber, formatRelativeDate } from "@/lib/utils";
+import { largestThumbnail, onThumbnailError, playlistThumbnail } from "@/lib/thumbnail";
 import {
   Empty,
   EmptyDescription,
@@ -54,8 +55,8 @@ watch(
   { immediate: true },
 );
 
-function cover(thumbnails: { url: string }[] | undefined): string {
-  return thumbnails?.[0]?.url ?? "";
+function cover(thumbnails: NormalizedPlaylistDetails["thumbnails"]): string {
+  return playlistThumbnail(thumbnails);
 }
 </script>
 
@@ -78,6 +79,7 @@ function cover(thumbnails: { url: string }[] | undefined): string {
       <div class="flex flex-col gap-4 p-4 sm:flex-row">
         <img
           :src="cover(playlist.thumbnails)"
+          @error="onThumbnailError($event, largestThumbnail(playlist.thumbnails))"
           :alt="playlist.title"
           class="aspect-video w-full rounded-lg bg-muted object-cover sm:w-64"
         />
