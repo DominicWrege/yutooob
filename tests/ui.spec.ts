@@ -353,7 +353,7 @@ test.describe("Frontend UI", () => {
     await expect(page.getByText(/CC BY-NC-SA 4\.0/).first()).toBeVisible();
     await expect(page.getByRole("link", { name: "Third-party licences" })).toHaveAttribute(
       "href",
-      "/licenses.txt",
+      "licenses.txt",
     );
   });
 

@@ -286,14 +286,21 @@ export function normalizeVideoDetails(videoInfo: any): NormalizedVideoDetails {
 // YouTube only renders counts, dates and durations as display text; these
 // helpers turn that text back into the numbers the API promises.
 
-const COUNT_UNITS: Record<string, number> = { K: 1_000, M: 1_000_000, B: 1_000_000_000 };
+const COUNT_UNITS: Record<string, number> = {
+  K: 1_000,
+  THOUSAND: 1_000,
+  M: 1_000_000,
+  MILLION: 1_000_000,
+  B: 1_000_000_000,
+  BILLION: 1_000_000_000,
+};
 
-/** "1.8M views" → 1800000, "12,345 views" → 12345, "No views" → null. */
+/** "1.8M views" or "1.8 million views" → 1800000, "12,345 views" → 12345. */
 export function parseCompactCount(text: string | null | undefined): number | null {
   if (!text) return null;
   const match = String(text)
     .replace(/,/g, "")
-    .match(/(\d+(?:\.\d+)?)\s*([KMB])?/i);
+    .match(/(\d+(?:\.\d+)?)\s*([KMB]|thousand|million|billion)?/i);
   if (!match) return null;
   const value = Number(match[1]);
   if (!Number.isFinite(value)) return null;
@@ -569,12 +576,17 @@ export function normalizeShort(node: any): NormalizedShort {
   const id =
     node?.on_tap_endpoint?.payload?.videoId ??
     String(node?.entity_id ?? "").replace(/^shorts-shelf-item-/, "");
+  const accessibilityViews = String(node?.accessibility_text ?? "").match(
+    /[\d.,]+\s*(?:thousand|million|billion|[KMB])?\s+views?\b/i,
+  );
 
   return {
     id: String(id),
     title: decodeHtmlEntities(String(node?.overlay_metadata?.primary_text?.toString?.() ?? "")),
     thumbnails: normalizeThumbnails(node?.thumbnail_view_model?.image ?? node?.thumbnail),
-    viewCount: parseCompactCount(node?.overlay_metadata?.secondary_text?.toString?.()),
+    viewCount:
+      parseCompactCount(node?.overlay_metadata?.secondary_text?.toString?.()) ??
+      parseCompactCount(accessibilityViews?.[0]),
   };
 }
 

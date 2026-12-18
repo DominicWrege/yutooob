@@ -60,6 +60,19 @@ test("a short in a playlist becomes an ordinary video card", () => {
   expect(video.duration).toBe(0);
 });
 
+test("a short falls back to its accessibility text for the view count", () => {
+  const video = normalizeFeedVideo(
+    {
+      ...SHORTS_NODE,
+      accessibility_text: "Seimeisei Syndrome calls me an idiot :(, 1.3 million views - play Short",
+      overlay_metadata: { primary_text: "Seimeisei Syndrome calls me an idiot :(" },
+    },
+    CHANNEL,
+  );
+
+  expect(video.viewCount).toBe(1_300_000);
+});
+
 test("HTML character references in channel and video text are decoded", () => {
   const channel = normalizeChannel({
     metadata: {

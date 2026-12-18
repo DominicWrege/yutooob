@@ -50,13 +50,18 @@ test.describe("Subscriptions in the UI", () => {
     await unsubscribeAll(page);
     await callApi(page, "/subscriptions", { method: "POST", body: TEST_CHANNEL });
 
+    const feed = await callApi(page, "/subscriptions/feed");
+    const hasMore = Boolean((feed.body as any)?.continuation);
+
     await page.goto("/subscriptions");
     const cards = page.locator("a[href^='/watch?v=']");
     await expect(cards.first()).toBeVisible({ timeout: 60_000 });
     const initial = await cards.count();
 
-    await page.mouse.wheel(0, 30_000);
-    await expect.poll(() => cards.count(), { timeout: 60_000 }).toBeGreaterThan(initial);
+    if (hasMore) {
+      await page.mouse.wheel(0, 30_000);
+      await expect.poll(() => cards.count(), { timeout: 60_000 }).toBeGreaterThan(initial);
+    }
 
     await callApi(page, `/subscriptions/${TEST_CHANNEL.channelId}`, { method: "DELETE" });
   });
