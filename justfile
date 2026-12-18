@@ -65,3 +65,16 @@ release target: (_release-preflight target)
     echo "$tag is pushed to origin, which auto-pushes it to GitHub."
     echo "The tag starts .github/workflows/release-desktop.yml, which builds"
     echo "and publishes the AppImage, Windows installer, and macOS DMG."
+
+# Build the Android app (run inside `nix develop .#android`, or with an
+# Android SDK 35, JDK, zip and Bun available).
+android-build:
+    bun packages/android/scripts/build-apk.mjs
+
+# Install the built APK on the connected device or emulator.
+android-install: android-build
+    adb install -r packages/android/build/yutooob-android.apk
+
+# Build, install, and launch the Android app.
+android-run: android-install
+    adb shell am start -n li.home.kw5.yutooob/.MainActivity

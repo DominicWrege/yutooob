@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Yutooob</string>
+    <string name="starting_local">Starting local backend…</string>
+    <string name="startup_tagline">Running locally on this device</string>
+    <string name="retry">Retry</string>
+</resources>

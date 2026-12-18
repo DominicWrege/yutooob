@@ -1,7 +1,7 @@
 # Yutooob
 
 Another YouTube frontend powered by [YouTube.js](https://github.com/LuanRT/YouTube.js).
-Supports both a server deployment and being a desktop app.
+Supports a server deployment, a desktop app, and an Android app.
 You can try out the desktop version first, the server
 one is basically the same with optional multiple accounts
 using OIDC.
@@ -17,6 +17,30 @@ Silicon) from [GitHub Releases](https://github.com/foldu/yutooob/releases/latest
 Each app is self-contained, keeps its data locally, and offers updates at
 startup. The macOS build is not notarized; allow it under System Settings →
 Privacy & Security on first launch.
+
+## Android
+
+The Android app is the local counterpart to the desktop build: it runs the
+backend and SPA on the device, with no sign-in or server required. To use a
+self-hosted instance on Android, open it in Chrome and install it as a PWA.
+
+Build the APK with Nix:
+
+```sh
+nix build .#android-apk
+# result/yutooob-android.apk
+```
+
+Or from the Android dev shell:
+
+```sh
+nix develop .#android -c just android-build
+adb install -r packages/android/build/yutooob-android.apk
+```
+
+The APK supports Android 9+ (API 28) on `arm64-v8a` and `x86_64`, bundles the
+Bun runtime, and stores its database in the app's private files directory.
+Builds are debug-signed, so the APK is meant for sideloading.
 
 ## Server deployment
 

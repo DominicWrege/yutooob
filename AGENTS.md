@@ -19,7 +19,8 @@ yutooob/
 ├── packages/
 │   ├── backend/       ← Hono + YouTube.js API server
 │   ├── frontend/      ← Vue 3 + Vite + shadcn-vue SPA
-│   └── desktop/       ← Tauri shell + Bun sidecar packaging
+│   ├── desktop/       ← Tauri shell + Bun sidecar packaging
+│   └── android/       ← WebView shell + on-device Bun backend
 ├── pnpm-workspace.yaml
 ├── tsconfig.base.json
 ├── docs/DESIGN.md
@@ -39,6 +40,9 @@ All commands run from the repo root.
 | Dev identity provider (local OIDC) | `pnpm dev:idp` |
 | Desktop app (Tauri, starts the Bun backend) | `pnpm desktop:dev` |
 | Build desktop app (AppImage on Linux, NSIS on Windows) | `pnpm desktop:build` |
+| Build Android APK from Nix | `nix build .#android-apk` |
+| Android dev shell (SDK, JDK, Bun Android binaries) | `nix develop .#android` |
+| Build Android APK in the Android dev shell | `just android-build` |
 | Cut a desktop release | `just release major\|minor\|patch` |
 | Type-check both | `pnpm typecheck` |
 | Type-check backend | `pnpm typecheck:backend` |

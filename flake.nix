@@ -50,10 +50,48 @@
           fetcherVersion = 5;
           hash = pnpmDepsHash;
         };
+
+      # Android builds need the unfree Google SDK and its license flag. Keep
+      # this separate from the default package set so the rest of the flake
+      # stays unfree-free.
+      mkAndroid =
+        system:
+        let
+          androidPkgs = import nixpkgs {
+            inherit system;
+            config = {
+              allowUnfree = true;
+              android_sdk.accept_license = true;
+            };
+          };
+
+          composition = androidPkgs.androidenv.composeAndroidPackages {
+            platformVersions = [ "35" ];
+            buildToolsVersions = [ "35.0.0" ];
+            includeEmulator = false;
+            includeSystemImages = false;
+            includeNDK = false;
+            includeCmake = false;
+            includeSources = false;
+            extraLicenses = [ ];
+          };
+
+          androidSdk = composition.androidsdk;
+
+          android = androidPkgs.callPackage ./nix/android.nix {
+            inherit version androidSdk;
+            pnpmDeps = mkPnpmDeps androidPkgs;
+            commit = appCommit;
+          };
+        in
+        {
+          inherit androidPkgs androidSdk android;
+          platformTools = composition.platform-tools;
+        };
     in
     {
       packages = forAllSystems (
-        pkgs: _system:
+        pkgs: system:
         let
           pnpmDeps = mkPnpmDeps pkgs;
 
@@ -111,6 +149,9 @@
           docker-backend = images.backend;
           docker-web = images.web;
           default = yutooob;
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          android-apk = (mkAndroid system).android.androidApk;
         }
       );
 
@@ -183,14 +224,15 @@
           format = mkCheck "yutooob-format" "pnpm format:check";
 
           formatting = pkgs.runCommand "check-formatting" { nativeBuildInputs = [ pkgs.nixfmt ]; } ''
-            nixfmt --check ${./flake.nix} ${./nix/package.nix} ${./nix/module.nix} ${./nix/images.nix}
+            nixfmt --check ${./flake.nix} ${./nix/package.nix} ${./nix/module.nix} ${./nix/images.nix} ${./nix/android.nix}
             touch $out
           '';
         }
       );
 
       devShells = forAllSystems (
-        pkgs: _system: {
+        pkgs: system:
+        {
           default = pkgs.mkShell {
             packages = [
               pkgs.nodejs_24
@@ -231,6 +273,32 @@
             env.PLAYWRIGHT_BROWSERS_PATH = "${pkgs.playwright-driver.browsers}";
             env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
           };
+        }
+        // lib.optionalAttrs (system == "x86_64-linux") {
+          android =
+            let
+              a = mkAndroid system;
+            in
+            a.androidPkgs.mkShell {
+              name = "yutooob-android";
+              packages = [
+                a.androidPkgs.bun
+                a.androidPkgs.nodejs_24
+                a.androidPkgs.pnpm
+                a.androidPkgs.just
+                a.androidPkgs.git
+                a.androidPkgs.jdk21
+                a.androidSdk
+                a.platformTools
+                a.androidPkgs.zip
+                a.androidPkgs.unzip
+              ];
+              env.ANDROID_HOME = "${a.androidSdk}/libexec/android-sdk";
+              env.JAVA_HOME = "${a.androidPkgs.jdk21}";
+              env.BUN_ANDROID_ARM64 = "${a.android.bunAndroidArm64}/bun";
+              env.BUN_ANDROID_X64 = "${a.android.bunAndroidX64}/bun";
+              env.PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";
+            };
         }
       );
 
