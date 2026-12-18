@@ -28,10 +28,6 @@ jobs:
             artifact: yutooob-macos-arm64
             arch: aarch64
             path: macos-release/*
-          - platform: macos-15-intel
-            artifact: yutooob-macos-x64
-            arch: x86_64
-            path: macos-release/*
 
     runs-on: ${{ matrix.platform }}
     steps:

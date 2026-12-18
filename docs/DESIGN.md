@@ -1674,11 +1674,11 @@ database lives under the Tauri app-data directory. `pnpm desktop:dev` builds and
 stages the assets, then runs Tauri; `pnpm desktop:build` stages the production
 backend tree, SPA, and platform Bun binary as a Tauri sidecar before bundling.
 On Linux the bundle target is an AppImage; on Windows it is an NSIS `.exe`
-installer; on macOS it is a DMG plus an `.app.tar.gz` updater bundle for each
-architecture. Pushing a `v*` tag runs `.github/workflows/release-desktop.yml` on
+installer; on macOS it is an Apple Silicon DMG plus an `.app.tar.gz` updater
+bundle. Pushing a `v*` tag runs `.github/workflows/release-desktop.yml` on
 Ubuntu, Windows, and macOS, which attaches all of them to the GitHub release;
-the tag must match the desktop app version. The macOS builds are ad-hoc signed
-and not notarized, so their first launch needs approval under System Settings →
+the tag must match the desktop app version. The macOS build is ad-hoc signed
+and not notarized, so its first launch needs approval under System Settings →
 Privacy & Security. `just release major|minor|patch` bumps the
 desktop version, commits it, tags it, and pushes the commit and tag to
 GitLab (`origin`), which auto-pushes them to GitHub.

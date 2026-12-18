@@ -51,21 +51,13 @@ export function writeUpdaterManifest({ assetsDir, version, tag, repo }) {
       url: `${baseUrl}/${encodeURIComponent(asset.fileName)}`,
     };
   }
-  for (const { platform, pattern } of [
-    { platform: "darwin-aarch64", pattern: /_aarch64\.app\.tar\.gz$/i },
-    { platform: "darwin-x86_64", pattern: /_(?:x86_64|x64)\.app\.tar\.gz$/i },
-  ]) {
-    const matches = assets.filter((asset) => pattern.test(asset));
-    if (matches.length > 1) {
-      throw new Error(`multiple installers for ${platform}: ${matches.join(", ")}`);
-    }
-    if (matches.length === 1) {
-      const asset = assetFor(assetsDir, assets, matches[0], platform);
-      platforms[platform] = {
-        signature: asset.signature,
-        url: `${baseUrl}/${encodeURIComponent(asset.fileName)}`,
-      };
-    }
+  const macUpdater = assets.find((asset) => /_aarch64\.app\.tar\.gz$/i.test(asset));
+  if (macUpdater) {
+    const asset = assetFor(assetsDir, assets, macUpdater, "darwin-aarch64");
+    platforms["darwin-aarch64"] = {
+      signature: asset.signature,
+      url: `${baseUrl}/${encodeURIComponent(asset.fileName)}`,
+    };
   }
   if (Object.keys(platforms).length === 0) {
     throw new Error(`no desktop installers found in ${assetsDir}`);

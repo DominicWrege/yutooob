@@ -64,4 +64,4 @@ release target: (_release-preflight target)
     echo
     echo "$tag is pushed to origin, which auto-pushes it to GitHub."
     echo "The tag starts .github/workflows/release-desktop.yml, which builds"
-    echo "and publishes the AppImage, Windows installer, and macOS builds."
+    echo "and publishes the AppImage, Windows installer, and macOS DMG."
