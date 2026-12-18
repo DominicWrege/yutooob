@@ -1,5 +1,6 @@
 import { Innertube, UniversalCache } from "youtubei.js";
 import {
+  isMembersOnly,
   normalizeChannel,
   normalizeFeedPlaylist,
   normalizeFeedVideo,
@@ -97,6 +98,15 @@ export function getChannelFeed(channelId: string): Promise<ChannelFeed> {
   return request;
 }
 
+function feedVideos(
+  nodes: any[] | undefined,
+  snippet: NormalizedChannelSnippet,
+): NormalizedVideo[] {
+  return (nodes ?? [])
+    .filter((node) => !isMembersOnly(node))
+    .map((node) => normalizeFeedVideo(node, snippet));
+}
+
 async function fetchChannelFeed(channelId: string): Promise<ChannelFeed> {
   const yt = await getInnertube();
   const channel = await yt.getChannel(channelId);
@@ -106,9 +116,7 @@ async function fetchChannelFeed(channelId: string): Promise<ChannelFeed> {
   // Channels that only publish shorts have no uploads tab at all; asking for it
   // throws, so treat them as a channel with nothing to list.
   const feed = channel.has_videos ? await channel.getVideos() : null;
-  const items = ((feed?.videos ?? []) as any[]).map((node: any) =>
-    normalizeFeedVideo(node, snippet),
-  );
+  const items = feedVideos(feed?.videos, snippet);
   const entry: ChannelFeed = { channel: channelView, items, feed, node: channel };
 
   if (channelFeeds.size >= CHANNEL_FEED_CACHE_LIMIT) {
@@ -135,7 +143,7 @@ export async function getChannelVideosPage(
 
     const feed = resumed.feed as any;
     const snippet = resumed.data as NormalizedChannelSnippet;
-    const items = (feed.videos ?? []).map((node: any) => normalizeFeedVideo(node, snippet));
+    const items = feedVideos(feed.videos, snippet);
 
     return { items, continuation: saveCursor(feed, snippet) };
   }
@@ -217,16 +225,21 @@ export async function getPlaylistPage(
 
     const feed = resumed.feed as any;
     const details = resumed.data as NormalizedPlaylistDetails;
-    const items = (feed.items ?? []).map((node: any) => normalizeFeedVideo(node, details.channel));
+    const items = feedVideos(feed.items, details.channel);
     return { playlist: details, items, continuation: saveCursor(feed, details) };
   }
 
   const yt = await getInnertube();
   const playlist = await yt.getPlaylist(playlistId);
   const details = normalizePlaylistDetails(playlist.info, playlistId);
-  const items = (playlist.items ?? []).map((node: any) =>
-    normalizeFeedVideo(node, details.channel),
-  );
+
+  // A channel's auto-generated members-only playlist would page through
+  // hundreds of hidden videos for nothing.
+  if (playlistId.startsWith("UUMO")) {
+    return { playlist: { ...details, videoCount: 0 }, items: [], continuation: null };
+  }
+
+  const items = feedVideos(playlist.items, details.channel);
 
   return { playlist: details, items, continuation: saveCursor(playlist, details) };
 }
@@ -270,6 +283,7 @@ function relatedItems(nodes: any[], currentVideoId: string): NormalizedVideo[] {
   const items: NormalizedVideo[] = [];
 
   for (const node of nodes) {
+    if (isMembersOnly(node)) continue;
     const video = normalizeRelatedVideo(node);
     if (!video || seen.has(video.id)) continue;
     seen.add(video.id);
