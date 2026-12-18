@@ -1,17 +1,14 @@
 # Yutooob
 
 Another YouTube frontend powered by [YouTube.js](https://github.com/LuanRT/YouTube.js).
+Supports both a server deployment and being a desktop app.
+You can try out the desktop version first, the server
+one is basically the same with optional multiple accounts
+using OIDC.
 
 ![Yutooob in dark mode](docs/screenshot-dark.png)
 
-```bash
-pnpm install
-pnpm dev
-```
-
-The backend runs on Bun (1.4+); pnpm remains the package manager.
-
-See [DESIGN.md](docs/DESIGN.md) for architecture and deployment details.
+See [DESIGN.md](docs/DESIGN.md) for architecture.
 
 ## Desktop
 
@@ -21,12 +18,14 @@ Each app is self-contained, keeps its data locally, and offers updates at
 startup. The macOS build is not notarized; allow it under System Settings →
 Privacy & Security on first launch.
 
-## NixOS
+## Server deployment
+
+### NixOS
 
 Add the flake input and `yutooob.nixosModules.default`, then configure the
 service:
 
-### Without OIDC
+#### Without OIDC
 
 Anonymous browsing and playback only:
 
@@ -48,7 +47,7 @@ services.yutooob = {
 The session secret is generated on first start when `session.secretFile` is not
 set.
 
-### With OIDC
+#### With OIDC
 
 ```nix
 services.yutooob = {
@@ -72,7 +71,7 @@ services.yutooob = {
 Register `https://yutooob.example.com/api/auth/callback` as the redirect URI on
 the OIDC client.
 
-### Below a path
+#### Below a path
 
 To serve at `https://example.com/youtube/` instead of the root, set
 `basePath`. The redirect URI then becomes
@@ -91,7 +90,7 @@ With your own web server instead of `web.enable`, serve
 `config.services.yutooob.webRoot` as the document root and proxy
 `/youtube/api/` to the backend without stripping the prefix.
 
-## Docker
+### Docker
 
 Published images are available from GitHub Container Registry:
 
@@ -113,6 +112,16 @@ exposing it publicly.
 
 Set `BASE_PATH` in `.env` to serve below a path; the reverse proxy must forward
 the prefix unchanged.
+
+## Development
+
+Uses bun as the runtime and pnpm as the package manager.
+Bun reduces memory usage by four times(!) btw, which is crazy.
+
+```bash
+pnpm install
+pnpm dev
+```
 
 ## License
 
