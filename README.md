@@ -17,8 +17,8 @@ See [DESIGN.md](docs/DESIGN.md) for architecture and deployment details.
 
 Prebuilt desktop apps are available from
 [GitHub Releases](https://github.com/foldu/yutooob/releases/latest) as a Linux
-AppImage and a Windows NSIS installer. Older builds are on the
-[releases page](https://github.com/foldu/yutooob/releases).
+AppImage, a Windows NSIS installer, and a macOS DMG for Apple Silicon or Intel.
+Older builds are on the [releases page](https://github.com/foldu/yutooob/releases).
 
 Each installation is its own self-contained, single-user Yutooob instance: it
 runs the backend locally, keeps a SQLite database in the app data directory, and
@@ -42,8 +42,11 @@ The build stages a Bun sidecar, the production backend tree, and the SPA under
 `packages/desktop/src-tauri/` first. On NixOS, `nix develop` provides Rust and
 the WebKitGTK/GTK build dependencies. The staging script uses the host's Rust
 target and Bun binary, so build each OS/architecture on that platform. The Linux
-target is an AppImage and the Windows target is an NSIS `.exe` installer. Pushing
-a `v*` tag builds both on GitHub Actions and publishes them to the GitHub
+target is an AppImage, the Windows target is an NSIS `.exe` installer, and the
+macOS targets are DMGs for Apple Silicon and Intel plus `.app.tar.gz` updater
+bundles. The macOS builds are ad-hoc signed, so the first launch needs approval
+under System Settings → Privacy & Security; they are not notarized. Pushing a
+`v*` tag builds all of them on GitHub Actions and publishes them to the GitHub
 release. From the dev shell, cut a release from a clean `master` checkout:
 
 ```bash

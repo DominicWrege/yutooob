@@ -24,6 +24,14 @@ jobs:
             path: |
               packages/desktop/src-tauri/target/release/bundle/nsis/*.exe
               packages/desktop/src-tauri/target/release/bundle/nsis/*.sig
+          - platform: macos-15
+            artifact: yutooob-macos-arm64
+            arch: aarch64
+            path: macos-release/*
+          - platform: macos-15-intel
+            artifact: yutooob-macos-x64
+            arch: x86_64
+            path: macos-release/*
 
     runs-on: ${{ matrix.platform }}
     steps:
@@ -89,6 +97,44 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: pnpm desktop:build:release
+
+      - name: Verify macOS app signature
+        if: startsWith(matrix.platform, 'macos-')
+        shell: bash
+        run: |
+          set -euo pipefail
+          app="packages/desktop/src-tauri/target/release/bundle/macos/Yutooob.app"
+          if [ ! -d "$app" ]; then
+            echo "No macOS app bundle was produced" >&2
+            exit 1
+          fi
+          codesign --verify --deep --strict --verbose=2 "$app"
+
+      - name: Stage macOS release assets
+        if: startsWith(matrix.platform, 'macos-')
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          bundle="packages/desktop/src-tauri/target/release/bundle"
+          app_tarball="$bundle/macos/Yutooob.app.tar.gz"
+          app_signature="$app_tarball.sig"
+          dmg="$(find "$bundle/dmg" -maxdepth 1 -name '*.dmg' -type f -print -quit)"
+          if [ -z "$dmg" ]; then
+            echo "No macOS DMG was produced" >&2
+            exit 1
+          fi
+          for file in "$app_tarball" "$app_signature"; do
+            if [ ! -f "$file" ]; then
+              echo "Missing macOS updater artifact: $file" >&2
+              exit 1
+            fi
+          done
+          mkdir -p macos-release
+          cp "$dmg" macos-release/
+          updater_name="Yutooob_${version}_${matrix.arch}.app.tar.gz"
+          cp "$app_tarball" "macos-release/$updater_name"
+          cp "$app_signature" "macos-release/${updater_name}.sig"
 
       - name: Upload bundle
         uses: actions/upload-artifact@v7

@@ -25,16 +25,24 @@ function runManifest(assetsDir: string, version = "1.2.3") {
   );
 }
 
-test("the updater manifest points at both installers and carries their signatures", () => {
+test("the updater manifest points at every installer and carries their signatures", () => {
   const assetsDir = mkdtempSync(path.join(tmpdir(), "yutooob-updater-"));
   const windowsInstaller = "Yutooob_1.2.3_x64-setup.exe";
   const linuxInstaller = "Yutooob_1.2.3_amd64.AppImage";
+  const macArmUpdater = "Yutooob_1.2.3_aarch64.app.tar.gz";
+  const macIntelUpdater = "Yutooob_1.2.3_x86_64.app.tar.gz";
 
   try {
     writeFileSync(path.join(assetsDir, windowsInstaller), "windows");
     writeFileSync(path.join(assetsDir, `${windowsInstaller}.sig`), "windows-signature\n");
     writeFileSync(path.join(assetsDir, linuxInstaller), "linux");
     writeFileSync(path.join(assetsDir, `${linuxInstaller}.sig`), "linux-signature\n");
+    writeFileSync(path.join(assetsDir, "Yutooob_1.2.3_aarch64.dmg"), "mac-arm");
+    writeFileSync(path.join(assetsDir, "Yutooob_1.2.3_x64.dmg"), "mac-intel");
+    writeFileSync(path.join(assetsDir, macArmUpdater), "mac-arm");
+    writeFileSync(path.join(assetsDir, `${macArmUpdater}.sig`), "mac-arm-signature\n");
+    writeFileSync(path.join(assetsDir, macIntelUpdater), "mac-intel");
+    writeFileSync(path.join(assetsDir, `${macIntelUpdater}.sig`), "mac-intel-signature\n");
 
     const result = runManifest(assetsDir);
     expect(result.status, result.stderr).toBe(0);
@@ -49,6 +57,14 @@ test("the updater manifest points at both installers and carries their signature
       "linux-x86_64": {
         signature: "linux-signature",
         url: `https://github.com/foldu/yutooob/releases/download/v1.2.3/${linuxInstaller}`,
+      },
+      "darwin-aarch64": {
+        signature: "mac-arm-signature",
+        url: `https://github.com/foldu/yutooob/releases/download/v1.2.3/${macArmUpdater}`,
+      },
+      "darwin-x86_64": {
+        signature: "mac-intel-signature",
+        url: `https://github.com/foldu/yutooob/releases/download/v1.2.3/${macIntelUpdater}`,
       },
     });
   } finally {

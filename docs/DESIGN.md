@@ -1674,9 +1674,12 @@ database lives under the Tauri app-data directory. `pnpm desktop:dev` builds and
 stages the assets, then runs Tauri; `pnpm desktop:build` stages the production
 backend tree, SPA, and platform Bun binary as a Tauri sidecar before bundling.
 On Linux the bundle target is an AppImage; on Windows it is an NSIS `.exe`
-installer. Pushing a `v*` tag runs `.github/workflows/release-desktop.yml` on
-Ubuntu and Windows, which attaches both to the GitHub release; the tag must
-match the desktop app version. `just release major|minor|patch` bumps the
+installer; on macOS it is a DMG plus an `.app.tar.gz` updater bundle for each
+architecture. Pushing a `v*` tag runs `.github/workflows/release-desktop.yml` on
+Ubuntu, Windows, and macOS, which attaches all of them to the GitHub release;
+the tag must match the desktop app version. The macOS builds are ad-hoc signed
+and not notarized, so their first launch needs approval under System Settings →
+Privacy & Security. `just release major|minor|patch` bumps the
 desktop version, commits it, tags it, and pushes the commit and tag to
 GitLab (`origin`), which auto-pushes them to GitHub.
 
@@ -1687,9 +1690,10 @@ IPC access. If a newer version exists, a native dialog offers to install it;
 accepting downloads the installer, verifies Tauri's signature with the public
 key compiled into the app, installs it, and restarts into the new version. The
 updater's Windows pre-exit hook stops the Bun sidecar before the installer
-replaces its files. The release workflow signs both bundles with
-`TAURI_SIGNING_PRIVATE_KEY` through `pnpm desktop:build:release` and writes
-`latest.json` with each installer's signature and download URL. Local
+replaces its files. The release workflow signs the Linux, Windows, and macOS
+bundles with `TAURI_SIGNING_PRIVATE_KEY` through
+`pnpm desktop:build:release` and writes `latest.json` with each platform
+updater's signature and download URL. Local
 `pnpm desktop:build` builds stay keyless and skip updater artifacts. Debug
 builds skip the startup check.
 
