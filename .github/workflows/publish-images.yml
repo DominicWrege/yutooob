@@ -2,8 +2,8 @@ name: Publish container images
 
 on:
   push:
-    branches:
-      - master
+    tags:
+      - "v*"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -49,8 +49,8 @@ jobs:
             docker load -i "result-${component}"
             image="ghcr.io/${owner}/${repo}-${component}"
 
-            docker tag "yutooob-${component}:latest" "${image}:${GITHUB_SHA}"
-            docker push "${image}:${GITHUB_SHA}"
+            docker tag "yutooob-${component}:latest" "${image}:${GITHUB_REF_NAME}"
+            docker push "${image}:${GITHUB_REF_NAME}"
 
             docker tag "yutooob-${component}:latest" "${image}:latest"
             docker push "${image}:latest"

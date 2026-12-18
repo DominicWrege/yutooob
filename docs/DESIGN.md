@@ -1609,10 +1609,11 @@ The backend image runs the wrapped Bun server with `DATABASE_PATH=/data/yutooob.
 and a `/data` volume; the web image contains nginx and the static SPA only.
 
 The GitHub Actions workflow in `.github/workflows/publish-images.yml` builds
-both only on pushes to `master` and publishes
+both only on version tags (`v*`) and publishes
 `ghcr.io/<owner>/<repo>-backend` and `ghcr.io/<owner>/<repo>-web` to GitHub
-Container Registry (commit SHA and `latest`). Locally, `nix build .#docker-backend`
-or `nix build .#docker-web` produces a tarball that `docker load -i` accepts.
+Container Registry (the version tag and `latest`). Locally, `nix build
+.#docker-backend` or `nix build .#docker-web` produces a tarball that `docker
+load -i` accepts.
 
 `docker-compose.ghcr.yml` runs those published images with the same environment
 and volume layout as the local-image compose. Both compose files include a test
