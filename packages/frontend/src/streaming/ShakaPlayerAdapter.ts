@@ -157,6 +157,13 @@ class SabrEmptyResponse extends Error {
   }
 }
 
+/** A SABR request whose request metadata could not be found or rebuilt. */
+class SabrMissingMetadata extends Error {
+  constructor() {
+    super("SABR request metadata is missing");
+  }
+}
+
 /** Counters for the playback report; they explain SABR oddities after the fact. */
 export interface ShakaPlayerAdapterStats {
   /** Segments answered from the cache instead of the network. */
@@ -700,7 +707,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         } as RequestInit,
       };
     } catch (error) {
-      playbackDiagnostics.noteSabrStatus("attestation-rebuild-failed", {
+      playbackDiagnostics.noteSabrStatus("request-rebuild-failed", {
         error: error instanceof Error ? error.message : String(error),
       });
       return null;
@@ -726,6 +733,22 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
 
     try {
       requestMetadata = this.requestMetadataManager?.getRequestMetadata(currentUri);
+
+      // Every request the SABR interceptor rewrote has metadata under its `rn`.
+      // If it is gone, the UMP body would reach Shaka raw and fail as an MP4
+      // index (3004), so build the request again under a new request number.
+      if (!requestMetadata && this.requestSnapshots.has(request)) {
+        playbackDiagnostics.noteSabrStatus("missing-request-metadata", { url: currentUri });
+        const rebuilt = await this.rebuildRequest(request, abortController);
+        if (rebuilt) {
+          currentUri = rebuilt.uri;
+          currentInit = rebuilt.init;
+          requestMetadata = this.requestMetadataManager?.getRequestMetadata(currentUri);
+        }
+        if (!requestMetadata) {
+          throw new SabrMissingMetadata();
+        }
+      }
 
       // Check the cache first.
       if (requestMetadata) {
@@ -788,6 +811,12 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
               `SABR segment answered with ${contentType} instead of UMP`,
               requestMetadata,
             );
+          }
+
+          // A UMP body is never media Shaka can parse on its own.
+          if (response.headers.get("content-type") === "application/vnd.yt-ump") {
+            playbackDiagnostics.noteSabrStatus("ump-without-metadata", { url: currentUri });
+            throw new SabrMissingMetadata();
           }
 
           // Handle other requests normally.
@@ -919,6 +948,8 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
             : "SABR server asked to reload the playback context, but the player cannot",
           requestMetadata,
         );
+      } else if (error instanceof SabrMissingMetadata) {
+        throw createRecoverableError(error.message, requestMetadata);
       } else if (error instanceof SabrEmptyResponse) {
         // Keep the reason visible in the playback report: a transport level
         // "HTTP error" hides that the SABR server simply sent no media.
