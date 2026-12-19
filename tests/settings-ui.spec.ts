@@ -122,6 +122,12 @@ test.describe("Settings page", () => {
     expect(comments.y).toBeGreaterThanOrEqual(sponsor.y + sponsor.height);
 
     await page.setViewportSize({ width: 390, height: 844 });
+    expect(await page.getByRole("dialog", { name: "Settings" }).boundingBox()).toEqual({
+      x: 0,
+      y: 0,
+      width: 390,
+      height: 844,
+    });
     const [mobileSponsor, mobilePlayback, mobileComments] = await Promise.all([
       sectionBox("SponsorBlock"),
       sectionBox("Playback"),
