@@ -90,7 +90,7 @@ function toggleDanmaku(enabled: boolean): void {
 
 <template>
   <div
-    class="fixed inset-x-0 top-28 bottom-0 z-40 overflow-hidden bg-black/50 p-0 backdrop-blur-sm sm:top-16 sm:p-6"
+    class="fixed inset-0 z-[60] overflow-hidden bg-black/50 backdrop-blur-sm sm:top-16 sm:z-40 sm:p-6"
     data-testid="settings-backdrop"
   >
     <div class="flex h-full w-full items-stretch justify-center sm:items-center">
@@ -99,7 +99,7 @@ function toggleDanmaku(enabled: boolean): void {
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        class="relative flex h-full w-full flex-col overflow-hidden rounded-t-2xl border-0 bg-background shadow-2xl sm:max-h-[43rem] sm:max-w-2xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl lg:max-h-[48rem] lg:max-w-5xl"
+        class="relative flex h-full w-full flex-col overflow-hidden bg-background sm:max-h-[43rem] sm:max-w-2xl sm:rounded-2xl sm:border sm:border-border sm:shadow-2xl lg:max-h-[48rem] lg:max-w-5xl"
       >
         <OverlayCloseButton />
 
