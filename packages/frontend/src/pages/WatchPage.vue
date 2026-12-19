@@ -650,7 +650,7 @@ watch(() => route.query.v, loadVideo, { immediate: true });
 
   <div v-else-if="error" class="p-4 text-destructive">{{ error }}</div>
 
-  <div v-else :class="theaterMode ? 'px-4 py-4' : 'mx-auto max-w-7xl px-4 py-4'">
+  <div v-else :class="theaterMode ? 'px-4 py-4' : 'mx-auto max-w-[1480px] px-4 py-4'">
     <!-- Standard layout is a centred column with an active playlist beside the
          player; theater mode gives the player the page and drops the playlist
          into a strip underneath, where a column would have no room. -->
