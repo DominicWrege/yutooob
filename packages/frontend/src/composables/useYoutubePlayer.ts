@@ -3,6 +3,7 @@ import shaka from "shaka-player/dist/shaka-player.compiled";
 import { buildSabrFormat } from "googlevideo/utils";
 import { SabrStreamingAdapter } from "googlevideo/sabr-streaming-adapter";
 import { ShakaPlayerAdapter } from "@/streaming/ShakaPlayerAdapter";
+import { sabrManifestType } from "@/streaming/SabrDashParser";
 import { getInnertube } from "@/composables/useInnertube";
 import { getContentPoToken, rejectContentPoToken } from "@/streaming/poToken";
 import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
@@ -81,6 +82,7 @@ export interface UseYoutubePlayerOptions {
 export interface LoadVideoOptions {
   /** Where to start, in seconds; null or undefined starts at the beginning. */
   startTime?: Promise<number | null>;
+  navigationStart?: number;
 }
 
 /** How long the manifest load waits for the start position. */
@@ -191,13 +193,8 @@ export function useYoutubePlayer(
   /** Kept so it can be re-registered after the SABR adapter re-attaches. */
   let proxyFilter: Parameters<shaka.net.NetworkingEngine["registerRequestFilter"]>[0] | null = null;
   let manifestUrl: string | null = null;
-  /** Error listener for the native `<video src>` progressive fallback. */
-  let nativeErrorHandler: (() => void) | null = null;
 
-  /** Coalesces the video and audio side's reload asks into one player request. */
-  let reloadInFlight: Promise<void> | null = null;
-
-  let currentVideoId: string | null = null;
+  let currentLoad: { videoId: string; controller: AbortController } | null = null;
   let sabrSetup: PlaybackSabrState = {
     streamingUrl: "unknown",
     poToken: "unknown",
@@ -210,7 +207,7 @@ export function useYoutubePlayer(
     const adapterStats = playerAdapter?.getStats();
     const snapshot: PlaybackSnapshot = {
       state: state.value,
-      videoId: currentVideoId ?? undefined,
+      videoId: currentLoad?.videoId,
       sabr: {
         ...sabrSetup,
         ...(adapterStats
@@ -513,8 +510,12 @@ export function useYoutubePlayer(
   }
 
   /** Stop the current video without touching its saved position. */
-  function stop(): void {
+  function stop(release = false): void {
+    currentLoad?.controller.abort();
+    currentLoad = null;
     mediaElement.value?.pause();
+    // An interrupted attach/load cannot be reused by the next video.
+    if (release || (mediaElement.value && !loadedVideoId.value)) releaseMediaElement();
   }
 
   /** Seek to an absolute time, clamped to the video. */
@@ -565,17 +566,20 @@ export function useYoutubePlayer(
    */
   async function reloadPlaybackContext(
     videoId: string,
+    signal: AbortSignal,
     context?: ReloadPlaybackContext,
   ): Promise<void> {
     const adapter = sabrAdapter;
     if (!adapter) throw new Error("SABR adapter is not attached");
 
     const innertube = await getInnertube();
+    if (signal.aborted) return;
     const session = innertube.session;
     // A reload often means the stream wants re-attestation; a token minted
     // during playback is reused, and minting here is what makes the reloaded
     // session attested when the initial mint had failed.
     const poToken = await getContentPoToken(videoId).catch(() => null);
+    if (signal.aborted) return;
 
     // Mirror YouTube.js's own player request (`Innertube.getInfo`) and add the
     // server's `reloadPlaybackContext` to it.
@@ -595,6 +599,7 @@ export function useYoutubePlayer(
       ...(poToken ? { serviceIntegrityDimensions: { poToken } } : {}),
     });
 
+    if (signal.aborted) return;
     const data = reloaded.data;
     const rawStreamingUrl = data.streamingData?.serverAbrStreamingUrl;
     if (!rawStreamingUrl) {
@@ -611,6 +616,7 @@ export function useYoutubePlayer(
       typeof session.player?.decipher === "function"
         ? await session.player.decipher(rawStreamingUrl)
         : rawStreamingUrl;
+    if (signal.aborted) return;
     adapter.setStreamingURL(streamingUrl);
 
     const ustreamerConfig =
@@ -623,20 +629,6 @@ export function useYoutubePlayer(
     playbackDiagnostics.pushEvent("sabr", "playback context reloaded");
   }
 
-  /**
-   * Reload once even when both tracks notice the ask: the video and audio
-   * segment requests routinely fail together, and one player request answers
-   * both.
-   */
-  function reloadStreamingData(videoId: string, context?: ReloadPlaybackContext): Promise<void> {
-    if (!reloadInFlight) {
-      reloadInFlight = reloadPlaybackContext(videoId, context).finally(() => {
-        reloadInFlight = null;
-      });
-    }
-    return reloadInFlight;
-  }
-
   /** Change the playback speed for this video. */
   function setPlaybackRate(rate: number): void {
     const element = mediaElement.value;
@@ -645,17 +637,9 @@ export function useYoutubePlayer(
     playbackRate.value = rate;
   }
 
-  function clearNativeErrorHandler(): void {
-    if (nativeErrorHandler && mediaElement.value) {
-      mediaElement.value.removeEventListener("error", nativeErrorHandler);
-    }
-    nativeErrorHandler = null;
-  }
-
   /** Create the `<video>` once and keep the listeners that drive the UI state. */
   function ensureMediaElement(): HTMLVideoElement {
     if (mediaElement.value?.isConnected) return mediaElement.value;
-    clearNativeErrorHandler();
     mediaElement.value = null;
 
     const container = containerRef.value;
@@ -723,7 +707,25 @@ export function useYoutubePlayer(
     playbackRate.value = mediaElement.value?.playbackRate ?? playbackRate.value;
   }
 
+  function releaseMediaElement(): void {
+    const element = mediaElement.value;
+    if (element) {
+      element.autoplay = false;
+      if (!player.value) {
+        element.removeAttribute("src");
+        element.load();
+      }
+      element.remove();
+      mediaElement.value = null;
+    }
+    void releaseShakaPlayer();
+  }
+
   async function releaseShakaPlayer(): Promise<void> {
+    if (manifestUrl) {
+      URL.revokeObjectURL(manifestUrl);
+      manifestUrl = null;
+    }
     if (sabrAdapter) {
       try {
         sabrAdapter.dispose();
@@ -813,10 +815,11 @@ export function useYoutubePlayer(
     info: any,
     loadOptions: LoadVideoOptions,
     poToken: string | null,
+    signal: AbortSignal,
   ): Promise<void> {
     const playability = info.playability_status;
     const formats = await resolveProgressiveFormats(videoId, innertube, info, poToken);
-    if (currentVideoId !== videoId) return;
+    if (signal.aborted) return;
     if (formats.length === 0) {
       throw new Error(progressiveUnavailableMessage(playability, Boolean(poToken)));
     }
@@ -835,8 +838,8 @@ export function useYoutubePlayer(
     }
 
     if (player.value || sabrAdapter) await releaseShakaPlayer();
+    if (signal.aborted) return;
     const element = ensureMediaElement();
-    clearNativeErrorHandler();
     element.removeAttribute("src");
     element.load();
 
@@ -845,7 +848,7 @@ export function useYoutubePlayer(
     const failures: string[] = [];
 
     for (const format of candidates) {
-      if (currentVideoId !== videoId) return;
+      if (signal.aborted) return;
       const mimeType = progressiveFormatMimeType(format);
       let rawUrl = "";
       try {
@@ -861,7 +864,7 @@ export function useYoutubePlayer(
         failures.push(`could not resolve URL for itag ${format.itag ?? "unknown"}`);
         continue;
       }
-      if (currentVideoId !== videoId) return;
+      if (signal.aborted) return;
 
       playbackDiagnostics.pushEvent("manifest", "loading progressive format", {
         itag: format.itag ?? null,
@@ -876,6 +879,7 @@ export function useYoutubePlayer(
       try {
         await new Promise<void>((resolve, reject) => {
           const cleanup = () => {
+            signal.removeEventListener("abort", onLoaded);
             element.removeEventListener("loadedmetadata", onLoaded);
             element.removeEventListener("error", onError);
           };
@@ -902,10 +906,12 @@ export function useYoutubePlayer(
             resolve();
             return;
           }
+          signal.addEventListener("abort", onLoaded);
           element.addEventListener("loadedmetadata", onLoaded);
           element.addEventListener("error", onError);
         });
       } catch (error: any) {
+        if (signal.aborted) return;
         failures.push(error?.message || String(error));
         element.removeAttribute("src");
         element.load();
@@ -914,7 +920,7 @@ export function useYoutubePlayer(
       break;
     }
 
-    if (currentVideoId !== videoId) return;
+    if (signal.aborted) return;
     if (element.readyState < HTMLMediaElement.HAVE_METADATA) {
       throw new Error(
         `Could not play a progressive stream: ${failures.at(-1) ?? "no candidate loaded"}`,
@@ -927,13 +933,12 @@ export function useYoutubePlayer(
     }
 
     const onRuntimeError = () => {
-      if (currentVideoId !== videoId) return;
+      if (signal.aborted) return;
       const mediaError = element.error;
       const reason = mediaError?.message || "the browser could not decode the stream";
       handlePlaybackError(new Error(`Progressive playback failed: ${reason}`), "video.error");
     };
-    nativeErrorHandler = onRuntimeError;
-    element.addEventListener("error", onRuntimeError);
+    element.addEventListener("error", onRuntimeError, { signal });
 
     resetNativeTrackState();
     loadedVideoId.value = videoId;
@@ -955,9 +960,9 @@ export function useYoutubePlayer(
     loadedVideoId.value = null;
     error.value = null;
     errorReport.value = null;
-    currentVideoId = videoId;
-    reloadInFlight = null;
-    clearNativeErrorHandler();
+    const controller = new AbortController();
+    const { signal } = controller;
+    currentLoad = { videoId, controller };
     const mseAvailable = hasMediaSource();
     sabrSetup = {
       streamingUrl: "unknown",
@@ -966,6 +971,9 @@ export function useYoutubePlayer(
       adapterAttached: false,
     };
     playbackDiagnostics.startVideo(videoId);
+    const started = loadOptions.navigationStart ?? performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
+    const playerReadyMs = elapsed();
 
     try {
       if (mseAvailable) shaka.polyfill.installAll();
@@ -982,11 +990,13 @@ export function useYoutubePlayer(
       console.log("[Player] Fetching PO token for", videoId);
       const poTokenPromise = getContentPoToken(videoId)
         .then((token) => {
+          if (signal.aborted) return null;
           sabrSetup.poToken = token ? "present" : "missing";
           playbackDiagnostics.pushEvent("po-token", token ? "acquired" : "missing");
           return token;
         })
         .catch((tokenError) => {
+          if (signal.aborted) return null;
           console.warn("[Player] PO token unavailable:", tokenError);
           sabrSetup.poToken = "missing";
           playbackDiagnostics.pushEvent("po-token", "unavailable", {
@@ -995,9 +1005,10 @@ export function useYoutubePlayer(
           return null;
         });
 
-      const innertube = await innertubePromise;
-      const poToken = await poTokenPromise;
+      const [innertube, poToken] = await Promise.all([innertubePromise, poTokenPromise]);
+      if (signal.aborted) return;
 
+      const sessionReadyMs = elapsed();
       console.log("[Player] Innertube ready, fetching video info for", videoId);
       // Player-only response: `getInfo` also fetches the watch-next page and
       // waits for it, but playback only needs the player response (the watch
@@ -1006,10 +1017,12 @@ export function useYoutubePlayer(
         videoId,
         poToken ? { po_token: poToken } : undefined,
       );
+      if (signal.aborted) return;
       console.log(
         "[Player] Video info fetched, has SABR:",
         !!info.streaming_data?.server_abr_streaming_url,
       );
+      const infoReadyMs = elapsed();
       const sd = info.streaming_data;
       const playability = info.playability_status;
       playbackDiagnostics.pushEvent("info", "video info fetched", {
@@ -1020,7 +1033,7 @@ export function useYoutubePlayer(
       });
 
       if (!mseAvailable) {
-        await loadProgressiveVideo(videoId, innertube, info, loadOptions, poToken);
+        await loadProgressiveVideo(videoId, innertube, info, loadOptions, poToken, signal);
         return;
       }
 
@@ -1036,21 +1049,17 @@ export function useYoutubePlayer(
       // was alive, the element it is attached to is detached from the document
       // and would play sound with no picture. Rebuild against the container
       // that is on screen now.
-      if (player.value && !mediaElement.value?.isConnected) {
-        await player.value.destroy();
-        player.value = null;
-        mediaElement.value = null;
-      } else if (!player.value && mediaElement.value && !mediaElement.value.isConnected) {
-        mediaElement.value = null;
-      }
+      if (mediaElement.value && !mediaElement.value.isConnected) releaseMediaElement();
 
       // 2. Create Shaka player (once, reused across videos)
       if (!player.value) {
         const videoEl = ensureMediaElement();
 
         console.log("[Player] Video element created, creating Shaka player...");
-        player.value = new shaka.Player();
-        await player.value.attach(videoEl);
+        const shakaPlayer = new shaka.Player();
+        player.value = shakaPlayer;
+        await shakaPlayer.attach(videoEl);
+        if (signal.aborted) return;
         console.log("[Player] Shaka attached to video element");
         player.value.configure({
           streaming: {
@@ -1060,6 +1069,7 @@ export function useYoutubePlayer(
             bufferingGoal: 15,
             bufferBehind: 30,
             failureCallback: (err: any) => {
+              if (player.value !== shakaPlayer) return;
               handlePlaybackError(err, "streaming.failureCallback");
             },
           },
@@ -1107,15 +1117,22 @@ export function useYoutubePlayer(
       // The backend rebuilds its BotGuard minter for a refresh, so this also
       // recovers when the old minter was the problem rather than the token.
       playerAdapter.onPoTokenRejected = () => {
+        if (signal.aborted) return;
         rejectContentPoToken(videoId);
+        // Start the renewal now, so it overlaps the server's requested delay.
+        void getContentPoToken(videoId).catch(() => {});
         playbackDiagnostics.pushEvent("po-token", "renewing after attestation ask");
       };
 
-      // The server asks for a new player response when it wants the session
-      // rebuilt (new streaming URL, ustreamer config and usually a new token).
-      // Reloading is the owner's job; the adapter then rebuilds the segment
-      // request instead of handing Shaka an empty body.
-      playerAdapter.onPlaybackReload = (context) => reloadStreamingData(videoId, context);
+      // Audio and video can request the same reload concurrently.
+      let reloadInFlight: Promise<void> | null = null;
+      playerAdapter.onPlaybackReload = async (context) => {
+        if (signal.aborted) return;
+        reloadInFlight ??= reloadPlaybackContext(videoId, signal, context).finally(() => {
+          reloadInFlight = null;
+        });
+        return reloadInFlight;
+      };
 
       // Every ABR request carries a content-bound token, so ask for it each
       // time: a long playback picks up a renewed token, and a video whose first
@@ -1123,14 +1140,17 @@ export function useYoutubePlayer(
       // minter must never throw — a rejected promise would abort request
       // building instead of merely sending an unattested one.
       sabrAdapter.onMintPoToken(async () => {
+        if (signal.aborted) return "";
         try {
           const token = await getContentPoToken(videoId);
+          if (signal.aborted) return "";
           if (token && sabrSetup.poToken !== "present") {
             sabrSetup.poToken = "present";
             playbackDiagnostics.pushEvent("po-token", "acquired during playback");
           }
           return token ?? "";
         } catch (mintError: any) {
+          if (signal.aborted) return "";
           playbackDiagnostics.pushEvent("po-token", "mint failed during playback", {
             error: mintError?.message,
           });
@@ -1145,6 +1165,7 @@ export function useYoutubePlayer(
       const playerClient = (innertube.session as any).player;
       const streamingUrl =
         typeof playerClient?.decipher === "function" ? await playerClient.decipher(rawUrl) : rawUrl;
+      if (signal.aborted) return;
       sabrAdapter.setStreamingURL(streamingUrl);
       sabrSetup.streamingUrl = "set";
       playbackDiagnostics.pushEvent("sabr", "streaming URL set");
@@ -1169,6 +1190,7 @@ export function useYoutubePlayer(
 
       // 8. Attach SABR adapter to Shaka (registers interceptors)
       await sabrAdapter.attach(player.value);
+      if (signal.aborted) return;
       sabrSetup.adapterAttached = true;
       playbackDiagnostics.pushEvent("sabr", "adapter attached");
 
@@ -1197,6 +1219,7 @@ export function useYoutubePlayer(
           include_thumbnails: false,
         },
       });
+      if (signal.aborted) return;
       // Shaka has no `data:` scheme handler, so serve the manifest from a blob.
       if (manifestUrl) URL.revokeObjectURL(manifestUrl);
       manifestUrl = URL.createObjectURL(new Blob([dash], { type: "application/dash+xml" }));
@@ -1204,11 +1227,14 @@ export function useYoutubePlayer(
       // Listen for Shaka errors that don't reject the load() promise, and keep a
       // compact record of format switches for the report.
       if (!errorListenerAdded) {
-        player.value.addEventListener("error", (event: any) => {
+        const listeningPlayer = player.value;
+        listeningPlayer.addEventListener("error", (event: any) => {
           const detail = event?.detail;
+          if (player.value !== listeningPlayer) return;
           if (detail) handlePlaybackError(detail, "player.error");
         });
-        player.value.addEventListener("adaptation", () => {
+        listeningPlayer.addEventListener("adaptation", () => {
+          if (player.value !== listeningPlayer) return;
           const snapshot = capturePlaybackSnapshot();
           playbackDiagnostics.noteAdaptation({
             video: snapshot.video ?? null,
@@ -1220,9 +1246,9 @@ export function useYoutubePlayer(
           // variantchanged listener instead.
           if (autoQuality.value) syncTrackState();
         });
-        player.value.addEventListener("variantchanged", syncTrackState);
-        player.value.addEventListener("texttrackvisibility", syncTrackState);
-        player.value.addEventListener("audiotrackchanged", syncTrackState);
+        listeningPlayer.addEventListener("variantchanged", syncTrackState);
+        listeningPlayer.addEventListener("texttrackvisibility", syncTrackState);
+        listeningPlayer.addEventListener("audiotrackchanged", syncTrackState);
         errorListenerAdded = true;
       }
 
@@ -1235,19 +1261,41 @@ export function useYoutubePlayer(
       // seeking away from it, which costs a second SABR startup. A slow read
       // must not hold the video back; the page seeks later in that case.
       const startTime = await settleWithin(loadOptions.startTime, START_TIME_WAIT_MS);
-      await player.value.load(manifestUrl, startTime, "application/dash+xml");
-      console.log("[Player] Manifest loaded, playback started");
+      if (signal.aborted) return;
+      const manifestReadyMs = elapsed();
+      mediaElement.value?.addEventListener(
+        "loadeddata",
+        () => {
+          const stats = playerAdapter?.getStats();
+          console.info("[Player] First frame", {
+            totalMs: elapsed(),
+            playerReadyMs,
+            sessionReadyMs,
+            infoReadyMs,
+            manifestReadyMs,
+            backoffMs: playbackDiagnostics.backoff.lastDelayMs ?? 0,
+            // Policy-only answers, waits before a network request, and requests
+            // sent anyway because nothing was buffered.
+            backoffRetries: stats?.backoffRetries ?? 0,
+            backoffWaits: stats?.backoffWaits ?? 0,
+            backoffsSkipped: stats?.backoffsSkipped ?? 0,
+          });
+        },
+        { once: true, signal },
+      );
+      await player.value.load(manifestUrl, startTime, sabrManifestType());
+      if (signal.aborted) return;
+      console.log("[Player] Manifest loaded");
 
       // A new manifest resets quality, subtitles, audio and speed; the viewer's
       // defaults are what should win over whatever the previous video had.
       applyDefaults();
 
-      // A newer load may have started while this one awaited the manifest.
-      if (currentVideoId === videoId) loadedVideoId.value = videoId;
+      loadedVideoId.value = videoId;
       state.value = "playing";
       playbackDiagnostics.pushEvent("state", "playing");
     } catch (e: any) {
-      handlePlaybackError(e, "loadVideo");
+      if (!signal.aborted) handlePlaybackError(e, "loadVideo");
     }
   }
 
@@ -1266,7 +1314,7 @@ export function useYoutubePlayer(
         );
         handlePlaybackError(synthetic, "debug-hook");
       },
-      context: () => ({ videoId: currentVideoId, hasPlayer: player.value !== null }),
+      context: () => ({ videoId: currentLoad?.videoId ?? null, hasPlayer: player.value !== null }),
       tracks: () => ({
         qualityLevels: qualityLevels.value.map((level) => ({
           height: level.height,
@@ -1302,10 +1350,7 @@ export function useYoutubePlayer(
     });
   }
 
-  onBeforeUnmount(() => {
-    clearNativeErrorHandler();
-    mediaElement.value = null;
-  });
+  onBeforeUnmount(() => stop(true));
 
   return {
     player,

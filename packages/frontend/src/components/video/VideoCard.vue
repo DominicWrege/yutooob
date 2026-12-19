@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { preparePlayback } from "@/streaming/preparePlayback";
 import type { NormalizedVideo } from "@/types";
 import { channelVideosPlaylistId } from "@/lib/channel";
 import { onThumbnailError, videoThumbnail, videoThumbnailFallback } from "@/lib/thumbnail";
@@ -41,7 +42,7 @@ function watchLocation(videoId: string) {
 </script>
 
 <template>
-  <article class="group">
+  <article class="group" @pointerenter="preparePlayback" @focusin="preparePlayback">
     <RouterLink :to="watchLocation(video.id)" class="block">
       <div class="relative overflow-hidden rounded-lg">
         <AspectRatio :ratio="16 / 9">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
+import { preparePlayback } from "@/streaming/preparePlayback";
 import type { NormalizedShort } from "@/types";
 import { formatCompactNumber } from "@/lib/utils";
 import { largestThumbnail } from "@/lib/thumbnail";
@@ -14,7 +15,12 @@ const thumbnail = computed(() => {
 </script>
 
 <template>
-  <RouterLink :to="`/watch?v=${short.id}`" class="group block">
+  <RouterLink
+    :to="`/watch?v=${short.id}`"
+    class="group block"
+    @pointerenter="preparePlayback"
+    @focus="preparePlayback"
+  >
     <div class="relative overflow-hidden rounded-lg bg-muted">
       <div class="aspect-[9/16]">
         <img

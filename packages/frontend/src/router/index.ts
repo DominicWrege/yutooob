@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory, type RouteLocationRaw } from "vue-router";
+import { getContentPoToken } from "@/streaming/poToken";
 import { useAuthStore } from "@/stores/auth";
 import { basePath } from "@/lib/basePath";
 import { DEFAULT_LANDING_URL, loadClientConfig } from "@/lib/clientConfig";
@@ -28,6 +29,13 @@ const router = createRouter({
     {
       path: "/watch",
       name: "watch",
+      beforeEnter(to) {
+        // Mint the token while the browser downloads the player bundle.
+        const id = to.query.v;
+        if (typeof id === "string" && /^[A-Za-z0-9_-]{11}$/.test(id)) {
+          void getContentPoToken(id).catch(() => {});
+        }
+      },
       component: () => import("@/pages/WatchPage.vue"),
     },
     {
@@ -83,6 +91,7 @@ function landingLocation(landingUrl: string): RouteLocationRaw {
 }
 
 router.beforeEach(async (to) => {
+  if (to.name === "watch") to.meta.watchStartedAt = performance.now();
   if (to.path !== "/") return true;
 
   const auth = useAuthStore();
