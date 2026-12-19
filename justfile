@@ -78,3 +78,7 @@ android-install: android-build
 # Build, install, and launch the Android app.
 android-run: android-install
     adb shell am start -n li.home.kw5.yutooob/.MainActivity
+
+# Merge changes from shithub/master into local master.
+merge-shithub:
+    node scripts/merge-shithub.mjs
