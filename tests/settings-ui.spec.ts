@@ -1,8 +1,12 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { callApi, signIn } from "./helpers";
 
 const SETTINGS_STORAGE_KEY = "yutooob.settings.v1";
 const VIDEO_ID = "dQw4w9WgXcQ";
+
+function getDialogDisplay(page: Page): Promise<string> {
+  return page.locator('[role="dialog"]').evaluate((element) => getComputedStyle(element).display);
+}
 
 test.describe("Settings page", () => {
   test("the navbar reaches the settings page", async ({ page }) => {
@@ -43,6 +47,90 @@ test.describe("Settings page", () => {
       .getByRole("button", { name: "Close" })
       .click();
     await expect(page).toHaveURL(/\/about$/);
+  });
+
+  test("the dialog stays fixed while only its content scrolls", async ({ page }) => {
+    await page.goto("/settings");
+    await expect.poll(() => getDialogDisplay(page)).toBe("flex");
+
+    const readLayout = () =>
+      page.evaluate(() => {
+        const backdrop = document.querySelector<HTMLElement>('[data-testid="settings-backdrop"]')!;
+        const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+        const pane = [...dialog.querySelectorAll<HTMLElement>("*")].find((element) => {
+          const style = getComputedStyle(element);
+          return (
+            element.scrollHeight > element.clientHeight &&
+            ["auto", "scroll"].includes(style.overflowY)
+          );
+        })!;
+        const rect = dialog.getBoundingClientRect();
+        return {
+          backdropScrolls: backdrop.scrollHeight > backdrop.clientHeight,
+          backdropOverflow: getComputedStyle(backdrop).overflowY,
+          paneScrolls: pane.scrollHeight > pane.clientHeight,
+          paneScrollTop: pane.scrollTop,
+          dialogTop: rect.top,
+          dialogBottom: rect.bottom,
+          viewportHeight: window.innerHeight,
+        };
+      });
+
+    const before = await readLayout();
+    expect(before.backdropScrolls).toBe(false);
+    expect(before.backdropOverflow).toBe("hidden");
+    expect(before.paneScrolls).toBe(true);
+    expect(before.dialogTop).toBeGreaterThanOrEqual(0);
+    expect(before.dialogBottom).toBeLessThanOrEqual(before.viewportHeight);
+
+    await page.evaluate(() => {
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const pane = [...dialog.querySelectorAll<HTMLElement>("*")].find((element) => {
+        const style = getComputedStyle(element);
+        return (
+          element.scrollHeight > element.clientHeight &&
+          ["auto", "scroll"].includes(style.overflowY)
+        );
+      })!;
+      pane.scrollTop = 200;
+    });
+
+    await expect.poll(async () => (await readLayout()).paneScrollTop).toBeGreaterThan(0);
+    const after = await readLayout();
+    expect(after.dialogTop).toBeCloseTo(before.dialogTop, 1);
+    expect(after.dialogBottom).toBeCloseTo(before.dialogBottom, 1);
+  });
+
+  test("desktop uses two columns and mobile stacks the sections", async ({ page }) => {
+    await page.goto("/settings");
+    await expect.poll(() => getDialogDisplay(page)).toBe("flex");
+
+    const sectionBox = async (name: string) =>
+      (await page
+        .locator("section")
+        .filter({ has: page.getByRole("heading", { level: 2, name }) })
+        .boundingBox())!;
+
+    const [sponsor, playback, comments] = await Promise.all([
+      sectionBox("SponsorBlock"),
+      sectionBox("Playback"),
+      sectionBox("Comments"),
+    ]);
+    expect(playback.x).toBeGreaterThanOrEqual(sponsor.x + sponsor.width);
+    expect(playback.y).toBeCloseTo(sponsor.y, 0);
+    expect(comments.x).toBeCloseTo(sponsor.x, 0);
+    expect(comments.y).toBeGreaterThanOrEqual(sponsor.y + sponsor.height);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const [mobileSponsor, mobilePlayback, mobileComments] = await Promise.all([
+      sectionBox("SponsorBlock"),
+      sectionBox("Playback"),
+      sectionBox("Comments"),
+    ]);
+    expect(mobilePlayback.x).toBeCloseTo(mobileSponsor.x, 0);
+    expect(mobileComments.x).toBeCloseTo(mobileSponsor.x, 0);
+    expect(mobilePlayback.y).toBeGreaterThanOrEqual(mobileSponsor.y + mobileSponsor.height);
+    expect(mobileComments.y).toBeGreaterThanOrEqual(mobilePlayback.y + mobilePlayback.height);
   });
 
   test("anonymous preferences live in this browser", async ({ page }) => {
