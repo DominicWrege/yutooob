@@ -22,6 +22,17 @@ test.describe("Settings page", () => {
     await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
   });
 
+  test("Escape closes Settings and returns to the previous page", async ({ page }) => {
+    await page.goto("/about");
+    await page.getByRole("link", { name: "Settings" }).click();
+    const dialog = page.getByRole("dialog", { name: "Settings" });
+    await expect(dialog).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/about$/);
+  });
+
   test("clicking outside or re-clicking Settings returns to the previous page", async ({
     page,
   }) => {
