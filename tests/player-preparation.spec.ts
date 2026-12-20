@@ -31,6 +31,7 @@ test("hovering video cards prepares one session without loading a video", async 
             getBasicInfo(id) { return fetch("/test/info/" + id).then(() => ({})); },
           }));
         }
+        export function resetInnertube() { session = undefined; }
       `,
     }),
   );

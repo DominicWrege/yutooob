@@ -37,6 +37,7 @@ import {
   ATTESTATION_PENDING,
   ATTESTATION_REJECTED,
   classifySabrEmptyResponse,
+  type SabrEmptyResponseOutcome,
 } from "./sabrProtection";
 
 import {
@@ -100,6 +101,13 @@ const MAX_BACKOFF_ATTEMPTS = 4;
 const STARVING_BELOW_S = 2;
 
 /**
+ * A startup backoff this long before any media arrived is YouTube holding the
+ * stream (usually a SABR context update/ad wait). Asking the owner to start a
+ * fresh playback session is faster than waiting out the hold.
+ */
+const STARTUP_HOLD_MIN_MS = 1_000;
+
+/**
  * How many times a request is rebuilt with a fresh PO token after the server
  * answered it with `STREAM_PROTECTION_STATUS` 2 (attestation pending) or 3
  * (rejected). One retry is normally enough: the first request carries whatever
@@ -138,6 +146,13 @@ interface InflightRequest {
 class SabrBackoff extends Error {
   constructor(readonly delayMs: number) {
     super("SABR server asked for a backoff");
+  }
+}
+
+/** The server held the start of playback with a long backoff and no media. */
+class SabrStartupHold extends Error {
+  constructor(readonly delayMs: number) {
+    super("SABR server held the start of playback");
   }
 }
 
@@ -241,6 +256,17 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   public onPlaybackReload?: (context?: ReloadPlaybackContext) => Promise<void>;
 
   /**
+   * Called when the server holds a fresh playback session at startup with a
+   * long backoff and no media. Returning true makes the load fail so the owner
+   * can retry with a fresh playback session; false lets the server delay be
+   * waited out normally.
+   */
+  public onStartupHold?: (hold: {
+    backoffMs: number;
+    reason: "context-update" | "backoff";
+  }) => boolean;
+
+  /**
    * Rebuilds a Shaka request into its SABR form. This is the SABR adapter's own
    * interceptor, kept so an attestation retry can build the request again with
    * a freshly minted PO token instead of resending the stale one.
@@ -272,6 +298,9 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
    * a 4 s backoff at startup became a 4 s spinner. Only the network waits now.
    */
   private backoffUntil = 0;
+
+  /** Whether any segment (including an init segment) reached Shaka yet. */
+  private segmentDelivered = false;
 
   /** Rewrites a googlevideo URL for the same-origin proxy, if one is in use. */
   private urlRewriter?: (url: string) => string;
@@ -485,6 +514,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     headersReceived(headers);
     progressUpdated(0, arrayBuffer.byteLength, 0);
 
+    this.segmentDelivered = true;
     this.stats.segmentsFromCache += 1;
     playbackDiagnostics.noteSabrStatus("segment-cached", {
       url: uri,
@@ -817,6 +847,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     }
 
     if (selection.data?.byteLength) {
+      this.segmentDelivered = true;
       playbackDiagnostics.noteSabrStatus("segment", {
         ...this.describeSabrStatus(uri, requestMetadata),
         bytes: selection.data.byteLength,
@@ -850,6 +881,19 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       reloadPlaybackContext: !!streamInfo?.reloadPlaybackContext,
       backoffMs: streamInfo?.nextRequestPolicy?.backoffTimeMs ?? null,
     });
+
+    const holdReason = this.startupHoldReason(outcome, requestMetadata);
+    if (holdReason) {
+      const backoffMs = streamInfo?.nextRequestPolicy?.backoffTimeMs ?? 0;
+      if (this.onStartupHold?.({ backoffMs, reason: holdReason })) {
+        playbackDiagnostics.noteSabrStatus("startup-hold-retry", {
+          ...this.describeSabrStatus(uri, requestMetadata),
+          reason: holdReason,
+          backoffMs,
+        });
+        throw new SabrStartupHold(backoffMs);
+      }
+    }
 
     switch (outcome.kind) {
       case "server-error":
@@ -916,6 +960,26 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         throw new SabrEmptyResponse(`SABR server sent no segment${requested}`);
       }
     }
+  }
+
+  /**
+   * Whether a policy-only answer is a long hold on the very start of playback.
+   * A fresh session can often be served immediately instead of waiting it out;
+   * attestation, redirects and reloads have their own recovery paths.
+   */
+  private startupHoldReason(
+    outcome: SabrEmptyResponseOutcome,
+    requestMetadata: SabrRequestMetadata,
+  ): "context-update" | "backoff" | null {
+    if (this.segmentDelivered) return null;
+    if (outcome.kind !== "context-update" && outcome.kind !== "backoff") return null;
+    const streamInfo = requestMetadata.streamInfo;
+    const backoffMs = streamInfo?.nextRequestPolicy?.backoffTimeMs ?? 0;
+    if (backoffMs < STARTUP_HOLD_MIN_MS) return null;
+    if (requestMetadata.error) return null;
+    if (streamInfo?.redirect || streamInfo?.reloadPlaybackContext) return null;
+    if ((streamInfo?.streamProtectionStatus?.status ?? 1) > 1) return null;
+    return outcome.kind;
   }
 
   /**
@@ -1003,6 +1067,8 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       for (const [name, value] of Object.entries(rebuilt.headers ?? snapshot.headers)) {
         headers.append(name, String(value));
       }
+      if (!headers.has("content-type")) headers.set("content-type", "application/x-protobuf");
+      if (!headers.has("accept")) headers.set("accept", "application/vnd.yt-ump");
       const body = (rebuilt.body as BodyInit | undefined) ?? undefined;
 
       return {
@@ -1287,6 +1353,16 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       }
     } catch (error) {
       playbackDiagnostics.noteRecoverable(error);
+      if (error instanceof SabrStartupHold) {
+        throw new shaka.util.Error(
+          shaka.util.Error.Severity.CRITICAL,
+          shaka.util.Error.Category.NETWORK,
+          shaka.util.Error.Code.HTTP_ERROR,
+          currentUri,
+          error,
+          requestType,
+        );
+      }
       if (abortStatus.canceled) {
         throw new shaka.util.Error(
           shaka.util.Error.Severity.RECOVERABLE,
@@ -1443,6 +1519,17 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         request.method = modifiedRequest.method || request.method;
         request.headers = modifiedRequest.headers || request.headers;
         request.body = modifiedRequest.body || request.body;
+      }
+
+      // Match the headers other SABR clients send; Shaka's sabr:// requests
+      // arrive without a content type or UMP accept header.
+      if (request.method === "POST") {
+        if (!request.headers["content-type"]) {
+          request.headers["content-type"] = "application/x-protobuf";
+        }
+        if (!request.headers["accept"]) {
+          request.headers["accept"] = "application/vnd.yt-ump";
+        }
       }
     };
 

@@ -128,3 +128,11 @@ export async function getInnertube(): Promise<Innertube> {
   }
   return innertubePromise;
 }
+
+/**
+ * Drop the cached session so the next getInnertube() gets a fresh visitor id.
+ * A playback session held by YouTube at startup can be tied to the visitor.
+ */
+export function resetInnertube(): void {
+  innertubePromise = null;
+}

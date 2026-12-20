@@ -4,7 +4,7 @@ import { buildSabrFormat } from "googlevideo/utils";
 import { SabrStreamingAdapter } from "googlevideo/sabr-streaming-adapter";
 import { ShakaPlayerAdapter } from "@/streaming/ShakaPlayerAdapter";
 import { sabrManifestType } from "@/streaming/SabrDashParser";
-import { getInnertube } from "@/composables/useInnertube";
+import { getInnertube, resetInnertube } from "@/composables/useInnertube";
 import { getContentPoToken, rejectContentPoToken } from "@/streaming/poToken";
 import { playbackDiagnostics } from "@/diagnostics/playbackDiagnostics";
 import type { ReloadPlaybackContext } from "googlevideo/protos";
@@ -87,6 +87,12 @@ export interface LoadVideoOptions {
 
 /** How long the manifest load waits for the start position. */
 const START_TIME_WAIT_MS = 500;
+
+/**
+ * How many times a new playback session may be started when YouTube holds the
+ * first SABR request with a long backoff. After that the hold is waited out.
+ */
+const MAX_STARTUP_HOLD_RETRIES = 2;
 
 /** The promise's value if it settles in time, otherwise null. */
 function settleWithin<T>(promise: Promise<T> | undefined, ms: number): Promise<T | null> {
@@ -953,6 +959,14 @@ export function useYoutubePlayer(
   }
 
   async function loadVideo(videoId: string, loadOptions: LoadVideoOptions = {}) {
+    return loadVideoAttempt(videoId, loadOptions, 0);
+  }
+
+  async function loadVideoAttempt(
+    videoId: string,
+    loadOptions: LoadVideoOptions,
+    startupHoldRetries: number,
+  ) {
     // The old video must not keep playing while the next one is fetched and
     // prepared; its media element is reused for the new manifest.
     stop();
@@ -963,6 +977,7 @@ export function useYoutubePlayer(
     const controller = new AbortController();
     const { signal } = controller;
     currentLoad = { videoId, controller };
+    let startupHold = false;
     const mseAvailable = hasMediaSource();
     sabrSetup = {
       streamingUrl: "unknown",
@@ -1069,7 +1084,7 @@ export function useYoutubePlayer(
             bufferingGoal: 15,
             bufferBehind: 30,
             failureCallback: (err: any) => {
-              if (player.value !== shakaPlayer) return;
+              if (player.value !== shakaPlayer || startupHold) return;
               handlePlaybackError(err, "streaming.failureCallback");
             },
           },
@@ -1132,6 +1147,19 @@ export function useYoutubePlayer(
           reloadInFlight = null;
         });
         return reloadInFlight;
+      };
+
+      // YouTube can hold a fresh stream with a SABR context update/ad wait.
+      // Starting over with a fresh Innertube visitor usually avoids the hold.
+      playerAdapter.onStartupHold = ({ backoffMs }) => {
+        if (signal.aborted || startupHoldRetries >= MAX_STARTUP_HOLD_RETRIES) return false;
+        startupHold = true;
+        console.warn(
+          "[Player] SABR startup held for",
+          backoffMs,
+          "ms; retrying with a fresh playback session",
+        );
+        return true;
       };
 
       // Every ABR request carries a content-bound token, so ask for it each
@@ -1230,7 +1258,7 @@ export function useYoutubePlayer(
         const listeningPlayer = player.value;
         listeningPlayer.addEventListener("error", (event: any) => {
           const detail = event?.detail;
-          if (player.value !== listeningPlayer) return;
+          if (player.value !== listeningPlayer || startupHold) return;
           if (detail) handlePlaybackError(detail, "player.error");
         });
         listeningPlayer.addEventListener("adaptation", () => {
@@ -1279,6 +1307,7 @@ export function useYoutubePlayer(
             backoffRetries: stats?.backoffRetries ?? 0,
             backoffWaits: stats?.backoffWaits ?? 0,
             backoffsSkipped: stats?.backoffsSkipped ?? 0,
+            startupHoldRetries,
           });
         },
         { once: true, signal },
@@ -1295,7 +1324,16 @@ export function useYoutubePlayer(
       state.value = "playing";
       playbackDiagnostics.pushEvent("state", "playing");
     } catch (e: any) {
-      if (!signal.aborted) handlePlaybackError(e, "loadVideo");
+      if (signal.aborted) return;
+      if (startupHold && startupHoldRetries < MAX_STARTUP_HOLD_RETRIES) {
+        resetInnertube();
+        return loadVideoAttempt(
+          videoId,
+          { ...loadOptions, navigationStart: loadOptions.navigationStart ?? started },
+          startupHoldRetries + 1,
+        );
+      }
+      handlePlaybackError(e, "loadVideo");
     }
   }
 

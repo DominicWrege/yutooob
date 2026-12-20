@@ -35,6 +35,7 @@ test.beforeEach(async ({ page }) => {
             }),
           };
         }
+        export function resetInnertube() {}
       `,
     }),
   );

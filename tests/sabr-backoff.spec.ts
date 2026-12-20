@@ -1,5 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
-import { MediaHeader, NextRequestPolicy, UMPPartId } from "googlevideo/protos";
+import {
+  MediaHeader,
+  NextRequestPolicy,
+  SabrContextUpdate,
+  SnackbarMessage,
+  UMPPartId,
+} from "googlevideo/protos";
 
 /**
  * A SABR response can ask the client to wait before its next request
@@ -81,6 +87,7 @@ async function runWithBuffered(page: Page, bufferedAhead: number) {
       const metadataMap = new Map<string, any>();
       const initSegments = new Map<string, Uint8Array>();
       const segments = new Map<string, Uint8Array>();
+      const holds: unknown[] = [];
       const adapter = new ShakaPlayerAdapter() as any;
       adapter.player = {
         getMediaElement: () => ({
@@ -91,6 +98,10 @@ async function runWithBuffered(page: Page, bufferedAhead: number) {
             end: () => bufferedAhead,
           },
         }),
+      };
+      adapter.onStartupHold = (hold: unknown) => {
+        holds.push(hold);
+        return false;
       };
       adapter.requestMetadataManager = {
         metadataMap,
@@ -173,7 +184,7 @@ async function runWithBuffered(page: Page, bufferedAhead: number) {
       // Not delivered yet: this one has to go to the network.
       const fetched = await send(false, 64, 103);
 
-      return { backoffAt, cached, fetched, fetchedAt, backoffSeenByGooglevideo };
+      return { backoffAt, cached, fetched, fetchedAt, backoffSeenByGooglevideo, holds };
     },
     {
       first: [
@@ -198,6 +209,7 @@ test("with media buffered, a backoff holds back the network but not delivered se
   expect(result.fetched.bytes).toEqual(MEDIA_B);
   expect(result.fetchedAt).toHaveLength(2);
   expect(result.fetchedAt[1] - result.backoffAt).toBeGreaterThanOrEqual(BACKOFF_MS - 50);
+  expect(result.holds).toEqual([]);
 
   // googlevideo no longer delays every request on its own.
   expect(result.backoffSeenByGooglevideo).toEqual([0]);
@@ -212,4 +224,148 @@ test("with nothing buffered, a backoff does not hold back the request the player
   expect(result.fetched.bytes).toEqual(MEDIA_B);
   expect(result.fetchedAt).toHaveLength(2);
   expect(result.fetchedAt[1] - result.backoffAt).toBeLessThan(BACKOFF_MS / 3);
+});
+
+const STARTUP_HOLD_MS = 1000;
+
+const policyPart = (backoffTimeMs: number) =>
+  part(
+    UMPPartId.NEXT_REQUEST_POLICY,
+    Array.from(
+      NextRequestPolicy.encode({
+        backoffTimeMs,
+        playbackCookie: new Uint8Array([1, 2, 3]),
+      }).finish(),
+    ),
+  );
+
+const contextHold = [
+  ...part(
+    UMPPartId.SABR_CONTEXT_UPDATE,
+    Array.from(
+      SabrContextUpdate.encode({
+        type: 5,
+        scope: 1 as any,
+        value: new Uint8Array([1, 2, 3]),
+        sendByDefault: true,
+        writePolicy: 1 as any,
+      }).finish(),
+    ),
+  ),
+  ...part(UMPPartId.SNACKBAR_MESSAGE, Array.from(SnackbarMessage.encode({ id: 1 }).finish())),
+  ...policyPart(4000),
+];
+
+async function runStartupHold(page: Page, retry: boolean) {
+  await page.goto("/favicon.svg");
+
+  const result = await page.evaluate(
+    async ({ retry, holdBody, backoffBody, mediaBody }) => {
+      Object.assign(globalThis, { __APP_COMMIT__: "test", __APP_VERSION__: "test" });
+      const modulePath = "/src/streaming/ShakaPlayerAdapter.ts";
+      const { ShakaPlayerAdapter } = await import(/* @vite-ignore */ modulePath);
+
+      const t0 = performance.now();
+      const fetchedAt: number[] = [];
+      const bodies = retry ? [holdBody] : [backoffBody, mediaBody];
+      window.fetch = async () => {
+        fetchedAt.push(Math.round(performance.now() - t0));
+        const bytes = new Uint8Array(bodies.shift() ?? []);
+        return new Response(bytes, {
+          headers: { "content-type": "application/vnd.yt-ump" },
+        });
+      };
+
+      const format = { itag: 140, xtags: "", contentLength: "144", mimeType: "audio/mp4" };
+      const metadataMap = new Map<string, any>();
+      const initSegments = new Map<string, Uint8Array>();
+      const segments = new Map<string, Uint8Array>();
+      const holds: unknown[] = [];
+      const adapter = new ShakaPlayerAdapter() as any;
+      adapter.player = {};
+      adapter.onStartupHold = (hold: unknown) => {
+        holds.push(hold);
+        return retry;
+      };
+      adapter.requestMetadataManager = {
+        metadataMap,
+        getRequestMetadata(url: string, remove = false) {
+          const rn = new URL(url).searchParams.get("rn") ?? "";
+          const metadata = metadataMap.get(rn);
+          if (remove) metadataMap.delete(rn);
+          return metadata;
+        },
+        clear() {},
+      };
+      adapter.cacheManager = {
+        setInitSegment: (key: string, data: Uint8Array) => initSegments.set(key, data),
+        setSegment: (key: string, data: Uint8Array) => segments.set(key, data),
+        getInitSegment: (key: string) => initSegments.get(key),
+        getSegment: (key: string) => segments.get(key),
+        getCacheEntries: () => ({ initSegmentCache: new Map(), segmentCache: new Map() }),
+        dispose() {},
+      };
+
+      metadataMap.set("1", {
+        format,
+        isUMP: true,
+        isSABR: true,
+        isInit: true,
+        byteRange: { start: 0, end: 11 },
+        timestamp: Date.now(),
+      });
+      const uri = "https://example.invalid/videoplayback?rn=1";
+      const controller = new AbortController();
+      let rejected: unknown = null;
+      let bytes: number[] = [];
+      try {
+        const response = await adapter.request(
+          uri,
+          { uris: [uri], method: "POST", headers: {}, retryParameters: { timeout: 0 } },
+          1,
+          { method: "POST", body: new Uint8Array(1), signal: controller.signal },
+          controller,
+          { canceled: false, timedOut: false },
+          () => {},
+          () => {},
+          0,
+        );
+        bytes = Array.from(new Uint8Array(response.data as ArrayBuffer));
+      } catch (error: any) {
+        rejected = {
+          severity: error?.severity ?? null,
+          code: error?.code ?? null,
+          message: error?.message ?? String(error),
+        };
+      }
+      return { holds, fetchedAt, rejected, bytes, elapsed: Math.round(performance.now() - t0) };
+    },
+    {
+      retry,
+      holdBody: contextHold,
+      backoffBody: policyPart(STARTUP_HOLD_MS),
+      mediaBody: segment(1, INIT, true, 0),
+    },
+  );
+  return result;
+}
+
+test("a startup ad hold restarts playback instead of waiting", async ({ page }) => {
+  const result = await runStartupHold(page, true);
+
+  expect(result.holds).toEqual([{ backoffMs: 4000, reason: "context-update" }]);
+  expect(result.fetchedAt).toHaveLength(1);
+  expect(result.elapsed).toBeLessThan(500);
+  expect(result.rejected).not.toBeNull();
+  expect(result.bytes).toEqual([]);
+});
+
+test("a startup backoff is waited out once retries are exhausted", async ({ page }) => {
+  const result = await runStartupHold(page, false);
+
+  expect(result.holds).toEqual([{ backoffMs: STARTUP_HOLD_MS, reason: "backoff" }]);
+  expect(result.fetchedAt).toHaveLength(2);
+  expect(result.elapsed).toBeGreaterThanOrEqual(STARTUP_HOLD_MS - 100);
+  expect(result.rejected).toBeNull();
+  expect(result.bytes).toEqual(INIT.slice(0, 12));
 });
