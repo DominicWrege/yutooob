@@ -1,15 +1,18 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
-import { useScroll } from "@vueuse/core";
+import { onKeyStroke, useScroll } from "@vueuse/core";
+import { useRouter } from "vue-router";
 import OverlayCloseButton from "@/components/layout/OverlayCloseButton.vue";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { useLeaveOnOutsideClick } from "@/composables/useLeaveOnOutsideClick";
 import { useToast } from "@/composables/useToast";
+import { leavePage } from "@/lib/navigation";
 import { SEGMENT_CATEGORIES } from "@/lib/sponsorBlock";
 import { PLAYBACK_SPEEDS, QUALITY_PREFERENCES, SETTINGS_LANGUAGES } from "@/lib/settings";
 import { useAuthStore } from "@/stores/auth";
 import { useSettingsStore } from "@/stores/settings";
 
+const router = useRouter();
 const settings = useSettingsStore();
 const auth = useAuthStore();
 const toast = useToast();
@@ -20,6 +23,9 @@ const scrolled = computed(() => scrollY.value > 0);
 
 useDocumentTitle("Settings");
 useLeaveOnOutsideClick(content);
+onKeyStroke("Escape", (event) => {
+  if (!event.defaultPrevented && !event.isComposing && !event.repeat) leavePage(router);
+});
 
 const sponsorBlock = computed(() => settings.sponsorBlock);
 const player = computed(() => settings.player);
