@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
+import { useScroll } from "@vueuse/core";
 import OverlayCloseButton from "@/components/layout/OverlayCloseButton.vue";
 import { useDocumentTitle } from "@/composables/useDocumentTitle";
 import { useLeaveOnOutsideClick } from "@/composables/useLeaveOnOutsideClick";
@@ -13,6 +14,9 @@ const settings = useSettingsStore();
 const auth = useAuthStore();
 const toast = useToast();
 const content = useTemplateRef<HTMLElement>("content");
+const scroller = useTemplateRef<HTMLElement>("scroller");
+const { y: scrollY } = useScroll(scroller);
+const scrolled = computed(() => scrollY.value > 0);
 
 useDocumentTitle("Settings");
 useLeaveOnOutsideClick(content);
@@ -104,7 +108,12 @@ function toggleDanmaku(enabled: boolean): void {
         <OverlayCloseButton />
 
         <header
-          class="shrink-0 border-b border-border/70 pb-4 pl-5 pr-14 pt-5 sm:pb-5 sm:pl-7 sm:pr-16 sm:pt-6 lg:pl-8"
+          class="relative z-10 shrink-0 border-b transition-[box-shadow,border-color] duration-200 pb-4 pl-5 pr-14 pt-5 sm:pb-5 sm:pl-7 sm:pr-16 sm:pt-6 lg:pl-8"
+          :class="
+            scrolled
+              ? 'border-foreground/15 shadow-[0_1px_0_color-mix(in_oklab,var(--foreground)_15%,transparent),0_6px_12px_-6px_rgb(0_0_0/0.15)] dark:shadow-[0_1px_0_color-mix(in_oklab,var(--foreground)_15%,transparent),0_6px_12px_-6px_rgb(0_0_0/0.6)]'
+              : 'border-border/70'
+          "
         >
           <h1 id="settings-title" class="text-xl font-semibold tracking-tight sm:text-2xl">
             Settings
@@ -128,7 +137,7 @@ function toggleDanmaku(enabled: boolean): void {
           </p>
         </header>
 
-        <div :class="scrollbarClass">
+        <div ref="scroller" :class="scrollbarClass">
           <div
             class="grid gap-y-9 sm:gap-y-10 lg:grid-cols-2 lg:items-start lg:gap-x-10 lg:gap-y-9"
           >
