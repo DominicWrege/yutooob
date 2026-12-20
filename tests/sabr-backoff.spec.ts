@@ -256,18 +256,24 @@ const contextHold = [
   ...policyPart(4000),
 ];
 
-async function runStartupHold(page: Page, retry: boolean) {
+async function runStartupHold(
+  page: Page,
+  retry: boolean,
+  mode: "normal" | "after-init" | "rebuilt" | "empty" | "short" = "normal",
+) {
   await page.goto("/favicon.svg");
 
   const result = await page.evaluate(
-    async ({ retry, holdBody, backoffBody, mediaBody }) => {
+    async ({ retry, mode, holdBody, backoffBody, mediaBody }) => {
       Object.assign(globalThis, { __APP_COMMIT__: "test", __APP_VERSION__: "test" });
       const modulePath = "/src/streaming/ShakaPlayerAdapter.ts";
       const { ShakaPlayerAdapter } = await import(/* @vite-ignore */ modulePath);
 
       const t0 = performance.now();
       const fetchedAt: number[] = [];
-      const bodies = retry ? [holdBody] : [backoffBody, mediaBody];
+      const rebuilt = mode === "rebuilt" || mode === "empty" || mode === "short";
+      const bodies = retry || rebuilt ? [holdBody] : [backoffBody, mediaBody];
+      if (mode === "after-init") bodies.unshift(mediaBody);
       window.fetch = async () => {
         fetchedAt.push(Math.round(performance.now() - t0));
         const bytes = new Uint8Array(bodies.shift() ?? []);
@@ -282,7 +288,7 @@ async function runStartupHold(page: Page, retry: boolean) {
       const segments = new Map<string, Uint8Array>();
       const holds: unknown[] = [];
       const adapter = new ShakaPlayerAdapter() as any;
-      adapter.player = {};
+      adapter.player = { getNetworkingEngine: () => ({ registerResponseFilter() {} }) };
       adapter.onStartupHold = (hold: unknown) => {
         holds.push(hold);
         return retry;
@@ -314,14 +320,29 @@ async function runStartupHold(page: Page, retry: boolean) {
         byteRange: { start: 0, end: 11 },
         timestamp: Date.now(),
       });
-      const uri = "https://example.invalid/videoplayback?rn=1";
+      const uri = "https://example.invalid/videoplayback?sabr=1&rn=1";
+      const request = { uris: [uri], method: "POST", headers: {}, retryParameters: { timeout: 0 } };
+      if (rebuilt) {
+        const metadata = metadataMap.get("1");
+        metadataMap.delete("1");
+        metadataMap.set("2", { ...metadata, format: { itag: 243, mimeType: "video/webm" } });
+        adapter.requestSnapshots.set(request, { headers: {}, segment: {} });
+        adapter.requestInterceptor = async () => ({ url: uri.replace("rn=1", "rn=2") });
+        adapter.registerResponseInterceptor(async (response: any) => {
+          const info = adapter.requestMetadataManager.getRequestMetadata(response.url)?.streamInfo;
+          if (!info?.sabrContextUpdate || mode === "empty") return response;
+          const data = new Uint8Array(mode === "short" ? 11 : 12);
+          data.set([0x1a, 0x45, 0xdf, 0xa3]);
+          return { ...response, data };
+        });
+      }
       const controller = new AbortController();
       let rejected: unknown = null;
       let bytes: number[] = [];
-      try {
-        const response = await adapter.request(
+      const send = () =>
+        adapter.request(
           uri,
-          { uris: [uri], method: "POST", headers: {}, retryParameters: { timeout: 0 } },
+          request,
           1,
           { method: "POST", body: new Uint8Array(1), signal: controller.signal },
           controller,
@@ -330,6 +351,17 @@ async function runStartupHold(page: Page, retry: boolean) {
           () => {},
           0,
         );
+      try {
+        if (mode === "after-init") {
+          await send();
+          metadataMap.set("1", {
+            ...metadataMap.get("1"),
+            format: { ...format, itag: 243 },
+            streamInfo: undefined,
+          });
+        }
+        const response = await send();
+        if (rebuilt) await adapter.responseFilter(1, response);
         bytes = Array.from(new Uint8Array(response.data as ArrayBuffer));
       } catch (error: any) {
         rejected = {
@@ -342,6 +374,7 @@ async function runStartupHold(page: Page, retry: boolean) {
     },
     {
       retry,
+      mode,
       holdBody: contextHold,
       backoffBody: policyPart(STARTUP_HOLD_MS),
       mediaBody: segment(1, INIT, true, 0),
@@ -369,3 +402,23 @@ test("a startup backoff is waited out once retries are exhausted", async ({ page
   expect(result.rejected).toBeNull();
   expect(result.bytes).toEqual(INIT.slice(0, 12));
 });
+
+test("an init segment alone does not end startup hold recovery", async ({ page }) => {
+  const result = await runStartupHold(page, true, "after-init");
+  expect(result.holds).toEqual([{ backoffMs: 4000, reason: "context-update" }]);
+});
+
+test("a rebuilt init request follows the context update under its new request number", async ({
+  page,
+}) => {
+  const result = await runStartupHold(page, false, "rebuilt");
+  expect(result.rejected).toBeNull();
+  expect(result.bytes.slice(0, 4)).toEqual([0x1a, 0x45, 0xdf, 0xa3]);
+});
+
+for (const mode of ["empty", "short"] as const) {
+  test(`the WebM parser never receives a follow-up with ${mode} data`, async ({ page }) => {
+    const result = await runStartupHold(page, false, mode);
+    expect(result.rejected).toMatchObject({ severity: 1, code: 1002 });
+  });
+}

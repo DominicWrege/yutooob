@@ -299,8 +299,8 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
    */
   private backoffUntil = 0;
 
-  /** Whether any segment (including an init segment) reached Shaka yet. */
-  private segmentDelivered = false;
+  /** Init and index ranges alone cannot start playback. */
+  private mediaDelivered = false;
 
   /** Rewrites a googlevideo URL for the same-origin proxy, if one is in use. */
   private urlRewriter?: (url: string) => string;
@@ -514,7 +514,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     headersReceived(headers);
     progressUpdated(0, arrayBuffer.byteLength, 0);
 
-    this.segmentDelivered = true;
+    if (!requestMetadata.isInit) this.mediaDelivered = true;
     this.stats.segmentsFromCache += 1;
     playbackDiagnostics.noteSabrStatus("segment-cached", {
       url: uri,
@@ -590,6 +590,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
    * segment's position (which later requests report as buffered) from it.
    */
   private async finishEarlyResponse(
+    uri: string,
     request: shaka.extern.Request,
     response: Response,
     requestType: shaka.net.NetworkingEngine.RequestType,
@@ -597,10 +598,10 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
   ): Promise<void> {
     const interceptor = this.responseInterceptor;
     if (!interceptor || !this.player) return;
-    this.takeServerBackoff(request.uris[0]);
+    this.takeServerBackoff(uri);
     try {
       await interceptor({
-        url: request.uris[0],
+        url: uri,
         method: request.method,
         headers: headersToGenericObject(response.headers),
         data,
@@ -834,7 +835,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
             error: error instanceof Error ? error.message : String(error),
           });
         })
-        .then(() => this.finishEarlyResponse(request, response, requestType, delivered.data!))
+        .then(() => this.finishEarlyResponse(uri, request, response, requestType, delivered.data!))
         .finally(() => {
           this.drainControllers.delete(abortController);
           if (inflight) this.finishInflight(inflight);
@@ -847,7 +848,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     }
 
     if (selection.data?.byteLength) {
-      this.segmentDelivered = true;
+      if (!requestMetadata.isInit) this.mediaDelivered = true;
       playbackDiagnostics.noteSabrStatus("segment", {
         ...this.describeSabrStatus(uri, requestMetadata),
         bytes: selection.data.byteLength,
@@ -971,7 +972,7 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
     outcome: SabrEmptyResponseOutcome,
     requestMetadata: SabrRequestMetadata,
   ): "context-update" | "backoff" | null {
-    if (this.segmentDelivered) return null;
+    if (this.mediaDelivered) return null;
     if (outcome.kind !== "context-update" && outcome.kind !== "backoff") return null;
     const streamInfo = requestMetadata.streamInfo;
     const backoffMs = streamInfo?.nextRequestPolicy?.backoffTimeMs ?? 0;
@@ -1555,9 +1556,13 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
         return;
       }
 
-      this.takeServerBackoff(response.originalRequest.uris[0]);
+      // Rebuilding a queued request assigns a new rn. The original Shaka
+      // request still points at the old metadata, without the context update.
+      const uri = response.originalUri;
+      const metadata = this.requestMetadataManager?.getRequestMetadata(uri);
+      this.takeServerBackoff(uri);
       const modifiedResponse = await interceptor({
-        url: response.originalRequest.uris[0],
+        url: uri,
         method: response.originalRequest.method,
         headers: response.headers,
         data: response.data,
@@ -1567,6 +1572,14 @@ export class ShakaPlayerAdapter implements SabrPlayerAdapter {
       if (modifiedResponse) {
         response.data = modifiedResponse.data ?? response.data;
         Object.assign(response.headers, modifiedResponse.headers);
+      }
+
+      if (metadata?.isSABR && response.originalRequest.method !== "HEAD") {
+        const range = metadata.isInit && metadata.byteRange;
+        const expected = range ? range.end - range.start + 1 : 1;
+        if (response.data.byteLength < expected) {
+          throw createRecoverableError("Incomplete SABR segment after follow-up", metadata);
+        }
       }
     };
 
