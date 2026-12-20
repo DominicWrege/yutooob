@@ -11,7 +11,7 @@ const router = useRouter();
   <Button
     variant="ghost"
     size="icon-lg"
-    class="absolute right-3 top-3 rounded-full text-muted-foreground hover:text-foreground"
+    class="absolute right-3 top-3 z-20 rounded-full text-muted-foreground hover:text-foreground"
     aria-label="Close"
     @click="leavePage(router)"
   >
