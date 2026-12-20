@@ -89,6 +89,10 @@ function setPlayerStyle(event: Event): void {
   void persist(() => settings.setPlayerDefault("style", style));
 }
 
+function setAutoPlaylist(enabled: boolean): void {
+  void persist(() => settings.setPlayerDefault("autoPlaylist", enabled));
+}
+
 function setShowRelatedVideos(enabled: boolean): void {
   void persist(() => settings.setPlayerDefault("relatedVideos", enabled));
 }
@@ -371,6 +375,31 @@ function toggleDanmaku(enabled: boolean): void {
                     <option value="dominik">Dominik</option>
                     <option value="text-heavy">Text heavy</option>
                   </select>
+                </div>
+
+                <div class="flex items-center justify-between gap-4" :class="rowClass">
+                  <div class="min-w-0 max-w-prose">
+                    <label
+                      for="player-auto-playlist"
+                      class="block cursor-pointer text-sm font-medium leading-5"
+                    >
+                      Automatic channel playlists
+                    </label>
+                    <p
+                      id="player-auto-playlist-description"
+                      class="mt-0.5 text-[13px] leading-5 text-muted-foreground"
+                    >
+                      Queue other videos from the same channel when you open a video.
+                    </p>
+                  </div>
+                  <input
+                    id="player-auto-playlist"
+                    type="checkbox"
+                    class="switch"
+                    aria-describedby="player-auto-playlist-description"
+                    :checked="player.autoPlaylist"
+                    @change="setAutoPlaylist(($event.target as HTMLInputElement).checked)"
+                  />
                 </div>
 
                 <div class="flex items-center justify-between gap-4" :class="rowClass">

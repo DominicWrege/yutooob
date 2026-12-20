@@ -144,7 +144,7 @@ onBeforeUnmount(cancelSuggestionRequest);
 <template>
   <form
     ref="form"
-    class="relative flex rounded-lg border border-input dark:bg-input/30 shadow-[0_0_0_1px_transparent] focus-within:border-ring focus-within:shadow-[0_0_0_1px_var(--ring)]"
+    class="relative flex rounded-lg border border-input dark:bg-input/30 motion-safe:transition-colors focus-within:border-foreground/50 dark:focus-within:border-ring dark:focus-within:ring-1 dark:focus-within:ring-ring"
     @submit.prevent="handleSearch"
   >
     <div class="relative min-w-0 flex-1">
@@ -165,7 +165,7 @@ onBeforeUnmount(cancelSuggestionRequest);
       <button
         v-if="query"
         type="button"
-        class="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground"
+        class="absolute top-1/2 right-1 flex size-7 -translate-y-1/2 items-center justify-center rounded-full text-muted-foreground outline-hidden hover:bg-accent hover:text-foreground focus-visible:bg-foreground/15 focus-visible:text-foreground"
         aria-label="Clear search"
         @mousedown.prevent
         @click="clearSearch"

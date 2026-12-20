@@ -31,6 +31,7 @@ export interface PlayerDefaults {
   loop: boolean;
   /** Start playing as soon as the video is ready. */
   autoplay: boolean;
+  autoPlaylist: boolean;
   /** Show the related videos shelf below the player. */
   relatedVideos: boolean;
   /** Player control layout: the default Dominik bar or the text-heavy bar. */
@@ -122,6 +123,7 @@ export function defaultPreferences(): Preferences {
       mirror: false,
       loop: false,
       autoplay: true,
+      autoPlaylist: false,
       relatedVideos: true,
       style: "dominik",
     },
@@ -158,6 +160,7 @@ export function normalisePreferences(value: unknown): Preferences {
     mirror?: unknown;
     loop?: unknown;
     autoplay?: unknown;
+    autoPlaylist?: unknown;
     relatedVideos?: unknown;
     style?: unknown;
   };
@@ -184,6 +187,7 @@ export function normalisePreferences(value: unknown): Preferences {
       mirror: player.mirror === true,
       loop: player.loop === true,
       autoplay: player.autoplay !== false,
+      autoPlaylist: player.autoPlaylist === true,
       relatedVideos: player.relatedVideos !== false,
       // "standard" is the old value for the text-heavy layout.
       style:

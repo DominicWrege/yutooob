@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { useMediaQuery } from "@vueuse/core";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,14 @@ const route = useRoute();
 const auth = useAuthStore();
 const { isDark, toggleDark } = useTheme();
 const isMobile = useMediaQuery("(max-width: 639px)");
+
+const navigation = computed(() => [
+  { to: "/subscriptions", label: "Subscriptions", icon: ListVideo },
+  auth.isAuthenticated
+    ? { to: "/history", label: "History", icon: History }
+    : { to: "/popular", label: "Popular", icon: Flame },
+  { to: "/channels", label: "Channels", icon: Users },
+]);
 
 /** Clicking a temporary page's icon again while it is open returns back. */
 function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
@@ -39,38 +48,14 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
 
         <nav class="flex items-center gap-1 shrink-0">
           <RouterLink
-            to="/subscriptions"
-            aria-label="Subscriptions"
+            v-for="item in navigation"
+            :key="item.to"
+            :to="item.to"
+            :aria-label="item.label"
             class="rounded-md p-2 hover:bg-accent"
             active-class="bg-accent text-accent-foreground"
           >
-            <ListVideo :size="18" />
-          </RouterLink>
-          <RouterLink
-            v-if="auth.isAuthenticated"
-            to="/history"
-            aria-label="History"
-            class="rounded-md p-2 hover:bg-accent"
-            active-class="bg-accent text-accent-foreground"
-          >
-            <History :size="18" />
-          </RouterLink>
-          <RouterLink
-            v-if="!auth.isAuthenticated"
-            to="/popular"
-            aria-label="Popular"
-            class="rounded-md p-2 hover:bg-accent"
-            active-class="bg-accent text-accent-foreground"
-          >
-            <Flame :size="18" />
-          </RouterLink>
-          <RouterLink
-            to="/channels"
-            aria-label="Channels"
-            class="rounded-md p-2 hover:bg-accent"
-            active-class="bg-accent text-accent-foreground"
-          >
-            <Users :size="18" />
+            <component :is="item.icon" :size="18" />
           </RouterLink>
         </nav>
 
@@ -114,45 +99,30 @@ function onTemporaryPageClick(event: MouseEvent, routeName: string): void {
       </div>
     </template>
 
-    <div v-else class="flex h-full items-center gap-4 px-6">
-      <!-- Logo -->
-      <RouterLink to="/" class="flex items-center gap-2 font-bold text-xl shrink-0">
-        <img :src="`${basePath}favicon.svg`" alt="" class="h-8 w-8" />
-        <span>Yutooob</span>
-      </RouterLink>
+    <div v-else class="flex h-full items-center gap-2 px-4 lg:gap-4 lg:px-6">
+      <div class="flex shrink-0 items-center gap-3 min-[920px]:items-baseline lg:gap-6">
+        <RouterLink
+          to="/"
+          aria-label="Yutooob"
+          class="flex items-baseline gap-2 text-xl font-bold tracking-tight"
+        >
+          <img :src="`${basePath}favicon.svg`" alt="" class="size-8 self-center" />
+          <span class="hidden md:inline">Yutooob</span>
+        </RouterLink>
 
-      <nav class="flex items-center gap-1 shrink-0">
-        <RouterLink
-          to="/subscriptions"
-          class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
-          active-class="bg-accent text-accent-foreground"
-        >
-          Subscriptions
-        </RouterLink>
-        <RouterLink
-          v-if="auth.isAuthenticated"
-          to="/history"
-          class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
-          active-class="bg-accent text-accent-foreground"
-        >
-          History
-        </RouterLink>
-        <RouterLink
-          v-if="!auth.isAuthenticated"
-          to="/popular"
-          class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
-          active-class="bg-accent text-accent-foreground"
-        >
-          Popular
-        </RouterLink>
-        <RouterLink
-          to="/channels"
-          class="rounded-md px-2 py-1 text-sm font-medium hover:bg-accent"
-          active-class="bg-accent text-accent-foreground"
-        >
-          Channels
-        </RouterLink>
-      </nav>
+        <nav class="flex items-baseline gap-1">
+          <RouterLink
+            v-for="item in navigation"
+            :key="item.to"
+            :to="item.to"
+            :aria-label="item.label"
+            class="rounded-lg px-2 py-2 text-[15px] leading-5 font-semibold tracking-tight text-foreground/75 transition-colors hover:bg-accent hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=page]:text-foreground lg:px-3"
+          >
+            <component :is="item.icon" :size="18" class="block min-[920px]:hidden" />
+            <span class="hidden min-[920px]:inline">{{ item.label }}</span>
+          </RouterLink>
+        </nav>
+      </div>
 
       <!-- Search -->
       <SearchBox class="relative flex-1 min-w-0 max-w-2xl mx-auto" />

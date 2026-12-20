@@ -821,6 +821,7 @@ player's sticky toggles:
 | `playbackRate` | 0.25–2 in 0.25 steps | Media element rate on load |
 | `mirror`, `loop` | booleans | Live: the watch page applies them as they change |
 | `autoplay` | boolean | Start playing when the video is ready; otherwise the first frame waits |
+| `autoPlaylist` | boolean | Queue videos from the same channel (off by default) |
 | `relatedVideos` | boolean | Show the related videos shelf below the player |
 | `style` | `dominik` (default) or `text-heavy` | Which control bar to render; the old `standard` value is read as `text-heavy` |
 
@@ -1239,8 +1240,9 @@ row carries one, the view count. The step buttons are only drawn when stepping i
 possible: a video opened without `list` shows neither, and the first and last
 entries of a playlist show only the one that leads somewhere.
 
-Channel videos get the same queue without a stored playlist. YouTube mirrors a
-`UC…` channel id into the generated channel playlists, and `ChannelVideosTab`
+By default, videos open on their own. Enabling **Automatic channel playlists**
+adds a queue without storing a playlist. YouTube generates several playlists
+from a `UC…` channel id, and `ChannelVideosTab`
 uses the long-form one: `UULF…` lists the channel's non-Shorts, non-live uploads
 in upload order, so appending `?list=UULF…` to every card starts a transient
 queue of that channel with the clicked video marked, and no playlist has to be
@@ -1250,12 +1252,11 @@ Videos tab never shows but which would appear as queue steps. Members-only
 videos are in neither list (they never play anyway), so those clicks show the
 queue without a current row.
 
-The same queue follows cards on mixed-channel grids. `VideoCard` takes
-`autoPlaylist`, which derives the video playlist from the card video's own
-channel id (`lib/channel.ts`); search results and the subscription feed set it,
-so each card opens its channel's queue even though the grid as a whole belongs
-to no playlist. A grid that already knows its playlist (a playlist page) passes
-`listId` instead, and that always wins, so those cards keep their own queue.
+With this setting enabled, search results, subscriptions, history and popular
+videos also open in a channel queue. `VideoGrid` passes `autoPlaylist` to
+`VideoCard`, which derives the playlist from each video's own channel id.
+An explicit `listId` always wins, so playlist pages keep their own queue
+regardless of the setting.
 
 **Two layouts.** The watch page has a standard layout and a theater layout,
 toggled by the last button in the bar (`theater` prop/emit on `PlayerControls`,
