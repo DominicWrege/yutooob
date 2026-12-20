@@ -23,7 +23,7 @@ const parts = computed(() => parseRichText(props.description ?? ""));
 <template>
   <div v-if="description" class="mt-4 rounded-lg bg-muted/50 p-3" data-testid="video-description">
     <p
-      class="text-sm whitespace-pre-wrap break-words"
+      class="max-w-3xl text-sm whitespace-pre-wrap break-words"
       :class="!expanded && collapsible ? 'line-clamp-3' : ''"
     >
       <template v-for="(part, index) in parts" :key="index">
