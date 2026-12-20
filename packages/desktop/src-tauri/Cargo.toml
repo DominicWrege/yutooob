@@ -1,6 +1,6 @@
 [package]
 name = "yutooob-desktop"
-version = "0.3.9"
+version = "0.3.10"
 edition = "2021"
 description = "Yutooob desktop shell"
 license = "Unlicense OR MIT"
