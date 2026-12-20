@@ -32,6 +32,7 @@ export interface UserSettings {
     loop: boolean;
     /** Start playing as soon as the video is ready. */
     autoplay: boolean;
+    autoPlaylist: boolean;
     /** Show the related videos shelf below the player. */
     relatedVideos: boolean;
     /** Player control layout: the default Dominik bar or the text-heavy bar. */
@@ -71,6 +72,7 @@ export function defaultSettings(): UserSettings {
       mirror: false,
       loop: false,
       autoplay: true,
+      autoPlaylist: false,
       relatedVideos: true,
       style: "dominik",
     },
@@ -108,6 +110,7 @@ export const settingsBodySchema = z.object({
       mirror: z.boolean().default(false),
       loop: z.boolean().default(false),
       autoplay: z.boolean().default(true),
+      autoPlaylist: z.boolean().default(false),
       relatedVideos: z.boolean().default(true),
       style: playerStyleSchema,
     })
@@ -119,6 +122,7 @@ export const settingsBodySchema = z.object({
       mirror: false,
       loop: false,
       autoplay: true,
+      autoPlaylist: false,
       relatedVideos: true,
       style: "dominik",
     }),
@@ -151,6 +155,7 @@ export function normaliseSettings(value: unknown): UserSettings {
       mirror: parsed.player.mirror,
       loop: parsed.player.loop,
       autoplay: parsed.player.autoplay,
+      autoPlaylist: parsed.player.autoPlaylist,
       relatedVideos: parsed.player.relatedVideos,
       style: parsed.player.style,
     },

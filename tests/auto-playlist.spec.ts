@@ -3,7 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { channelVideosPlaylistId } from "../packages/frontend/src/lib/channel";
 
 /**
- * Channel videos open in a transient queue: the card carries the channel's
+ * When enabled, channel videos open in a transient queue: the card carries the channel's
  * video playlist (`UULF…`, YouTube's generated long-form uploads list in upload
  * order), so the watch page shows the channel queue with the clicked video
  * marked. The all-uploads `UU…` list is not used: it also holds the channel's
@@ -109,7 +109,29 @@ test.describe("Channel auto playlist", () => {
     expect(channelVideosPlaylistId(null)).toBeUndefined();
   });
 
+  test("videos open alone by default while explicit playlists keep their queue", async ({ page }) => {
+    const card = page.locator(`a[href^="/watch?v=${FIRST}"]`).first();
+    await page.goto(`/channel/${CHANNEL_ID}`);
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}`);
+    await page.goto("/search?q=stub");
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}`);
+    await card.click();
+    await expect(page.locator("h1")).toHaveText("First channel video");
+    await expect(page.getByTestId("playlist-toggle")).toHaveCount(0);
+
+    await page.goto(`/playlist/${VIDEOS_ID}`);
+    await expect(card).toHaveAttribute("href", `/watch?v=${FIRST}&list=${VIDEOS_ID}`);
+  });
+
+  async function enableAutoPlaylist(page: Page) {
+    await page.goto("/settings");
+    const toggle = page.getByLabel("Automatic channel playlists");
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+  }
+
   test("opening a video from a channel loads the channel's video queue", async ({ page }) => {
+    await enableAutoPlaylist(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto(`/channel/${CHANNEL_ID}`);
 
@@ -154,6 +176,7 @@ test.describe("Channel auto playlist", () => {
   });
 
   test("opening a video from search loads its channel's video queue", async ({ page }) => {
+    await enableAutoPlaylist(page);
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto("/search?q=stub");
 
@@ -175,6 +198,9 @@ test.describe("Channel auto playlist", () => {
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
+    await page.route("**/api/settings", (route) =>
+      route.fulfill({ json: { settings: { player: { autoPlaylist: true } } } }),
+    );
     await page.route("**/api/auth/me", (route) =>
       route.fulfill({
         json: {

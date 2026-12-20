@@ -4,6 +4,7 @@ import { Video } from "@lucide/vue";
 import { useYouTube } from "@/composables/useYouTube";
 import { usePagedList } from "@/composables/usePagedList";
 import { useInfiniteScroll } from "@/composables/useInfiniteScroll";
+import { useSettingsStore } from "@/stores/settings";
 import type { NormalizedVideo } from "@/types";
 import VideoGrid from "@/components/video/VideoGrid.vue";
 import { channelVideosPlaylistId } from "@/lib/channel";
@@ -18,12 +19,16 @@ import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 
 const props = defineProps<{ channelId: string }>();
 
+const settings = useSettingsStore();
+
 /**
  * A channel already has exactly the queue this page wants: its video playlist.
  * Passing it with every card opens the watch page in a transient channel queue —
  * the clicked video marked, previous and next walking the rest.
  */
-const videosListId = computed(() => channelVideosPlaylistId(props.channelId));
+const videosListId = computed(() =>
+  settings.player.autoPlaylist ? channelVideosPlaylistId(props.channelId) : undefined,
+);
 
 const { getChannelVideos } = useYouTube();
 const { items, continuation, loading, loadingMore, error, load, loadMore } =

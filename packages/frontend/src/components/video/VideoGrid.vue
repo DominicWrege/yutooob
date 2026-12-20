@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, useTemplateRef } from "vue";
 import { useElementSize } from "@vueuse/core";
+import { useSettingsStore } from "@/stores/settings";
 import type { NormalizedVideo } from "@/types";
 import Skeleton from "@/components/ui/skeleton/Skeleton.vue";
 import VideoCard from "./VideoCard.vue";
@@ -14,6 +15,8 @@ defineProps<{
   /** Give every card its own channel uploads queue (mixed-channel grids). */
   autoPlaylist?: boolean;
 }>();
+
+const settings = useSettingsStore();
 
 /**
  * Rows are sized from the width they are given rather than from breakpoints: a
@@ -63,7 +66,7 @@ const gridStyle = computed(() => ({
       :video="video"
       :hide-channel="hideChannel"
       :list-id="listId"
-      :auto-playlist="autoPlaylist"
+      :auto-playlist="autoPlaylist && settings.player.autoPlaylist"
     />
   </div>
 </template>

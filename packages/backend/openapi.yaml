@@ -188,6 +188,10 @@ components:
             autoplay:
               type: boolean
               description: Start playing as soon as the video is ready.
+            autoPlaylist:
+              type: boolean
+              default: false
+              description: Open videos in their channel's uploads playlist.
             relatedVideos:
               type: boolean
               description: Show the related videos shelf below the player.
