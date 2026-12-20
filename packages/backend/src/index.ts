@@ -18,6 +18,7 @@ import { history } from "./routes/history.js";
 import { popular } from "./routes/popular.js";
 import { migrateToLatest } from "./db/index.js";
 import { getInnertube } from "./services/youtube.js";
+import { warmPoTokens } from "./services/poToken.js";
 import { warmChannelUploads } from "./services/channelUploads.js";
 import { listAllSubscribedChannelIds } from "./services/subscriptions.js";
 import { ensureLocalUser } from "./services/users.js";
@@ -183,6 +184,7 @@ async function start(): Promise<void> {
     () => logger.info("YouTube.js session ready"),
     (err) => logger.error({ err }, "YouTube.js session init failed"),
   );
+  warmPoTokens();
 
   // Pre-warm the subscription feed cache. Without this the first visit after a
   // restart fetches every subscribed channel before the page can render; with

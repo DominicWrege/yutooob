@@ -629,7 +629,11 @@ async function loadVideo() {
   // metadata response used to serialize two independent network paths.
   await nextTick();
   if (route.query.v !== id) return;
-  void loadPlayer(id, { startTime: savedPosition(id) });
+  void loadPlayer(id, {
+    startTime: savedPosition(id),
+    navigationStart:
+      typeof route.meta.watchStartedAt === "number" ? route.meta.watchStartedAt : undefined,
+  });
 
   try {
     const data = await getVideo(id);

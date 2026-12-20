@@ -90,6 +90,17 @@ youtube.get("/search/suggestions", zValidator("query", suggestionsSchema), async
   return c.json({ suggestions: await fetchSuggestions(q) });
 });
 
+// The backend already parsed base.js at startup. Only share the active
+// player entry, never the session or an arbitrary client-supplied cache key.
+youtube.get("/player/:id", async (c) => {
+  const { player, cache } = (await getInnertube()).session;
+  if (!player || player.player_id !== c.req.param("id")) return c.body(null, 204);
+
+  const data = await cache?.get(player.player_id);
+  if (!data) return c.body(null, 204);
+  return c.body(data, 200, { "Content-Type": "application/octet-stream" });
+});
+
 // GET /api/youtube/video/:id
 youtube.get(
   "/video/:id",

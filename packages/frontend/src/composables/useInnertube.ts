@@ -87,11 +87,31 @@ function createProxyFetch(): typeof fetch {
   };
 }
 
+class PlayerCache extends UniversalCache {
+  override async get(key: string): Promise<ArrayBuffer | undefined> {
+    const local = await super.get(key);
+    if (local || !/^[a-f0-9]{8}$/i.test(key)) return local;
+
+    // YouTube.js checks the library version and falls back to base.js on a miss.
+    try {
+      const response = await fetch(`${apiBase}/youtube/player/${key}`, {
+        signal: AbortSignal.timeout(1500),
+      });
+      if (response.status !== 200) return undefined;
+      const data = await response.arrayBuffer();
+      await super.set(key, data);
+      return data;
+    } catch {
+      return undefined;
+    }
+  }
+}
+
 export async function getInnertube(): Promise<Innertube> {
   if (!innertubePromise) {
     console.log("[Innertube] Creating session...");
     innertubePromise = Innertube.create({
-      cache: new UniversalCache(false),
+      cache: new PlayerCache(false),
       fetch: createProxyFetch(),
       generate_session_locally: true,
       enable_session_cache: true,
@@ -107,4 +127,12 @@ export async function getInnertube(): Promise<Innertube> {
       });
   }
   return innertubePromise;
+}
+
+/**
+ * Drop the cached session so the next getInnertube() gets a fresh visitor id.
+ * A playback session held by YouTube at startup can be tied to the visitor.
+ */
+export function resetInnertube(): void {
+  innertubePromise = null;
 }

@@ -26,6 +26,7 @@ interface CachedToken {
 }
 
 const tokens = new Map<string, CachedToken>();
+const pending = new Map<string, Promise<string>>();
 
 /** When minting last failed, so the next attempts back off instead of hammering. */
 const failedAt = new Map<string, number>();
@@ -36,6 +37,9 @@ const failedAt = new Map<string, number>();
  * fresh token rather than reuse its own cached one.
  */
 const rejected = new Set<string>();
+
+/** Videos whose renewal is on its way; a second rejection must not start another. */
+const refreshing = new Set<string>();
 
 export async function getContentPoToken(videoId: string): Promise<string> {
   const now = Date.now();
@@ -49,13 +53,26 @@ export async function getContentPoToken(videoId: string): Promise<string> {
     throw new Error("PO token minting is cooling down after a failure");
   }
 
+  const existing = pending.get(videoId);
+  if (existing) return existing;
+
   const refresh = rejected.delete(videoId);
+  if (refresh) refreshing.add(videoId);
+  const request = mintToken(videoId, refresh).finally(() => {
+    pending.delete(videoId);
+    refreshing.delete(videoId);
+  });
+  pending.set(videoId, request);
+  return request;
+}
+
+async function mintToken(videoId: string, refresh: boolean): Promise<string> {
   try {
     const { token } = await api.get<{ token: string }>(
       `/youtube/po-token/${videoId}${refresh ? "?refresh=1" : ""}`,
     );
     failedAt.delete(videoId);
-    tokens.set(videoId, { token, expiresAt: now + TOKEN_TTL_MS });
+    tokens.set(videoId, { token, expiresAt: Date.now() + TOKEN_TTL_MS });
     return token;
   } catch (error) {
     failedAt.set(videoId, Date.now());
@@ -69,6 +86,8 @@ export async function getContentPoToken(videoId: string): Promise<string> {
  * expensive, so only the request right after the rejection refreshes it.
  */
 export function rejectContentPoToken(videoId: string): void {
+  // Audio and video are rejected together; both wait for the same renewal.
+  if (refreshing.has(videoId)) return;
   tokens.delete(videoId);
   rejected.add(videoId);
 }
