@@ -126,7 +126,7 @@ test.describe("Settings API", () => {
     });
     expect(badLanguage.status).toBe(400);
 
-    for (const controlsHideDelayMs of [100, 60_001, 1500.5]) {
+    for (const controlsHideDelayMs of [100, 30_001, 1500.5]) {
       const badDelay = await callApi(page, "/settings", {
         method: "PUT",
         body: { player: { controlsHideDelayMs } },

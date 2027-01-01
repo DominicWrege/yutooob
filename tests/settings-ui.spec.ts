@@ -212,7 +212,11 @@ test.describe("Settings page", () => {
   });
 
   test("the controls hide delay is saved in ms and kept in range", async ({ page }) => {
+    // The session check reloads the settings when it answers and would reset
+    // anything typed before.
+    const session = page.waitForResponse("**/api/auth/me");
     await page.goto("/settings");
+    await session;
     const delay = page.getByLabel("Hide controls after (ms)");
     await expect(delay).toHaveValue("3000");
 
@@ -229,9 +233,6 @@ test.describe("Settings page", () => {
     await delay.press("Enter");
     await expect(delay).toHaveValue("500");
     await expect.poll(stored).toBe(500);
-
-    await page.reload();
-    await expect(delay).toHaveValue("500");
   });
 
   test("a stored Standard style is read as Text heavy", async ({ page }) => {

@@ -50,7 +50,7 @@ export interface UserSettings {
 export const QUALITY_PREFERENCES = ["auto", "1080p", "720p", "480p", "360p"] as const;
 export type QualityPreference = (typeof QUALITY_PREFERENCES)[number];
 
-export const CONTROLS_HIDE_DELAY_MS = { default: 3_000, min: 500, max: 60_000 } as const;
+export const CONTROLS_HIDE_DELAY_MS = { default: 3_000, min: 500, max: 30_000 } as const;
 
 export const PLAYER_STYLES = ["dominik", "text-heavy"] as const;
 export type PlayerStyle = (typeof PLAYER_STYLES)[number];
